@@ -1,0 +1,98 @@
+.loginContainer {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at center, var(--surface-control) 0%, var(--bg-primary) 100%);
+}
+
+.loginCard {
+  width: 100%;
+  max-width: 420px;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.cornerTopLeft {
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 20px;
+  height: 20px;
+  border-top: 2px solid var(--color-neon);
+  border-left: 2px solid var(--color-neon);
+  border-top-left-radius: 12px;
+}
+
+.cornerBottomRight {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 20px;
+  height: 20px;
+  border-bottom: 2px solid var(--color-neon);
+  border-right: 2px solid var(--color-neon);
+  border-bottom-right-radius: 12px;
+}
+
+.loginHeader {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.loginTitle {
+  font-family: var(--font-sans);
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.loginSubtitle {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.loginForm {
+  width: 100%;
+}
+
+.passwordGroup {
+  margin-bottom: 24px;
+}
+
+.errorMessage {
+  background: rgba(255, 0, 85, 0.1);
+  border: 1px solid var(--color-critical);
+  border-radius: 6px;
+  padding: 12px;
+  color: var(--color-critical);
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  margin-bottom: 24px;
+  width: 100%;
+  box-shadow: inset 0 0 10px rgba(255, 0, 85, 0.1);
+  text-transform: uppercase;
+}
+
+.submitButton {
+  width: 100%;
+  padding: 16px;
+}
+
+@media (max-width: 480px) {
+  .loginContainer { padding: 16px; }
+  .loginCard { padding: 28px 20px; }
+  .loginForm input { font-size: 16px; }
+}
+@media (max-height: 520px) {
+  .loginContainer { align-items: flex-start; overflow-y: auto; }
+}

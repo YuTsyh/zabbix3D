@@ -1,0 +1,178 @@
+import { randomBytes } from 'node:crypto';
+const fixturePassword = randomBytes(24).toString('hex');
+process.env.FIXTURE_PASSWORD = fixturePassword;
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = 'file:./auth.test.db';
+
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import { prisma, resetPrismaClient } from '../prisma.js';
+
+async function resetDbAndSeed() {
+  fs.closeSync(fs.openSync(process.env.DATABASE_URL!.slice(7), 'a'));
+      execSync('npx prisma db push --force-reset --accept-data-loss', {
+    env: { ...process.env, DATABASE_URL: 'file:./auth.test.db' },
+    stdio: 'pipe',
+  });
+  execSync('node --import tsx prisma/seed.ts', {
+    env: { ...process.env, DATABASE_URL: 'file:./auth.test.db' },
+    stdio: 'pipe',
+  });
+  await resetPrismaClient();
+}
+
+test('auth routes', async (t) => {
+  let app: any;
+
+  t.before(async () => {
+    try {
+      await resetDbAndSeed();
+      const { buildApp } = await import('../app.js');
+      app = await buildApp();
+    } catch (err: any) {
+      console.error('Test database setup failed:', err.stdout?.toString() || err.message);
+      throw err;
+    }
+  });
+
+  t.after(async () => {
+    if (app) await app.close();
+    await resetPrismaClient();
+    try {
+      if (fs.existsSync('auth.test.db')) fs.unlinkSync('auth.test.db');
+      if (fs.existsSync('auth.test.db-journal')) fs.unlinkSync('auth.test.db-journal');
+    } catch {
+      /* ignore */
+    }
+  });
+
+  await t.test('POST /api/auth/login - valid admin credentials', async () => {
+    const started = Date.now();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      remoteAddress: '192.0.2.21',
+      headers: { 'x-forwarded-for': '198.51.100.34' },
+      payload: {
+        username: 'admin',
+        password: fixturePassword,
+      },
+    });
+
+    assert.strictEqual(response.statusCode, 200);
+    const body = JSON.parse(response.body);
+    assert.strictEqual(body.username, 'admin');
+    assert.strictEqual(body.role, 'ADMIN');
+
+    const cookies = response.headers['set-cookie'];
+    assert.ok(cookies);
+    const cookieHeader = Array.isArray(cookies) ? cookies[0] : cookies;
+    assert.ok(cookieHeader.includes('token='));
+    const [event] = await prisma.systemLog.findMany();
+    assert.equal(event.username, 'admin');
+    assert.equal(event.ip, '192.0.2.21');
+    assert.ok(event.occurredAt.getTime() >= started - 1000 && event.occurredAt.getTime() <= Date.now());
+  });
+
+  await t.test('POST /api/auth/login - invalid credentials', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: {
+        username: 'admin',
+        password: 'wrongpassword',
+      },
+    });
+
+    assert.strictEqual(response.statusCode, 401);
+    const body = JSON.parse(response.body);
+    assert.ok(body.error);
+    assert.equal(await prisma.systemLog.count(), 1);
+  });
+
+  await t.test('GET /api/auth/me - without token', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+    });
+
+    assert.strictEqual(response.statusCode, 401);
+  });
+
+  await t.test('GET /api/auth/me - with token', async () => {
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: {
+        username: 'admin',
+        password: fixturePassword,
+      },
+    });
+
+    const cookies = loginRes.headers['set-cookie'];
+    const cookieHeader = Array.isArray(cookies) ? cookies[0] : cookies;
+    if (!cookieHeader) {
+      throw new Error('Cookie header not found');
+    }
+    const tokenCookie = cookieHeader.split(';')[0];
+
+    const meRes = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: {
+        cookie: tokenCookie,
+      },
+    });
+
+    assert.strictEqual(meRes.statusCode, 200);
+    assert.equal(await prisma.systemLog.count(), 2);
+    const body = JSON.parse(meRes.body);
+    assert.strictEqual(body.username, 'admin');
+    assert.strictEqual(body.role, 'ADMIN');
+  });
+
+  await t.test('POST /api/auth/logout', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/logout',
+    });
+
+    assert.strictEqual(response.statusCode, 200);
+    const cookies = response.headers['set-cookie'];
+    assert.ok(cookies);
+    const cookieHeader = Array.isArray(cookies) ? cookies[0] : cookies;
+    assert.ok(cookieHeader.includes('Max-Age=0') || cookieHeader.includes('Expires='));
+  });
+
+  await t.test('system logs enforce roles and filter newest first with a stable cursor', async () => {
+    const url = '/api/admin/system-logs';
+    const accounts = await prisma.user.findMany({ select: { id: true, username: true, role: true } });
+    const token = (role: string) => 'token=' + app.jwt.sign(accounts.find(account => account.role === role)!);
+    assert.equal((await app.inject({ url })).statusCode, 401);
+    assert.equal((await app.inject({ url, headers: { cookie: token('VIEWER') } })).statusCode, 403);
+    const headers = { cookie: token('ADMIN') };
+    const occurredAt = new Date();
+    await prisma.systemLog.createMany({ data: Array.from({ length: 52 }, (_, i) => ({
+      category: 'assets', action: 'delete.room', occurredAt, detail: String(i)
+    })) });
+    const first = (await app.inject({ url: url + '?category=assets', headers })).json();
+    assert.equal(first.events.length, 50);
+    assert.equal(first.events[0].detail, '51');
+    const second = (await app.inject({ url: url + '?category=assets&before=' + first.nextBefore, headers })).json();
+    assert.deepEqual(second.events.map((row: {detail:string}) => row.detail), ['1', '0']);
+    assert.equal(second.nextBefore, null);
+  });
+
+  await t.test('Role changes invalidate existing cookies for dashboard and admin logs', async () => {
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { username: 'admin' }, select: { id: true, username: true, role: true }
+    });
+    const headers = { cookie: 'token=' + app.jwt.sign(user) };
+    await prisma.user.update({ where: { id: user.id }, data: { role: 'VIEWER' } });
+    for (const url of ['/api/auth/me', '/api/admin/system-logs', '/api/rooms']) {
+      assert.equal((await app.inject({ url, headers })).statusCode, 401);
+    }
+  });
+});

@@ -1,0 +1,163 @@
+// Prisma 7: connection URL lives in prisma.config.ts (CLI) + adapter (runtime)
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client"
+  // Under src/ so tsc rootDir accepts imports (Prisma 7 no longer emits into node_modules)
+  output   = "../src/generated/prisma"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  role         String   // ADMIN or VIEWER
+  createdAt    DateTime @default(now())
+}
+
+model SystemLog {
+  id         Int      @id @default(autoincrement())
+  occurredAt DateTime @default(now())
+  category   String
+  action     String
+  userId     String?
+  username   String?
+  ip         String?
+  detail     String?
+
+  @@index([occurredAt, id])
+  @@index([category, occurredAt, id])
+}
+
+model Room {
+  id        String   @id @default(uuid())
+  name      String
+  width     Float    // Grid width in meters
+  depth     Float    // Grid depth in meters
+  height    Float    // Ceiling height in meters
+  racks     Rack[]
+  devices   Device[]
+  createdAt DateTime @default(now())
+}
+
+model Rack {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  name      String
+  x         Float    // X coordinate in room (meters from origin)
+  y         Float    // Y coordinate in room (meters from origin)
+  width     Float    @default(0.6) // Physical width (default 0.6)
+  depth     Float    @default(1.0) // Physical depth (default 1.0)
+  heightU   Int      @default(42)  // Height in U-units (default 42)
+  rotation  Int      @default(0)   // 0, 90, 180, or 270 degrees
+  devices   Device[]
+  createdAt DateTime @default(now())
+}
+
+model AssetModel {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  type              String   // SERVER, SWITCH, ROUTER, UPS, PDU, OTHER
+  heightU           Int      // Size in rack units (e.g. 1, 2, 4)
+  glbPath           String?  // Optional path to local GLB file
+  authorAttribution String?  // License / Attribution details
+  devices           Device[]
+  createdAt         DateTime @default(now())
+
+  // Physical dimensions (default values, in meters)
+  width             Float    @default(0.6)
+  depth             Float    @default(0.8)
+  height            Float    @default(1.8)
+
+  // Structured port capacities
+  powerInputs       Int      @default(1)
+  powerOutlets      Int      @default(0)
+  networkPorts      Int      @default(0)
+
+  // JSON: per-port-group face + row layout for 3D markers/cables
+  // e.g. {"powerInputs":{"face":"rear","rows":1},"powerOutlets":{"face":"rear","rows":2},"networkPorts":{"face":"front","rows":2}}
+  portLayout        String?
+}
+
+model Device {
+  id             String     @id @default(uuid())
+  rackId         String?    // Nullable if sitting on floor
+  rack           Rack?      @relation(fields: [rackId], references: [id], onDelete: Cascade)
+  roomId         String?    // Nullable if sitting on rack
+  room           Room?      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  assetModelId   String
+  assetModel     AssetModel @relation(fields: [assetModelId], references: [id])
+  name           String
+  uPosition      Int?       // Nullable if sitting on floor
+  zabbixHostId   String?    // Associated Zabbix host ID
+  zabbixHostName String?    // Associated Zabbix host name
+  createdAt      DateTime   @default(now())
+
+  // Floor coordinates (used if rackId is null)
+  x              Float?
+  y              Float?
+  z              Float?     @default(0)
+  rotation       Int?       @default(0)
+
+  // Physical dimensions override (defaults from AssetModel if null)
+  width          Float?
+  depth          Float?
+  height         Float?
+  notes          String?
+  purchaseDate      String?
+  contractStartDate String?
+  contractEndDate   String?
+  serviceMethod     String?
+  contractNotes     String?
+  // JSON string array of Zabbix item keys pinned for UI (custom telemetry)
+  pinnedMetricKeys String?
+
+  sourceConnections DeviceConnection[] @relation("SourceConnections")
+  targetConnections DeviceConnection[] @relation("TargetConnections")
+}
+
+model DeviceConnection {
+  id             String   @id @default(uuid())
+  sourceDeviceId String
+  sourceDevice   Device   @relation("SourceConnections", fields: [sourceDeviceId], references: [id], onDelete: Cascade)
+  targetDeviceId String
+  targetDevice   Device   @relation("TargetConnections", fields: [targetDeviceId], references: [id], onDelete: Cascade)
+  portLabel      String?  // Keep optional for backward compatibility
+  sourcePort     String   @default("")
+  targetPort     String   @default("")
+  createdAt      DateTime @default(now())
+
+  // Prevent duplicate cables on same endpoints/ports
+  @@unique([sourceDeviceId, targetDeviceId, sourcePort, targetPort])
+}
+
+model ZabbixStatusCache {
+  hostId    String   @id // Zabbix host ID
+  status    String   // OK, WARNING, CRITICAL, UNKNOWN
+  metrics   String   // JSON string containing CPU, memory, disk, network values
+  updatedAt DateTime @updatedAt
+}
+
+/// Key-value app config (e.g. user guide overrides JSON)
+model AppSetting {
+  key       String   @id
+  value     String   // JSON string payload
+  updatedAt DateTime @updatedAt
+}
+
+/// Bug reports from the in-app operator guide
+model BugReport {
+  id          String   @id @default(uuid())
+  title       String
+  description String   @default("")
+  /// open | in_progress | resolved | closed
+  status      String   @default("open")
+  /// optional: view | edit | general
+  area        String   @default("general")
+  createdBy   String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

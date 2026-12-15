@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { OrderDialog } from '../OrderDialog';
+import css from '../OrderDialog.module.css';
+import type { DeviceData } from '../Device3D';
+import { formatMetricDisplay } from './deviceMetricUtils';
+
+export interface KeysSearchModalProps {
+  selectedDevice: DeviceData;
+  language: 'en' | 'zh';
+  t: (key: string) => string;
+  keysSearchQuery: string;
+  setKeysSearchQuery: (q: string) => void;
+  pinnedKeys: string[];
+  togglePinKey: (key: string) => void;
+  onClose: () => void;
+}
+
+export default function KeysSearchModal({
+  selectedDevice,
+  language,
+  t,
+  keysSearchQuery,
+  setKeysSearchQuery,
+  pinnedKeys,
+  togglePinKey,
+  onClose,
+}: KeysSearchModalProps) {
+  const zh = language === 'zh';
+  const [limit, setLimit] = useState(50);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const items = selectedDevice.metrics?.items ?? [];
+  const term = keysSearchQuery.toLowerCase().trim();
+  const results = items.filter(item => (!pinnedOnly || pinnedKeys.includes(item.key))
+    && [item.name, item.key, item.value].some(value => String(value ?? '').toLowerCase().includes(term)));
+  const host = selectedDevice.metrics?.linkedHosts?.[0]?.hostName;
+  const skipped = selectedDevice.metrics?.itemsSkipped;
+  return <OrderDialog title={t('zabbixStatusKeyValuePairs')} close={onClose} wide>
+    <p>{selectedDevice.name}{host && host !== selectedDevice.name && ' · ' + host}</p>
+    <input data-tour="metric-search" type="search" autoFocus value={keysSearchQuery} aria-label={zh ? '搜尋監控項目' : 'Search metrics'}
+      placeholder={zh ? '搜尋名稱、Key 或數值' : 'Search name, key or value'}
+      onChange={event => { setKeysSearchQuery(event.target.value); setLimit(50); }} />
+    <header>
+      <p role="status">{results.length} / {items.length}
+        {!!skipped && (zh ? ' · 同步時略過 ' : ' · Skipped at sync ') + skipped}
+      </p>
+      <button type="button" data-tour="metric-only" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(!pinnedOnly)}>
+        {pinnedOnly ? '★ ' : '☆ '}{zh ? '只看釘選' : 'Pinned only'}
+      </button>
+    </header>
+    {!results.length && <p>{zh ? '沒有符合的監控項目' : 'No matching items'}</p>}
+    <ul className={css.list}>
+      {results.slice(0, limit).map(item => {
+        const pinned = pinnedKeys.includes(item.key);
+        return <li key={item.key}>
+          <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(zh ? '釘選 ' : 'Pin ') + (item.name || item.key)}
+            onClick={() => togglePinKey(item.key)}>{pinned ? '★' : '☆'}</button>
+          <span>{item.name}<small>{item.key}</small></span>
+          <b className={css.value}>{formatMetricDisplay(item.value, item.units)}</b>
+        </li>;
+      })}
+      {results.length > limit && <li><button type="button" onClick={() => setLimit(limit + 50)}>
+        {zh ? '顯示更多' : 'Show more'} · +{results.length - limit}
+      </button></li>}
+    </ul>
+    <footer><button type="button" onClick={onClose}>{zh ? '關閉' : 'Close'} · Esc</button></footer>
+  </OrderDialog>;
+}

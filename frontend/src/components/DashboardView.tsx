@@ -1,0 +1,1249 @@
+import { ThemeToggle } from '../context/ThemeContext';
+import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
+import type { CameraRequest } from './scene/cameraTypes';
+import { buildOperations, deviceView, searchOperations, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
+import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import styles from './DashboardView.module.css';
+import ThreeCanvas, { type CameraViewState } from './ThreeCanvas';
+import type { DeviceTransformPatch } from './Device3D';
+import { AdminIcon, BookIcon, FontScaleIcon } from './Icons';
+import { DeviceData } from './Device3D';
+import { RackData } from './Rack3D';
+import AdminEditor from './AdminEditor';
+import DeviceInfoPanel from './dashboard/DeviceInfoPanel';
+import DashboardToolbar from './dashboard/DashboardToolbar';
+import KeysSearchModal from './dashboard/KeysSearchModal';
+import { type PairingSource } from './dashboard/DeviceCablingPanel';
+import { LoadErrorBanner, ZabbixSyncBanner } from './DashboardBanners';
+import UserGuide from './UserGuide';
+import SpotlightOverlay from './guide/SpotlightOverlay';
+import CableWalkthrough, { type CableStage } from './guide/CableWalkthrough';
+import { chooseCableExample, type CableExample } from './guide/cableExample';
+import {
+  SPOTLIGHT_TOURS,
+  hasSpotlightTour,
+  tourAdminTab,
+  tourNeedsAdmin,
+  tourNeedsDevice,
+  deviceFace, firstFreeSlot, navigationPose, type SpotlightStep,
+  type SpotlightTourId,
+} from './guide/spotlightTypes';
+import { isPowerOutletPort } from '../lib/cableGeometry';
+import { useLayoutHistory } from '../hooks/useLayoutHistory';
+import { useDeviceConnections } from '../hooks/useDeviceConnections';
+import {
+  IN_MEMORY_FALLBACK_ROOM,
+  FALLBACK_STATUS_MAP,
+} from './dashboard/fallbackRoom';
+import { parsePinnedMetricKeys } from '../utils/pinnedMetrics';
+import {
+  findDeviceInRooms,
+  mergeSelectedDeviceFromRooms,
+} from '../lib/selectionSync';
+
+function readFontScale(): 1 | 2 | 3 {
+  const saved = localStorage.getItem('ui_font_scale');
+  if (saved === '2' || saved === '3') return Number(saved) as 2 | 3;
+  return 1;
+}
+
+function applyFontScale(scale: 1 | 2 | 3) {
+  document.documentElement.setAttribute('data-font-scale', String(scale));
+  localStorage.setItem('ui_font_scale', String(scale));
+}
+
+interface Room {
+  id: string;
+  name: string;
+  width: number;
+  depth: number;
+  height: number;
+  racks: RackData[];
+  devices?: DeviceData[];
+}
+
+interface DashboardViewProps {
+  user: {
+    username: string;
+    role: string;
+  };
+}
+
+export default function DashboardView({ user }: DashboardViewProps) {
+  const { logout, expireSession, error: authError } = useAuth();
+  const { t, language, setLanguage } = useLanguage();
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [selectedDevice, setSelectedDevice] = useState<DeviceData | null>(null);
+  const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('priority');
+  const [cameraRequest, setCameraRequest] = useState<CameraRequest>();
+  const sidebar = useRef<HTMLElement>(null);
+  const lastOpened = useRef<string | null>(null);
+  const { day, days } = useContractReminder(null);
+  const operations = useMemo(() => buildOperations(rooms, day, days, devicesStatus), [rooms, day, days, devicesStatus]);
+  const [loading, setLoading] = useState(true);
+  const [newRoomRequest, setNewRoomRequest] = useState(0);
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [isFallback, setIsFallback] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showPorts, setShowPorts] = useState(false);
+  const [expandedVMs, setExpandedVMs] = useState<Record<string, boolean>>({});
+  const [showDeviceLabels, setShowDeviceLabels] = useState(true);
+  const [pointerDevice, setHoveredDevice] = useState<DeviceData | null>(null);
+  const [hoverMousePos, setHoverMousePos] = useState({ x: 0, y: 0 });
+  const [syncingZabbix, setSyncingZabbix] = useState(false);
+  const [showKeysModal, setShowKeysModal] = useState(false);
+  const [keysSearchQuery, setKeysSearchQuery] = useState('');
+  const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
+  const [vmPinnedKeys, setVmPinnedKeys] = useState<Record<string, string[]>>({});
+  const [pinnedCableId, setPinnedCableId] = useState<string | null>(null);
+  const [pairingSource, setPairingSource] = useState<PairingSource | null>(null);
+  const pairingSourceRef = useRef<PairingSource | null>(null);
+  pairingSourceRef.current = pairingSource;
+  /** Upstream/network peer ids while 連接關係 is expanded */
+  const [topologyRelatedIds, setTopologyRelatedIds] = useState<string[]>([]);
+  const [showUserGuide, setShowUserGuide] = useState(false);
+  const [guide, setGuide] = useState<{
+    id: SpotlightTourId; slot?: ReturnType<typeof firstFreeSlot>; index: number; steps: SpotlightStep[]; deviceId?: string; notice?: string;
+    camera: CameraViewState | null; scroll: number;
+  } | null>(null);
+  const tour = guide?.notice ? undefined : guide?.id;
+  const stage = guide?.index ?? 0;
+  const example = guide?.deviceId ? operations.byId.get(guide.deviceId) : undefined;
+  const sceneTour = tour === 'select' || tour === 'hover' || tour === 'drag3d';
+  const previewSearch = tour === 'search' && stage < 2;
+  const previewKeys = (tour === 'panelKeys' || tour === 'panelPinned') && stage > 0;
+  const demoPin = tour === 'panelPinned' && stage === 2 ? example?.device.metrics?.items?.[0]?.key : undefined;
+  const previewQueue = tour === 'operations' || tour === 'statusBar';
+  const filter = tour === 'operations' ? (stage ? 'all' : 'priority') : tour === 'statusBar' ? 'CRITICAL' : queueFilter;
+  const hoveredDevice = tour === 'hover' && stage ? example?.device : pointerDevice;
+  // A guided preview never replaces the user's selection, pin, or inspection queue.
+  const [cableTour, setCableTour] = useState<{
+    sample: CableExample; stage: CableStage; camera: CameraViewState | null; scroll: number;
+  } | null>(null);
+  const preview = cableTour ? operations.byId.get(cableTour.sample.deviceId) : example;
+  const pendingSelection = (tour === 'select' && !stage) || tour === 'hover' || previewSearch;
+  const viewDevice = previewQueue ? null : pendingSelection ? selectedDevice : preview?.device ?? selectedDevice;
+  const viewRoom = previewSearch ? selectedRoom : preview?.room ?? selectedRoom;
+  const viewPin = cableTour ? (cableTour.stage === 'trace' ? cableTour.sample.id : null) : pinnedCableId;
+  const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [zabbixSyncStatus, setZabbixSyncStatus] = useState<{
+    configured?: boolean;
+    intervalSec?: number;
+    lastError: string | null;
+    lastSuccessAt: string | null;
+  } | null>(null);
+
+  const cameraStateRef = useRef<CameraViewState | null>(null);
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+
+  /** Ignore stale /status responses when user clicks devices quickly */
+  const selectStatusReqRef = useRef(0);
+  const selectedDeviceIdRef = useRef<string | null>(null);
+  selectedDeviceIdRef.current = selectedDevice?.id ?? null;
+
+  const roomsVersion = useRef<string | null>(null);
+  const loadSequence = useRef(0);
+
+  const loadInMemoryFallback = useCallback(() => {
+    loadSequence.current++;
+    roomsVersion.current = null;
+    setShowAdmin(false);
+    setPairingSource(null);
+    setSelectedDevice(null);
+    setSearchQuery('');
+    selectStatusReqRef.current++;
+    setRooms([IN_MEMORY_FALLBACK_ROOM]);
+    setSelectedRoom(IN_MEMORY_FALLBACK_ROOM);
+    setQueueFilter('priority');
+    setDevicesStatus(FALLBACK_STATUS_MAP);
+    setIsFallback(true);
+  }, []);
+
+  const fetchDashboardData = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    try {
+      const settingsRevision = currentReminderRevision();
+      const version = roomsVersion.current;
+      const roomsRes = await fetch('/api/rooms', {
+        cache: 'no-store',
+        headers: version ? { 'If-None-Match': version } : {}
+      });
+      if (sequence !== loadSequence.current) return;
+      if (roomsRes.status === 401) return expireSession();
+      if (roomsRes.status === 304) {
+        setLoadError(null);
+        return;
+      }
+      if (!roomsRes.ok) throw new Error('Failed to fetch rooms');
+      const assembledRooms: Room[] = await roomsRes.json();
+      if (sequence !== loadSequence.current) return;
+      if (!Array.isArray(assembledRooms)) throw new Error('Invalid rooms');
+      const statusMap: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'> = {};
+      const countDevice = (device: DeviceData) => {
+        if (!device?.id || !device.assetModel || typeof device.name !== 'string') throw new Error('Invalid device');
+        const status = device.status;
+        statusMap[device.id] = status || 'UNKNOWN';
+      };
+      for (const room of assembledRooms) {
+        if (!room?.id || !Array.isArray(room.racks)) throw new Error('Invalid room');
+        room.racks.forEach(rack => rack.devices.forEach(countDevice));
+        room.devices?.forEach(countDevice);
+      }
+      acceptReminderDays(Number(roomsRes.headers.get('X-Contract-Reminder-Days')), settingsRevision);
+      roomsVersion.current = roomsRes.headers.get('etag');
+      setRooms(assembledRooms);
+      setDevicesStatus(statusMap);
+      setIsFallback(false);
+      setLoadError(null);
+    } catch (err: any) {
+      if (sequence !== loadSequence.current) return;
+      console.error('Failed to load datacenter dashboard data', err);
+      setLoadError(language === 'zh' ? '無法更新機房資料，請檢查連線。' : 'Could not refresh rooms. Check your connection.');
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
+  }, [language, expireSession]);
+
+  const layoutHistory = useLayoutHistory(fetchDashboardData);
+  const {
+    allConnections,
+    outboundConnections,
+    inboundConnections,
+    refreshAllConnections,
+    connectionError,
+    connectionsReady,
+    handleCreateConnection,
+    handleDeleteConnection,
+  } = useDeviceConnections({
+    selectedDeviceId: viewDevice?.id ?? null,
+    roomsVersion: rooms,
+    language,
+    pushAction: layoutHistory.pushAction,
+    enabled: !isFallback && rooms.length > 0,
+  });
+
+  useEffect(() => {
+    if (!selectedDevice) {
+      setPinnedKeys([]);
+      setVmPinnedKeys({});
+      // Pairing cleared only on explicit deselect (floor click) — not when switching A→B
+      setTopologyRelatedIds([]);
+      return;
+    }
+
+    // Load VM pinned keys for linked virtual machines
+    const vms = selectedDevice.metrics?.virtualMachines || [];
+    const vmMap: Record<string, string[]> = {};
+    for (const vm of vms) {
+      const hId = vm.hostId;
+      if (!hId) continue;
+      const raw = localStorage.getItem(`vmPinnedKeys_${hId}`);
+      if (raw) {
+        try {
+          vmMap[hId] = parsePinnedMetricKeys(JSON.parse(raw));
+        } catch {
+          vmMap[hId] = [];
+        }
+      }
+    }
+    setVmPinnedKeys(vmMap);
+
+    // Prefer server field; migrate legacy browser-only pins once
+    const fromServer = parsePinnedMetricKeys(selectedDevice.pinnedMetricKeys);
+    if (fromServer.length > 0) {
+      setPinnedKeys(fromServer);
+      return;
+    }
+    const legacy = localStorage.getItem(`pinnedKeys_${selectedDevice.id}`);
+    if (legacy && !isFallback) {
+      try {
+        const keys = parsePinnedMetricKeys(JSON.parse(legacy));
+        setPinnedKeys(keys);
+        if (keys.length > 0) {
+          // Best-effort persist to DB so export/import can carry them
+          void fetch(`/api/devices/${selectedDevice.id}/pinned-metrics`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ keys }),
+          }).then((res) => {
+            if (res.ok) {
+              localStorage.removeItem(`pinnedKeys_${selectedDevice.id}`);
+              setSelectedDevice((prev) =>
+                prev && prev.id === selectedDevice.id
+                  ? { ...prev, pinnedMetricKeys: keys }
+                  : prev
+              );
+              setRooms((prev) =>
+                prev.map((room) => ({
+                  ...room,
+                  devices: (room.devices || []).map((d: any) =>
+                    d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: keys } : d
+                  ),
+                  racks: (room.racks || []).map((rk: any) => ({
+                    ...rk,
+                    devices: (rk.devices || []).map((d: any) =>
+                      d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: keys } : d
+                    ),
+                  })),
+                }))
+              );
+            }
+          });
+        }
+      } catch {
+        setPinnedKeys([]);
+      }
+    } else {
+      setPinnedKeys([]);
+    }
+  }, [selectedDevice?.id, selectedDevice?.metrics?.virtualMachines]);
+
+  const toggleVmPinKey = useCallback((hostId: string, key: string) => {
+    if (!hostId) return;
+    setVmPinnedKeys((prev) => {
+      const current = prev[hostId] || [];
+      const next = current.includes(key)
+        ? current.filter((k) => k !== key)
+        : [...current, key];
+      localStorage.setItem(`vmPinnedKeys_${hostId}`, JSON.stringify(next));
+      return { ...prev, [hostId]: next };
+    });
+  }, []);
+
+  const togglePinKey = (key: string) => {
+    if (isFallback || !selectedDevice) return;
+    const next = pinnedKeys.includes(key)
+      ? pinnedKeys.filter((k) => k !== key)
+      : [...pinnedKeys, key];
+    setPinnedKeys(next);
+    // Keep local cache as offline fallback
+    localStorage.setItem(`pinnedKeys_${selectedDevice.id}`, JSON.stringify(next));
+    void fetch(`/api/devices/${selectedDevice.id}/pinned-metrics`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ keys: next }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          // Fallback: full device PATCH (admin) if dedicated route missing
+          if (res.status === 404) {
+            await fetch(`/api/devices/${selectedDevice.id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ pinnedMetricKeys: next }),
+            });
+          }
+          return;
+        }
+        setSelectedDevice((prev) =>
+          prev && prev.id === selectedDevice.id
+            ? { ...prev, pinnedMetricKeys: next }
+            : prev
+        );
+        setRooms((prev) =>
+          prev.map((room) => ({
+            ...room,
+            devices: (room.devices || []).map((d: any) =>
+              d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: next } : d
+            ),
+            racks: (room.racks || []).map((rk: any) => ({
+              ...rk,
+              devices: (rk.devices || []).map((d: any) =>
+                d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: next } : d
+              ),
+            })),
+          }))
+        );
+      })
+      .catch((err) => console.error('Failed to save pinned metrics', err));
+  };
+
+  const [route, setRoute] = useState<{ ids: string[]; contracts: boolean }>();
+  /**
+   * Select immediately from in-memory room data; enrich metrics in background.
+   * Previously waited for /status before setState — felt laggy on every click.
+   */
+  const handleSelectDeviceById = useCallback((deviceId: string, sequence?: typeof route) => {
+    const found = findDeviceInRooms(rooms, deviceId);
+    if (!found) return;
+    const { room: foundRoom, device: foundDev } = found;
+    const status =
+      (foundDev as DeviceData).status
+      || devicesStatus[foundDev.id]
+      || 'UNKNOWN';
+
+    // Eager ref so in-flight /status and rooms merge race against the *new* id
+    const already = selectedDeviceIdRef.current === deviceId;
+    selectedDeviceIdRef.current = deviceId;
+
+    // Instant highlight / panel (keep prior metrics if re-selecting same device)
+    setRoute(sequence ?? { ids: operations.lists.all.map(row => row.id), contracts: false });
+    if (!already) {
+      setExpandedVMs({});
+      setShowPorts(false);
+      setSelectedRoom(foundRoom);
+      setSelectedDevice({
+        ...(foundDev as DeviceData),
+        status,
+        metrics: (foundDev as DeviceData).metrics,
+      });
+    } else if (selectedRoom?.id !== foundRoom.id) {
+      setSelectedRoom(foundRoom);
+    }
+
+    if (isFallback) return;
+    const reqId = ++selectStatusReqRef.current;
+    void fetch(`/api/devices/${foundDev.id}/status`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((sRes) => {
+        if (selectStatusReqRef.current !== reqId) return;
+        if (selectedDeviceIdRef.current !== deviceId) return;
+        setSelectedDevice((prev) => {
+          if (!prev || prev.id !== deviceId) return prev;
+          return {
+            ...prev,
+            status: sRes.status ?? prev.status,
+            metrics: sRes.metrics ?? prev.metrics,
+          };
+        });
+        if (sRes.status) {
+          setDevicesStatus((prev) =>
+            prev[deviceId] === sRes.status ? prev : { ...prev, [deviceId]: sRes.status }
+          );
+        }
+      })
+      .catch(() => {
+        /* keep optimistic selection */
+      });
+  }, [rooms, devicesStatus, selectedRoom?.id, isFallback, operations]);
+
+  const [syncComplete, setSyncComplete] = useState(false);
+  const [hudExpanded, setHudExpanded] = useState(() => !window.matchMedia?.('(max-width: 760px)').matches);
+  // Cancel stale status reads when an administrator starts a manual sync.
+  const syncPoll = useRef<AbortController | null>(null);
+  const manualSync = useRef(false);
+  useEffect(() => {
+    const narrow = window.matchMedia?.('(max-width: 760px)');
+    if (!narrow) return;
+    const resize = () => setHudExpanded(!narrow.matches);
+    narrow.addEventListener('change', resize);
+    return () => narrow.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    if (!syncComplete) return;
+    const timer = window.setTimeout(() => setSyncComplete(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [syncComplete]);
+
+  const handleForceZabbixSync = async () => {
+    if (syncingZabbix || isFallback || user.role !== 'ADMIN') return;
+    setSyncComplete(false);
+    manualSync.current = true;
+    syncPoll.current?.abort();
+    setSyncingZabbix(true);
+    try {
+      const res = await fetch('/api/sync/zabbix', { method: 'POST' });
+      if (res.status === 401) return expireSession();
+      const data = await res.json();
+      if (!res.ok || !data.sync?.ok) throw new Error('Sync failed');
+      setZabbixSyncStatus(prev => ({ ...prev, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
+      setSyncComplete(true);
+      await fetchDashboardData();
+    } catch {
+      setZabbixSyncStatus(prev => ({
+        lastError: 'failed',
+        lastSuccessAt: prev?.lastSuccessAt ?? null,
+      }));
+    } finally {
+      manualSync.current = false;
+      setSyncingZabbix(false);
+    }
+  };
+
+  const updateFallbackMetrics = () => {
+    setRooms(prevRooms => prevRooms.map(room => ({
+      ...room,
+      racks: room.racks.map(rack => ({
+        ...rack,
+        devices: rack.devices.map(device => {
+          if (!device.metrics) return device;
+          const cpuDelta = Math.floor(Math.random() * 7) - 3;
+          const memDelta = Math.floor(Math.random() * 5) - 2;
+          const newCpu = Math.max(5, Math.min(100, (device.metrics.cpu || 0) + cpuDelta));
+          const newMem = Math.max(10, Math.min(100, (device.metrics.memory || 0) + memDelta));
+          return {
+            ...device,
+            metrics: { ...device.metrics, cpu: newCpu, memory: newMem }
+          };
+        })
+      }))
+    })));
+  };
+
+  useEffect(() => {
+    if (isFallback) {
+      const interval = setInterval(updateFallbackMetrics, 10000);
+      return () => clearInterval(interval);
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await fetchDashboardData();
+      if (!cancelled) timer = setTimeout(poll, 10000);
+    };
+    void poll();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [isFallback, fetchDashboardData]);
+
+  useEffect(() => {
+    if (isFallback) return;
+    const pollSync = async () => {
+      if (manualSync.current) return;
+      syncPoll.current?.abort();
+      const controller = new AbortController();
+      syncPoll.current = controller;
+      const { signal } = controller;
+      try {
+        const res = await fetch('/api/sync/zabbix/status', { signal });
+        if (signal.aborted) return;
+        if (res.status === 401) return expireSession();
+        if (!res.ok) throw new Error('Status unavailable');
+        const data = await res.json();
+        if (signal.aborted) return;
+        setZabbixSyncStatus({
+          configured: data.configured, intervalSec: data.intervalSec,
+          lastError: data.lastError ?? null,
+          lastSuccessAt: data.lastSuccessAt ?? null,
+        });
+      } catch {
+        if (!signal.aborted) setZabbixSyncStatus(prev => ({
+          lastError: 'unavailable',
+          lastSuccessAt: prev?.lastSuccessAt ?? null,
+        }));
+      }
+    };
+    void pollSync();
+    const interval = setInterval(() => { void pollSync(); }, 30000);
+    return () => { syncPoll.current?.abort(); clearInterval(interval); };
+  }, [expireSession, isFallback]);
+
+  /**
+   * When rooms poll refreshes, re-bind room + selected device from the *current*
+   * selection id (functional prev), never a closed-over selectedDevice.
+   * Otherwise: rooms effect scheduled while Node A selected can run after user clicked
+   * Node B and force selection back to Node A (flicker).
+   */
+  useEffect(() => {
+    if (rooms.length > 0) {
+      setSelectedRoom((prev) => {
+        if (!prev) return rooms[0];
+        return rooms.find((r) => r.id === prev.id) || rooms[0];
+      });
+    }
+    if (rooms.length === 0) setSelectedRoom(null);
+    setSelectedDevice((prev) =>
+      mergeSelectedDeviceFromRooms<DeviceData>(prev, rooms, devicesStatus)
+    );
+  // devicesStatus intentionally omitted: status enrich is handled by select fetch;
+  // rooms payload already carries status when available. Including devicesStatus would
+  // re-merge on every status map tick and fight optimistic selection.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms]);
+
+  const zh = language === 'zh';
+  const query = previewSearch ? example?.name ?? '' : searchQuery;
+  const filteredDevices = useMemo(() => searchOperations(operations.inventory, query, selectedRoom?.id)
+    .map(row => ({
+      id: row.id, name: row.name, status: row.status, uPosition: row.uPosition,
+      rackName: [row.room.name, row.rack?.name ?? (zh ? '地板' : 'Floor')].join(' · '),
+    })), [operations, query, selectedRoom?.id, zh]);
+
+  const selectedRow = viewDevice ? operations.byId.get(viewDevice.id) : undefined;
+  const cableExample = useMemo(() => showUserGuide && connectionsReady && !connectionError
+    ? chooseCableExample(operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId)
+    : null, [showUserGuide, connectionsReady, connectionError, operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId]);
+  const cableNotice = isFallback ? (zh ? '示範機房沒有接線資料。請回到正式機房再試。' : 'The demo has no cables. Switch to a live room to try this tour.')
+    : connectionError ? (zh ? '接線資料讀取失敗，請重新載入。' : 'Could not load connections. Try again.')
+    : !connectionsReady ? (zh ? '正在載入接線資料…' : 'Loading connections…')
+    : !cableExample ? (zh ? '目前沒有兩端都在同一機房的有效接線。請管理員先在「接線與連接埠」建立接線。'
+      : 'No connections are available within one room. Ask an admin to connect two devices under Cables and ports.') : null;
+  // Keep the path stable between refreshes, but always show current device data.
+  const visibleRows = route ? route.ids.flatMap(id => {
+    const row = operations.byId.get(id);
+    return row && (row.monitored || route.contracts && row.remaining !== null) ? [row] : [];
+  }) : operations.lists.all;
+  const cursor = selectedRow ? visibleRows.indexOf(selectedRow) : -1;
+  const openRow = (row: OperationRow, sequence?: typeof route) => {
+    lastOpened.current = row.id;
+    handleSelectDeviceById(row.id, sequence);
+    setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
+    setPinnedCableId(null);
+    sidebar.current?.scrollTo({ top: 0 });
+  };
+  const showQueue = (filter: QueueFilter, restore = false) => {
+    setRoute(undefined);
+    if (!restore) lastOpened.current = null;
+    selectStatusReqRef.current++;
+    setPairingSource(null);
+    setSelectedDevice(null);
+    setPinnedCableId(null);
+    setQueueFilter(filter);
+    if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null });
+    sidebar.current?.scrollTo({ top: 0 });
+    if (restore) requestAnimationFrame(() => {
+      const root = sidebar.current;
+      if (!root) return;
+      const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-device]'))
+        .find(el => el.dataset.device === lastOpened.current);
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: 'nearest' });
+    });
+  };
+  useEffect(() => {
+    if (sidebar.current) sidebar.current.scrollTop = 0;
+  }, [selectedDevice?.id]);
+
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const lastSync = zabbixSyncStatus?.lastSuccessAt;
+  const maxAge = Math.max(90, (zabbixSyncStatus?.intervalSec ?? 30) * 3);
+  const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
+  const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
+  const snapshot = isFallback ? (zh ? '示範資料' : 'Demo')
+    : zabbixSyncStatus?.configured === false ? (zh ? '未設定 Zabbix' : 'Zabbix not configured')
+    : (stale ? (zh ? '資料待更新' : 'Stale data') : lastSync ? 'Zabbix' : (zh ? '等待同步' : 'Sync pending'))
+      + (lastSync ? ' · ' + taipeiTime(lastSync) : '');
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'OK': return 'var(--color-ok)';
+      case 'WARNING': return 'var(--color-warning)';
+      case 'CRITICAL': return 'var(--color-critical)';
+      default: return 'var(--color-offline)';
+    }
+  };
+
+  const handleSelectDeviceFromList = (device: { id: string }) => {
+    const row = operations.byId.get(device.id);
+    if (row) openRow(row);
+  };
+
+  const handleHoverDevice = useCallback((dev: any, x: number, y: number) => {
+    setHoveredDevice(dev);
+    setHoverMousePos({ x, y });
+  }, []);
+
+  const handleDeviceTransform = useCallback(async (
+    deviceId: string,
+    patch: DeviceTransformPatch
+  ) => {
+    const found = findDeviceInRooms(roomsRef.current, deviceId);
+    if (!found) return;
+    const dev = found.device;
+    const before: Record<string, unknown> = {};
+    if (patch.x !== undefined) before.x = dev.x ?? null;
+    if (patch.y !== undefined) before.y = dev.y ?? null;
+    if (patch.z !== undefined) before.z = dev.z ?? null;
+    if (patch.uPosition !== undefined) before.uPosition = dev.uPosition ?? null;
+    const after: Record<string, unknown> = { ...before, ...patch };
+
+    try {
+      const res = await fetch(`/api/devices/${deviceId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        console.error('Device transform failed', err);
+        return;
+      }
+      layoutHistory.captureDeviceChange(deviceId, before, after);
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Device transform error', err);
+    }
+  }, [layoutHistory, fetchDashboardData]);
+
+  /** Cables drawn for the selected device (or full graph when none). Memo avoids ThreeCanvas churn.
+   *  Must stay above any conditional return — hooks order cannot change between renders. */
+  const canvasDeviceConnections = useMemo(() => {
+    if (!viewDevice) return allConnections;
+    return allConnections.filter(c => c.sourceDeviceId === viewDevice.id || c.targetDeviceId === viewDevice.id);
+  }, [viewDevice, allConnections]);
+
+  if (loading) {
+    return (
+      <div className="loading-screen">
+        <div role="status" className="loading-text">{language === 'zh' ? '正在載入機房…' : 'Loading rooms…'}</div>
+      </div>
+    );
+  }
+
+  const isAdmin = user?.role === 'ADMIN' && !isFallback;
+  const adminForceTab = tour ? tourAdminTab(tour) : null;
+  const adminMode = (tour ? !!adminForceTab : showAdmin) && isAdmin && !cableTour;
+  const showHints = tour === 'nav3d' || hudExpanded;
+  const displayPins = example && example.id !== selectedDevice?.id
+    ? parsePinnedMetricKeys(example.device.pinnedMetricKeys) : pinnedKeys;
+
+  return (
+    <div className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
+      <header className={styles.dashboardHeader} data-tour="header">
+        <div>
+          <h2 className={`glow-text-neon ${styles.headerTitle}`}>
+            {import.meta.env.VITE_APP_TITLE?.trim() || (language === 'zh' ? '機房 3D 監控' : 'Datacenter 3D Monitor')}
+          </h2>
+          <span className={styles.headerSubtitle}>
+            {isFallback ? (language === 'zh' ? '示範' : 'Demo')
+              : stale ? (zh ? '資料待更新' : 'Stale data')
+              : (language === 'zh' ? '已連線' : 'Connected')} · {user?.username}
+          </span>
+        </div>
+        <div className={styles.headerRight} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            data-tour="header-help"
+            onClick={() => setShowUserGuide(true)}
+            className="btn-cyber"
+            title={language === 'zh' ? '使用說明' : 'Help guide'}
+            style={{ padding: '8px 12px', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <BookIcon size={14} />
+            <span>{language === 'zh' ? '說明' : 'Help'}</span>
+          </button>
+          <ThemeToggle />
+          <button
+            type="button"
+            data-tour="header-font"
+            onClick={() => {
+              const next = (fontScale === 1 ? 2 : fontScale === 2 ? 3 : 1) as 1 | 2 | 3;
+              setFontScale(next);
+              applyFontScale(next);
+            }}
+            className="btn-cyber"
+            title={`${t('fontSize')}: ${fontScale === 1 ? t('fontSizeSm') : fontScale === 2 ? t('fontSizeMd') : t('fontSizeLg')}`}
+            style={{ padding: '6px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+          >
+            <FontScaleIcon size={18} active={fontScale} />
+          </button>
+          <button
+            type="button"
+            data-tour="header-lang"
+            onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
+            className="btn-cyber"
+            style={{ padding: '8px 16px', fontSize: '0.75rem', cursor: 'pointer' }}
+          >
+            {language === 'en' ? '繁中' : 'EN'}
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              data-tour="admin-toggle"
+              onClick={() => setShowAdmin(!showAdmin)}
+              className={`btn-cyber ${styles.adminToggle}`}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              <AdminIcon size={12} />
+              <span>{showAdmin ? t('exitAdmin') : t('adminControl')}</span>
+            </button>
+          )}
+          <button type="button" onClick={logout} className={`btn-cyber ${styles.logoutButton}`}>
+            {language === 'zh' ? '登出' : 'Log out'}
+          </button>
+        </div>
+      </header>
+
+      {authError && <div role="alert" className={styles.notice}>
+        {language === 'zh' ? '登出失敗，請再試一次。' : authError}
+        <button className="btn-cyber" onClick={logout}>{language === 'zh' ? '重試' : 'Retry'}</button>
+      </div>}
+      {isFallback && <div className={styles.notice} role="status">
+        {language === 'zh' ? '示範資料 · 僅供瀏覽' : 'Demo data · Read only'}
+        <button className="btn-cyber" onClick={() => {
+          setRooms([]);
+          setSelectedRoom(null);
+          setSelectedDevice(null);
+          setDevicesStatus({});
+          setLoading(true);
+          setIsFallback(false);
+        }}>{language === 'zh' ? '返回即時監控' : 'Return to monitoring'}</button>
+      </div>}
+      {!loadError && rooms.length === 0 && <div className={styles.notice} role="status">
+        {language === 'zh' ? '目前沒有機房資料' : 'No rooms configured'}
+        {isAdmin && !showAdmin && <button className="btn-cyber" onClick={() => {
+          setNewRoomRequest(n => n + 1);
+          setShowAdmin(true);
+        }}>{language === 'zh' ? '新增機房' : 'Add room'}</button>}
+      </div>}
+      {connectionError && !isFallback && !loadError && <div className={styles.notice} role="alert">
+        {language === 'zh' ? '無法更新接線資料' : 'Could not refresh cables'}
+        <button className="btn-cyber" onClick={refreshAllConnections}>{language === 'zh' ? '重試' : 'Retry'}</button>
+      </div>}
+      {loadError && (
+        <LoadErrorBanner
+          message={loadError}
+          language={language}
+          isAdmin={isAdmin}
+          onRetry={() => { setLoadError(null); void fetchDashboardData(); }}
+          onLoadDemo={() => { setLoadError(null); loadInMemoryFallback(); setLoading(false); }}
+        />
+      )}
+
+      {!isFallback && delayed && !zabbixSyncStatus?.lastError && (
+        <div className={styles.notice} role="alert">
+          {zh ? 'Zabbix 已超過 ' + maxAge + ' 秒未更新，畫面保留上次資料。' : 'Zabbix data is over ' + maxAge + ' seconds old. Showing the last snapshot.'}
+        </div>
+      )}
+      {!isFallback && zabbixSyncStatus?.lastError && (
+        <ZabbixSyncBanner
+          lastError={zabbixSyncStatus.lastError}
+          lastSuccessAt={zabbixSyncStatus.lastSuccessAt}
+          language={language}
+          isAdmin={isAdmin}
+          syncing={syncingZabbix}
+          syncLabel={t('syncZabbix')}
+          syncingLabel={t('syncing')}
+          onSync={() => { void handleForceZabbixSync(); }}
+        />
+      )}
+
+      <DashboardToolbar
+        t={t}
+        rooms={rooms}
+        selectedRoomId={viewRoom?.id || ''}
+        onSelectRoom={(roomId) => {
+          const room = rooms.find(r => r.id === roomId);
+          if (room) {
+            // Drop previous room orbit pivot so left-drag re-centers on the new room
+            setCameraRequest(undefined);
+            cameraStateRef.current = null;
+            selectStatusReqRef.current += 1;
+            setPairingSource(null);
+            setSelectedRoom(room);
+            setSelectedDevice(null);
+          }
+        }}
+        showDeviceLabels={showDeviceLabels}
+        onToggleLabels={setShowDeviceLabels}
+        canSync={isAdmin}
+        syncComplete={syncComplete && !zabbixSyncStatus?.lastError}
+        language={language}
+        syncingZabbix={syncingZabbix}
+        onSyncZabbix={() => { void handleForceZabbixSync(); }}
+        searchQuery={query} previewSearch={previewSearch}
+        onSearchChange={setSearchQuery}
+        filteredDevices={filteredDevices}
+        onSelectDeviceFromList={handleSelectDeviceFromList}
+        getStatusColor={getStatusColor}
+        overview={operations.counts}
+        activeStatus={viewDevice ? undefined : filter}
+        onFilterStatus={adminMode ? undefined : showQueue}
+      />
+
+      <div className={styles.dashboardBody}>
+        {!adminMode && (
+          <aside ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
+            {!viewDevice && rooms.length > 0 && (
+              <OperationsPanel zh={zh} data={operations} filter={filter} days={days}
+                onReorder={isAdmin ? fetchDashboardData : undefined}
+                onOpen={row => openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
+                  contracts: queueFilter === 'contracts' || queueFilter === 'priority' })} onFilter={setQueueFilter} snapshot={snapshot} stale={stale} demo={isFallback} />
+            )}
+            {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
+              onBack={() => showQueue(queueFilter, true)}
+              onLocate={() => setCameraRequest({ roomId: selectedRow.room.id, view: deviceView(selectedRow) })}
+              onHome={() => setCameraRequest({ roomId: selectedRow.room.id, view: null })}
+              cycle={cursor >= 0 && visibleRows.length > 1 && !pairingSource ? {
+                index: cursor, total: visibleRows.length,
+                move: step => openRow(visibleRows[(cursor + step + visibleRows.length) % visibleRows.length],
+                  route ?? { ids: visibleRows.map(r => r.id), contracts: false }),
+              } : undefined}
+            />}
+            {viewDevice && <DeviceInfoPanel key={viewDevice.id} previewSection={stage > 0 ? tour : undefined}
+              connectionsUnavailable={connectionError || !connectionsReady}
+              canManageReminder={isAdmin}
+              readOnly={isFallback}
+              canManageCables={isAdmin && connectionsReady && !connectionError}
+              selectedDevice={viewDevice}
+              language={language}
+              t={t}
+              rooms={rooms}
+              selectedRoom={viewRoom}
+              pinnedKeys={displayPins}
+              vmPinnedKeys={vmPinnedKeys}
+              onToggleVmPinKey={toggleVmPinKey}
+              allConnections={allConnections}
+              outboundConnections={outboundConnections}
+              inboundConnections={inboundConnections}
+              handleSelectDeviceById={handleSelectDeviceById}
+              onPickPairingPeer={handleSelectDeviceById}
+              onPortsVisible={cableTour || guide ? undefined : setShowPorts}
+              expandedVMs={tour === 'panelVm' && stage === 3
+                ? { [viewDevice.metrics?.virtualMachines?.[0]?.hostId ?? '']: true } : expandedVMs}
+              setExpandedVMs={setExpandedVMs}
+              setShowKeysModal={setShowKeysModal}
+              getStatusColor={getStatusColor}
+              pairingSource={cableTour ? null : pairingSource}
+              setPairingSource={setPairingSource}
+              onCreateConnection={handleCreateConnection}
+              onDeleteConnection={handleDeleteConnection}
+              pinnedCableId={viewPin}
+              onPinnedCableChange={cableTour ? () => {} : setPinnedCableId}
+              onNotesSaved={(deviceId, notes) => {
+                // Update selection + rooms cache immediately so refresh does not wipe typing state
+                setSelectedDevice((prev) =>
+                  prev && prev.id === deviceId ? { ...prev, notes } : prev
+                );
+                setRooms((prev) =>
+                  prev.map((room) => ({
+                    ...room,
+                    devices: (room.devices || []).map((d: any) =>
+                      d.id === deviceId ? { ...d, notes } : d
+                    ),
+                    racks: (room.racks || []).map((rk: any) => ({
+                      ...rk,
+                      devices: (rk.devices || []).map((d: any) =>
+                        d.id === deviceId ? { ...d, notes } : d
+                      ),
+                    })),
+                  }))
+                );
+              }}
+              onContractSaved={(deviceId, contract) => {
+                setSelectedDevice((prev) =>
+                  prev && prev.id === deviceId ? { ...prev, ...contract } : prev
+                );
+                setRooms((prev) =>
+                  prev.map((room) => ({
+                    ...room,
+                    devices: (room.devices || []).map((d: any) =>
+                      d.id === deviceId ? { ...d, ...contract } : d
+                    ),
+                    racks: (room.racks || []).map((rk: any) => ({
+                      ...rk,
+                      devices: (rk.devices || []).map((d: any) =>
+                        d.id === deviceId ? { ...d, ...contract } : d
+                      ),
+                    })),
+                  }))
+                );
+              }}
+              onTopologyRelatedIdsChange={setTopologyRelatedIds}
+            />}
+          </aside>
+        )}
+
+        <AdminEditor
+          rooms={rooms}
+          onRefresh={fetchDashboardData}
+          selectedDeviceId={selectedDevice?.id}
+          selectedRoomId={selectedRoom?.id}
+          onSelectRoomId={(roomId) => {
+            const room = rooms.find(r => r.id === roomId);
+            if (room) {
+              setCameraRequest(undefined);
+              cameraStateRef.current = null;
+              selectStatusReqRef.current += 1;
+              setSelectedRoom(room);
+              setSelectedDevice(null);
+            }
+          }}
+          onSelectDeviceId={(id) => {
+            if (!id) {
+              selectStatusReqRef.current += 1;
+              setSelectedDevice(null);
+              return;
+            }
+            handleSelectDeviceById(id);
+          }}
+          showAdmin={adminMode}
+          forceTab={adminForceTab} newRoomRequest={newRoomRequest}
+          guideRow={tour === 'context' ? example : undefined}
+          previewRack={guide?.slot && { rackId: guide.slot.rackId, uPosition: stage === 2 ? String(guide.slot.u) : '' }}
+          captureDeviceChange={layoutHistory.captureDeviceChange}
+          pushHistory={layoutHistory.pushAction}
+          onUndo={layoutHistory.undo}
+          onRedo={layoutHistory.redo}
+          canUndo={layoutHistory.canUndo}
+          canRedo={layoutHistory.canRedo}
+          historyBusy={layoutHistory.busy}
+        >
+          <section className={styles.viewport} style={{ position: 'relative' }} data-tour="viewport">
+            {viewRoom && (
+              <ThreeCanvas
+                room={viewRoom}
+                selectedDevice={viewDevice}
+                onSelectDevice={(dev) => {
+                  // Floor/miss clear: never drop selection while connect-mode is active
+                  // (pairing ends only via banner「取消」or successful「接上」).
+                  if (!dev) {
+                    if (pairingSourceRef.current) return;
+                    selectStatusReqRef.current += 1;
+                    setSelectedDevice(null);
+                    return;
+                  }
+                  // Connect mode: switch to peer B only — keep pairingSource
+                  handleSelectDeviceById(dev.id);
+                }}
+                devicesStatus={devicesStatus}
+                showLabel={showDeviceLabels}
+                onHoverDevice={handleHoverDevice}
+                deviceConnections={canvasDeviceConnections}
+                allConnections={allConnections}
+                cameraStateRef={cameraStateRef}
+                cameraRequest={cameraRequest}
+                guideTarget={sceneTour && example && stage === (tour === 'drag3d' ? 1 : 0) ? deviceFace(example) : undefined}
+                guideWireId={cableTour && (cableTour.stage === 'trace' || cableTour.stage === 'compare')
+                  ? cableTour.sample.id : undefined}
+                allowManipulate={adminMode && !guide}
+                pinnedCableId={viewPin}
+                onPinnedCableChange={cableTour ? () => {} : setPinnedCableId}
+                onDeviceTransform={handleDeviceTransform}
+                extraRelatedDeviceIds={topologyRelatedIds}
+                showPorts={!cableTour && (showPorts || !!pairingSource || adminMode)}
+                pairingActive={!cableTour && !!pairingSource}
+              />
+            )}
+
+            {/* Float over canvas — does not push toolbar/body layout */}
+            {pairingSource && !adminMode && !cableTour && (
+              <div className={styles.pairingOverlay} data-tour="pairing-banner" role="status">
+                <div>
+                  <strong className={styles.pairingOverlayTitle}>
+                    {language === 'zh' ? '連接模式' : 'Connect mode'}
+                  </strong>
+                  <span className={styles.pairingOverlayMeta}>
+                    {pairingSource.deviceName} · {pairingSource.port}
+                  </span>
+                  <div className={styles.pairingOverlayHint}>
+                    {language === 'zh'
+                      ? '請點 3D 另一台設備，或在側欄目標列按「接上」。取消只按本列「取消」。'
+                      : 'Pick the other device in 3D, or press Link on a target in the side panel. Cancel only via Cancel here.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`btn-cyber ${styles.pairingOverlayCancel}`}
+                  onClick={() => setPairingSource(null)}
+                >
+                  {language === 'zh' ? '取消' : 'Cancel'}
+                </button>
+              </div>
+            )}
+
+            <div hidden={!!cableTour || sceneTour} className={styles.helpOverlay} data-tour="help-hud" data-expanded={showHints}>
+              <button type="button" className={styles.helpTitle} aria-expanded={showHints}
+                onClick={() => setHudExpanded(open => !open)}>
+                {t('helpNavTitle')} <span aria-hidden="true">{showHints ? '−' : '+'}</span>
+              </button>
+              <div className={styles.helpRow} data-tour="hint-rotate">
+                <span className={styles.helpLabel}>{t('helpRotate')}</span>
+                <span className={styles.helpValue}>{t('helpRotateVal')}</span>
+              </div>
+              <div className={styles.helpRow} data-tour="hint-pan">
+                <span className={styles.helpLabel}>{t('helpPan')}</span>
+                <span className={styles.helpValue}>{t('helpPanVal')}</span>
+              </div>
+              <div className={styles.helpRow} data-tour="hint-zoom">
+                <span className={styles.helpLabel}>{t('helpZoom')}</span>
+                <span className={styles.helpValue}>{t('helpZoomVal')}</span>
+              </div>
+              <div className={styles.helpRow} style={{ borderTop: '1px dashed var(--border-glass)', marginTop: '4px', paddingTop: '4px' }}>
+                <span className={styles.helpLabel}>{t('helpSelect')}</span>
+                <span className={styles.helpValue} style={{ color: 'var(--color-neon)' }}>{t('helpSelectVal')}</span>
+              </div>
+              {adminMode && (
+                <>
+                  <div className={styles.helpRow}>
+                    <span className={styles.helpLabel}>{t('helpDragFloor')}</span>
+                    <span className={styles.helpValue}>{t('helpDragFloorVal')}</span>
+                  </div>
+                  <div className={styles.helpRow}>
+                    <span className={styles.helpLabel}>{t('helpDragRack')}</span>
+                    <span className={styles.helpValue}>{t('helpDragRackVal')}</span>
+                  </div>
+                </>
+              )}
+              <div className={styles.helpRow}>
+                <span className={styles.helpLabel}>{t('helpDeselect')}</span>
+                <span className={styles.helpValue}>{t('helpDeselectVal')}</span>
+              </div>
+            </div>
+
+            {hoveredDevice && (
+              <div data-tour="hover-info" style={{
+                position: tour === 'hover' ? 'absolute' : 'fixed',
+                left: tour === 'hover' ? '50%' : hoverMousePos.x + 15,
+                top: tour === 'hover' ? '50%' : hoverMousePos.y + 15,
+                transform: tour === 'hover' ? 'translate(-50%, -50%)' : undefined,
+                background: 'var(--surface-overlay)',
+                backdropFilter: 'blur(10px)',
+                border: '1px solid var(--border-glass)',
+                borderRadius: '6px',
+                padding: '10px 14px',
+                pointerEvents: 'none',
+                zIndex: 1000,
+                boxShadow: '0 8px 30px rgba(0,0,0,0.6)',
+                fontFamily: 'var(--font-mono)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px'
+              }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-primary)', borderBottom: '1px solid var(--border-glass)', paddingBottom: '4px' }}>
+                  {hoveredDevice.name}
+                </div>
+                <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
+                  Model: {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
+                </div>
+                <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
+                  U-Slot: Slot {hoveredDevice.uPosition}
+                </div>
+                <div style={{ fontSize: '0.65rem', color: getStatusColor(devicesStatus[hoveredDevice.id] || 'UNKNOWN'), fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                  ● {devicesStatus[hoveredDevice.id] || 'UNKNOWN'}
+                </div>
+              </div>
+            )}
+          </section>
+        </AdminEditor>
+      </div>
+
+      {/* Keys modal at dashboard root so fixed overlay is not clipped by sidebar */}
+      {(showKeysModal || previewKeys) && viewDevice?.metrics?.items && (
+        <KeysSearchModal
+          selectedDevice={viewDevice}
+          language={language}
+          t={t}
+          keysSearchQuery={keysSearchQuery}
+          setKeysSearchQuery={setKeysSearchQuery}
+          pinnedKeys={demoPin ? [...new Set([...displayPins, demoPin])] : displayPins}
+          togglePinKey={previewKeys ? () => {} : togglePinKey}
+          onClose={() => {
+            setShowKeysModal(false);
+            setKeysSearchQuery('');
+          }}
+        />
+      )}
+
+      <UserGuide
+        open={showUserGuide}
+        onClose={() => setShowUserGuide(false)}
+        canEdit={isAdmin}
+        cableNotice={cableNotice}
+        retryCables={connectionError && !isFallback ? refreshAllConnections : undefined}
+        onStartSpotlightTour={(tourId) => {
+          if (!hasSpotlightTour(tourId)) return;
+          if (tourNeedsAdmin(tourId) && !isAdmin) return;
+
+          setShowUserGuide(false);
+
+          if (tourId === 'cable3d') {
+            if (!cableExample) return;
+            const row = operations.byId.get(cableExample.deviceId)!;
+            setCableTour({ sample: cableExample, stage: 'device', camera: cameraStateRef.current,
+              scroll: sidebar.current?.scrollTop ?? 0 });
+            setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
+            setHoveredDevice(null);
+            return;
+          }
+          const steps = SPOTLIGHT_TOURS[tourId]?.slice();
+          if (!steps) return;
+          const { inventory, lists } = operations;
+          let row: OperationRow | undefined;
+          let notice: string | undefined;
+          if (tourNeedsDevice(tourId)) {
+            row = (selectedDevice && operations.byId.get(selectedDevice.id))
+              ?? lists.all.find(r => r.room.id === selectedRoom?.id) ?? lists.all[0] ?? inventory[0];
+            if (tourId === 'panelVm') {
+              row = lists.all.find(r => r.device.metrics?.virtualMachines?.length);
+              if (!row) notice = zh ? '目前沒有回報虛擬機的主機。請在虛擬機資料同步後再試。' : 'No host reports VMs yet. Try again after VM data syncs.';
+            } else if (tourId === 'panelAlerts') {
+              row = lists.all.find(r => r.device.metrics?.problems?.some(p => p.severity >= 2))
+                ?? lists.all.find(r => r.device.metrics?.problems?.length);
+              if (!row) notice = zh ? '目前沒有告警事件。有告警時，設備資訊會顯示可篩選的等級。' : 'No active events. Severity filters appear when alerts arrive.';
+            } else if (['panelKeys', 'panelPinned', 'panelTelemetry'].includes(tourId)) {
+              row = lists.all.find(({ device }) => {
+                if (tourId !== 'panelTelemetry') return !!device.metrics?.items?.length;
+                const m = device.metrics?.linkedHosts?.[0]?.metrics ?? device.metrics;
+                return m && ([m.cpu, m.memory, m.disk].some(v => v != null) ||
+                  (m.netIn != null && m.netInUnits) || (m.netOut != null && m.netOutUnits));
+              });
+              if (!row) notice = zh ? '目前沒有可示範的監控數值，請確認主機綁定與同步狀態。' : 'No metrics available. Check host links and sync status.';
+            } else if (tourId === 'cabling' || tourId === 'topo') {
+              const wire = cableExample;
+              row = wire ? operations.byId.get(isPowerOutletPort(wire.port) ? wire.peerId : wire.deviceId) : undefined;
+              if (!row) notice = cableNotice || undefined;
+            }
+            if (!row) notice ??= zh ? '請先建立一台設備，再開始示範。' : 'Add a device to start the preview.';
+          }
+          if (tourId === 'operations') {
+            if (isFallback) steps.pop();
+            if (!lists.all.length) steps.splice(2, 1);
+          }
+          if ((tourId === 'operations' || tourId === 'statusBar') && !rooms.length)
+            notice = zh ? '建立機房後即可查看維運清單。' : 'Add a room to view the queue.';
+          const slot = tourId === 'elevation' ? firstFreeSlot(rooms.flatMap(r => r.racks)) : undefined;
+          if (tourId === 'elevation' && !slot && rooms.some(r => r.racks.length))
+            notice = zh ? '所有機櫃的 U 位皆已占用。請先確認可用空間。' : 'No free rack slots. Check available capacity first.';
+          if (tourId === 'elevation' && !rooms.some(r => r.racks.length))
+            notice = zh ? '先在機櫃分頁新增機櫃，即可查看 U 位。' : 'Add a rack to inspect slots.';
+          setGuide({ id: tourId, steps, slot, index: 0, deviceId: row?.id, notice,
+            camera: cameraStateRef.current, scroll: sidebar.current?.scrollTop ?? 0 });
+          setHoveredDevice(null);
+          if (tourId === 'nav3d' && selectedRoom && cameraStateRef.current)
+            setCameraRequest({ roomId: selectedRoom.id, view: navigationPose(cameraStateRef.current, 0) });
+          if (row && tourId !== 'search') setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
+        }}
+      />
+
+      {cableTour && (
+        <CableWalkthrough zh={zh} sample={cableTour.sample} stage={cableTour.stage}
+          device={preview?.name ?? ''} room={preview?.room.name ?? ''}
+          peer={operations.byId.get(cableTour.sample.peerId)?.name ?? ''}
+          available={!!preview && !connectionError && operations.byId.get(cableTour.sample.peerId)?.room.id === preview.room.id
+            && canvasDeviceConnections.some(w => w.id === cableTour.sample.id)}
+          onStage={stage => setCableTour({ ...cableTour, stage })}
+          onClose={() => {
+            setCableTour(null);
+            if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: cableTour.camera });
+            requestAnimationFrame(() => { if (sidebar.current) sidebar.current.scrollTop = cableTour.scroll; });
+          }} />
+      )}
+      {guide && <SpotlightOverlay key={guide.index} steps={guide.steps} index={guide.index}
+        notice={guide.notice}
+        onStep={index => {
+          setGuide({ ...guide, index });
+          if (tour === 'nav3d' && selectedRoom && guide.camera) {
+            setCameraRequest({ roomId: selectedRoom.id, view: navigationPose(guide.camera, index) });
+          }
+          if (tour === 'search' && example) {
+            setCameraRequest({ roomId: example.room.id, view: index === 2 ? deviceView(example) : guide.camera });
+          }
+          if (tour === 'panelBasic' && example) {
+            setCameraRequest({ roomId: example.room.id, view: index === 3 ? null : deviceView(example) });
+          }
+        }}
+        onClose={() => {
+          setGuide(null);
+          if ((guide.deviceId || tour === 'nav3d') && selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: guide.camera });
+          requestAnimationFrame(() => {
+            if (sidebar.current) sidebar.current.scrollTop = guide.scroll;
+            document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true });
+          });
+        }} />}
+    </div>
+  );
+}

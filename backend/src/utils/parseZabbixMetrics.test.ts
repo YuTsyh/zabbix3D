@@ -1,0 +1,213 @@
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { parseZabbixItemsToMetrics, sanitizeMetricPercent } from './parseZabbixMetrics.js';
+
+test('parses classic Linux keys', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'system.cpu.util', lastvalue: '12.5', units: '%' },
+    { key_: 'vm.memory.size[pused]', lastvalue: '45', units: '%' },
+    { key_: 'vfs.fs.size[/,pused]', lastvalue: '30', units: '%' },
+    { key_: 'net.if.in[eth0]', lastvalue: '1000' },
+    { key_: 'net.if.out[eth0]', lastvalue: '2000' },
+  ]);
+  assert.strictEqual(m.cpu, 12.5);
+  assert.strictEqual(m.memory, 45);
+  assert.strictEqual(m.disk, 30);
+  assert.strictEqual(m.netIn, 1000);
+  assert.strictEqual(m.netOut, 2000);
+});
+
+test('parses memory from used/total bytes', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vm.memory.size[used]', lastvalue: '4000', units: 'B' },
+    { key_: 'vm.memory.size[total]', lastvalue: '8000', units: 'B' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 50) < 0.01);
+});
+
+test('parses pavailable as inverse memory util', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vm.memory.size[pavailable]', lastvalue: '40', units: '%' },
+  ]);
+  assert.strictEqual(m.memory, 60);
+});
+
+test('pused wins over pavailable when both present', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vm.memory.size[pavailable]', lastvalue: '8.26', units: '%' },
+    { key_: 'vm.memory.size[pused]', lastvalue: '91.74', units: '%' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 91.74) < 0.01);
+});
+
+test('pavailable only still inverts (used bar)', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vm.memory.size[pavailable]', lastvalue: '8.26', units: '%' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 91.74) < 0.01);
+});
+
+test('does not treat available memory name as used %', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'custom.mem', name: 'Available memory in %', lastvalue: '8.26', units: '%' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 91.74) < 0.01);
+});
+
+test('parses Windows-style CPU name', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'perf_counter[\\Processor(_Total)\\% Processor Time]', lastvalue: '22', units: '%' },
+  ]);
+  assert.strictEqual(m.cpu, 22);
+});
+
+test('does not treat VMware CPU usage Hz as percent', () => {
+  const m = parseZabbixItemsToMetrics([
+    {
+      key_: 'vmware.hv.cpu.usage[{$URL},{HOST.HOST}]',
+      name: 'CPU usage',
+      lastvalue: '1039000000',
+      units: 'Hz',
+    },
+  ]);
+  assert.ok(m.cpu == null || m.cpu <= 100.5);
+  assert.notStrictEqual(m.cpu, 1039000000);
+});
+
+test('prefers cpu util percent over VMware Hz', () => {
+  const m = parseZabbixItemsToMetrics([
+    {
+      key_: 'vmware.hv.cpu.usage[{$URL},{HOST.HOST}]',
+      name: 'CPU usage',
+      lastvalue: '1039000000',
+      units: 'Hz',
+    },
+    {
+      key_: 'vmware.hv.cpu.usage.perf[{$URL},{HOST.HOST}]',
+      name: 'CPU usage in percent',
+      lastvalue: '5.2',
+      units: '%',
+    },
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 5.2) < 0.01);
+});
+
+test('low CPU percent with units % is not treated as fraction (Landesk case)', () => {
+  // Regression: asPercent(1.4) used to become 140 → clamp drop → bar 0 while item list shows 1.4%
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'system.cpu.util', name: 'CPU utilization', lastvalue: '1.4', units: '%' },
+    { key_: 'vm.memory.util', name: 'Memory utilization', lastvalue: '50.8', units: '%' },
+    { key_: 'vfs.fs.size[C:,pused]', name: 'C: Space utilization', lastvalue: '52.1', units: '%' },
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 1.4) < 0.01, `cpu=${m.cpu}`);
+  assert.ok(m.memory != null && Math.abs(m.memory - 50.8) < 0.01);
+  assert.ok(m.disk != null && Math.abs(m.disk - 52.1) < 0.01);
+});
+
+test('unitless value in (0,1] still treated as fraction', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'system.cpu.util', name: 'CPU utilization', lastvalue: '0.25' },
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 25) < 0.01, `cpu=${m.cpu}`);
+});
+
+test('system.cpu.util still works without units field', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'system.cpu.util[,avg1]', lastvalue: '12.5' },
+    {
+      key_: 'vmware.hv.cpu.usage[x,y]',
+      name: 'CPU usage',
+      lastvalue: '1039000000',
+      units: 'Hz',
+    },
+  ]);
+  assert.strictEqual(m.cpu, 12.5);
+});
+
+test('Node B memory used/total bytes', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vmware.hv.memory.used[{$URL},{HOST.HOST}]', lastvalue: '11360000000', units: 'B' },
+    { key_: 'vmware.hv.memory.size[{$URL},{HOST.HOST}]', lastvalue: '100000000000', units: 'B' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 11.36) < 0.1);
+});
+
+test('units % alone with CPU utilization name', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'custom.cpu', name: 'CPU utilization', lastvalue: '5.2', units: '%' },
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 5.2) < 0.01);
+});
+
+test('bare CPU usage without units and huge value is ignored', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'something.cpu.usage', name: 'CPU usage', lastvalue: '1039000000' },
+  ]);
+  assert.ok(m.cpu == null || m.cpu <= 100.5);
+});
+
+test('bare CPU usage without units but percent-sized value is accepted', () => {
+  // Root fix: monitoring exists with name "CPU usage" and value 5.2, units empty
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'custom.cpu.usage', name: 'CPU usage', lastvalue: '5.2' },
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 5.2) < 0.01);
+});
+
+test('VMware Hz + cores × freq converts to percent', () => {
+  // 1.039e9 Hz / (64 cores × 2.5e9 Hz) ≈ 0.649%
+  const m = parseZabbixItemsToMetrics([
+    {
+      key_: 'vmware.hv.cpu.usage[{$URL},{HOST.HOST}]',
+      name: 'CPU usage',
+      lastvalue: '1039000000',
+      units: 'Hz',
+    },
+    { key_: 'vmware.hv.hw.cpu.num[{$URL},{HOST.HOST}]', lastvalue: '64', units: '' },
+    { key_: 'vmware.hv.hw.cpu.freq[{$URL},{HOST.HOST}]', lastvalue: '2500000000', units: 'Hz' },
+  ]);
+  assert.ok(m.cpu != null && m.cpu > 0 && m.cpu < 5);
+  assert.ok(Math.abs(m.cpu! - (1039000000 / (64 * 2500000000)) * 100) < 0.1);
+});
+
+test('prefers system.cpu.util over weaker CPU name', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'weak.cpu', name: 'CPU usage', lastvalue: '99', units: '%' },
+    { key_: 'system.cpu.util', lastvalue: '12.5', units: '%' },
+  ]);
+  assert.strictEqual(m.cpu, 12.5);
+});
+
+test('re-parse from cached item shape (key/value fields)', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key: 'system.cpu.util', value: '8.1', units: '%', name: 'CPU utilization' } as any,
+    { key: 'vm.memory.size[pused]', value: '42', units: '%', name: 'Memory used' } as any,
+  ]);
+  assert.ok(m.cpu != null && Math.abs(m.cpu - 8.1) < 0.01);
+  assert.ok(m.memory != null && Math.abs(m.memory - 42) < 0.01);
+});
+
+test('sanitizeMetricPercent drops absurd and keeps valid', () => {
+  assert.strictEqual(sanitizeMetricPercent(1039000000), null);
+  assert.strictEqual(sanitizeMetricPercent(-1), null);
+  assert.strictEqual(sanitizeMetricPercent(null), null);
+  assert.ok(sanitizeMetricPercent(12.5) === 12.5);
+  assert.ok(sanitizeMetricPercent(100) === 100);
+});
+
+test('Linux agent memory pused without units still works', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key_: 'vm.memory.size[pused]', lastvalue: '67.3' },
+  ]);
+  assert.ok(m.memory != null && Math.abs(m.memory - 67.3) < 0.01);
+});
+
+test('network metrics keep the units of the chosen interface and their original case', () => {
+  const result = parseZabbixItemsToMetrics([
+    { key_: 'net.if.in[eth0]', lastvalue: '5000000', units: 'bps' },
+    { key_: 'net.if.in[eth1]', lastvalue: '3000', units: 'Bps' },
+    { key_: 'net.if.out[eth0]', lastvalue: '4000', units: 'Bps' },
+  ]);
+  assert.strictEqual(result.netInUnits, 'bps');
+  assert.strictEqual(result.netOutUnits, 'Bps');
+});

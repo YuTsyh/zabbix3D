@@ -1,0 +1,44 @@
+import type { Wire } from '../../lib/devicePorts';
+import type { RackData } from '../Rack3D';
+import type { DeviceData, DeviceTransformPatch } from '../Device3D';
+import type { CameraViewState, CameraRequest } from './cameraTypes';
+
+export interface RoomData {
+  id: string;
+  name: string;
+  width: number;
+  depth: number;
+  height?: number;
+  racks: RackData[];
+  devices?: DeviceData[];
+}
+
+export interface ThreeCanvasProps {
+  room: RoomData;
+  selectedDevice: DeviceData | null;
+  onSelectDevice: (device: DeviceData | null) => void;
+  devicesStatus: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>;
+  showLabel?: boolean;
+  onHoverDevice?: (device: DeviceData | null, x: number, y: number) => void;
+  deviceConnections?: Wire[];
+  allConnections?: Wire[];
+  cameraRequest?: CameraRequest;
+  guideWireId?: string;
+  guideTarget?: CameraViewState['target'];
+  cameraStateRef?: React.MutableRefObject<CameraViewState | null>;
+  allowManipulate?: boolean;
+  onDeviceTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
+  pinnedCableId?: string | null;
+  onPinnedCableChange?: (id: string | null) => void;
+  /**
+   * Extra device ids treated as related (e.g. topology upstream when expanded).
+   * Solid in 3D focus mode together with cable peers.
+   */
+  extraRelatedDeviceIds?: string[];
+  /**
+   * Port connect-mode (A → pick B). Disables focus-ghost so peer devices stay clickable
+   * (ghost meshes use depthWrite=false and clicks fall through to the floor).
+   */
+  pairingActive?: boolean;
+  showPorts?: boolean;
+}

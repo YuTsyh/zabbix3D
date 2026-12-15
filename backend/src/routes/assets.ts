@@ -1,0 +1,1029 @@
+import { splitHostIds } from '../utils/hostIds.js';
+import { validateStoredRacks } from '../utils/rackPlacement.js';
+import { randomUUID } from 'node:crypto';
+import Database from 'better-sqlite3';
+import { resolveSqliteDatabaseUrl } from '../utils/sqliteUrl.js';
+import { FastifyInstance } from 'fastify';
+import { prisma } from '../prisma.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { enrichDeviceWithStatus } from '../utils/metrics.js';
+import { serializePinnedMetricKeys } from '../utils/pinnedMetrics.js';
+import {
+  ContractValidationError,
+  normalizeAndValidateContract,
+} from '../utils/contractValidation.js';
+
+// --- JSON SCHEMA DEFINITIONS FOR VALIDATION ---
+
+const roomPostSchema = {
+  body: {
+    type: 'object',
+    required: ['name', 'width', 'depth', 'height'],
+    properties: {
+      name: { type: 'string', minLength: 1 },
+      width: { type: 'number', minimum: 0.01 },
+      depth: { type: 'number', minimum: 0.01 },
+      height: { type: 'number', minimum: 0.01 }
+    }
+  }
+};
+
+const roomPatchSchema = {
+  body: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 1 },
+      width: { type: 'number', minimum: 0.01 },
+      depth: { type: 'number', minimum: 0.01 },
+      height: { type: 'number', minimum: 0.01 }
+    }
+  }
+};
+
+const rackPostSchema = {
+  body: {
+    type: 'object',
+    required: ['roomId', 'name', 'x', 'y'],
+    properties: {
+      roomId: { type: 'string', minLength: 1 },
+      name: { type: 'string', minLength: 1 },
+      x: { type: 'number' },
+      y: { type: 'number' },
+      width: { type: 'number', minimum: 0 },
+      depth: { type: 'number', minimum: 0 },
+      heightU: { type: 'integer', minimum: 1 },
+      rotation: { type: 'integer', enum: [0, 90, 180, 270] }
+    }
+  }
+};
+
+const rackPatchSchema = {
+  body: {
+    type: 'object',
+    properties: {
+      roomId: { type: 'string', minLength: 1 },
+      name: { type: 'string', minLength: 1 },
+      x: { type: 'number' },
+      y: { type: 'number' },
+      width: { type: 'number', minimum: 0 },
+      depth: { type: 'number', minimum: 0 },
+      heightU: { type: 'integer', minimum: 1 },
+      rotation: { type: 'integer', enum: [0, 90, 180, 270] }
+    }
+  }
+};
+
+const assetModelPostSchema = {
+  body: {
+    type: 'object',
+    required: ['name', 'type', 'heightU'],
+    properties: {
+      name: { type: 'string', minLength: 1 },
+      type: { type: 'string', enum: ['SERVER', 'SWITCH', 'ROUTER', 'UPS', 'PDU', 'OTHER'] },
+      heightU: { type: 'integer', minimum: 1 },
+      glbPath: { type: ['string', 'null'] },
+      authorAttribution: { type: ['string', 'null'] },
+      width: { type: 'number', minimum: 0.01 },
+      depth: { type: 'number', minimum: 0.01 },
+      height: { type: 'number', minimum: 0.01 },
+      powerInputs: { type: 'integer', minimum: 0 },
+      powerOutlets: { type: 'integer', minimum: 0 },
+      networkPorts: { type: 'integer', minimum: 0 },
+      portLayout: { type: ['string', 'null'] }
+    }
+  }
+};
+
+const assetModelPatchSchema = {
+  body: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 1 },
+      type: { type: 'string', enum: ['SERVER', 'SWITCH', 'ROUTER', 'UPS', 'PDU', 'OTHER'] },
+      heightU: { type: 'integer', minimum: 1 },
+      glbPath: { type: ['string', 'null'] },
+      authorAttribution: { type: ['string', 'null'] },
+      width: { type: 'number', minimum: 0.01 },
+      depth: { type: 'number', minimum: 0.01 },
+      height: { type: 'number', minimum: 0.01 },
+      powerInputs: { type: 'integer', minimum: 0 },
+      powerOutlets: { type: 'integer', minimum: 0 },
+      networkPorts: { type: 'integer', minimum: 0 },
+      portLayout: { type: ['string', 'null'] }
+    }
+  }
+};
+
+const devicePostSchema = {
+  body: {
+    type: 'object',
+    required: ['assetModelId', 'name'],
+    properties: {
+      rackId: { type: ['string', 'null'] },
+      roomId: { type: ['string', 'null'] },
+      assetModelId: { type: 'string', minLength: 1 },
+      name: { type: 'string', minLength: 1 },
+      uPosition: { type: ['integer', 'null'], minimum: 1 },
+      zabbixHostId: { type: ['string', 'null'] },
+      zabbixHostName: { type: ['string', 'null'] },
+      x: { type: ['number', 'null'] },
+      y: { type: ['number', 'null'] },
+      z: { type: ['number', 'null'] },
+      // anyOf required: enum alone rejects null even when type includes null
+      rotation: {
+        anyOf: [
+          { type: 'integer', enum: [0, 90, 180, 270] },
+          { type: 'null' },
+        ],
+      },
+      width: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      depth: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      height: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      notes: { type: ['string', 'null'] },
+      // JSON string or string[] of Zabbix item keys
+      pinnedMetricKeys: {
+        anyOf: [
+          { type: 'array', items: { type: 'string' } },
+          { type: 'string' },
+          { type: 'null' },
+        ],
+      },
+    }
+  }
+};
+
+const devicePatchSchema = {
+  body: {
+    type: 'object',
+    properties: {
+      rackId: { type: ['string', 'null'] },
+      roomId: { type: ['string', 'null'] },
+      assetModelId: { type: 'string', minLength: 1 },
+      name: { type: 'string', minLength: 1 },
+      uPosition: { type: ['integer', 'null'], minimum: 1 },
+      zabbixHostId: { type: ['string', 'null'] },
+      zabbixHostName: { type: ['string', 'null'] },
+      x: { type: ['number', 'null'] },
+      y: { type: ['number', 'null'] },
+      z: { type: ['number', 'null'] },
+      // Root cause of undo A→B failure: type+enum together rejects null
+      // ("body/rotation must be equal to one of the allowed values")
+      rotation: {
+        anyOf: [
+          { type: 'integer', enum: [0, 90, 180, 270] },
+          { type: 'null' },
+        ],
+      },
+      width: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      depth: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      height: { anyOf: [{ type: 'number', minimum: 0.01 }, { type: 'null' }] },
+      notes: { type: ['string', 'null'] },
+      pinnedMetricKeys: {
+        anyOf: [
+          { type: 'array', items: { type: 'string' } },
+          { type: 'string' },
+          { type: 'null' },
+        ],
+      },
+    }
+  }
+};
+
+const contractFieldProperties = {
+  purchaseDate: { type: ['string', 'null'], pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
+  contractStartDate: { type: ['string', 'null'], pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
+  contractEndDate: { type: ['string', 'null'], pattern: '^$|^\\d{4}-\\d{2}-\\d{2}$' },
+  serviceMethod: { type: ['string', 'null'], maxLength: 200 },
+  contractNotes: { type: ['string', 'null'], maxLength: 4000 },
+};
+
+const contractPatchSchema = {
+  body: {
+    type: 'object',
+    minProperties: 1,
+    properties: contractFieldProperties,
+  },
+};
+
+export default async function assetRoutes(app: FastifyInstance) {
+  
+  const reminderKey = 'contractReminderDays';
+  app.put<{ Body: { days: number } }>('/api/settings/contract-reminder', {
+    preHandler: requireAdmin as any,
+    schema: { body: { type: 'object', required: ['days'], additionalProperties: false,
+      properties: { days: { type: 'integer', enum: [7, 14, 30, 60, 90] } } } }
+  }, async request => {
+    const value = String(request.body.days);
+    await prisma.appSetting.upsert({ where: { key: reminderKey },
+      create: { key: reminderKey, value }, update: { value } });
+    return { days: request.body.days };
+  });
+
+  const orderKey = 'inspectionOrder';
+  app.put<{ Body: { ids: string[] } }>('/api/settings/inspection-order', {
+    preHandler: requireAdmin as any,
+    schema: { body: { type: 'object', required: ['ids'], additionalProperties: false,
+      properties: { ids: { type: 'array', uniqueItems: true, maxItems: 5000,
+        items: { type: 'string', minLength: 1, maxLength: 128 } } } } }
+  }, async (request, reply) => {
+    const { ids } = request.body;
+    const value = JSON.stringify(ids);
+    const saved = await prisma.$transaction(async tx => {
+      if (ids.length) {
+        const devices = await tx.device.findMany({ select: { id: true, zabbixHostId: true } });
+        const linked = new Set(devices.filter(d => splitHostIds(d.zabbixHostId).length).map(d => d.id));
+        if (ids.length !== linked.size || ids.some(id => !linked.has(id))) return false;
+      }
+      await tx.appSetting.upsert({ where: { key: orderKey },
+        create: { key: orderKey, value }, update: { value } });
+      return true;
+    });
+    if (!saved) return reply.code(409).send({ error: 'Monitored devices changed' });
+    return { ids };
+  });
+
+  // --- ROOMS ENDPOINTS ---
+  // data_version changes when another connection commits, including external imports.
+  let observer: Database.Database | undefined;
+  const instanceId = randomUUID();
+  app.addHook('onClose', async () => { observer?.close(); });
+  app.get('/api/rooms', { preHandler: requireAuth as any }, async (request, reply) => {
+    observer ??= new Database(resolveSqliteDatabaseUrl().slice(5), { readonly: true });
+    const revision = observer.pragma('data_version', { simple: true });
+    const etag = `W/"${instanceId}-${revision}"`;
+    reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
+    if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+
+    const settings = await prisma.appSetting.findMany({ where: { key: { in: [reminderKey, orderKey] } } });
+    reply.header('X-Contract-Reminder-Days', settings.find(s => s.key === reminderKey)?.value ?? '30');
+    const ranks = new Map<string, number>();
+    try {
+      const order: unknown = JSON.parse(settings.find(s => s.key === orderKey)?.value ?? '[]');
+      if (Array.isArray(order) && order.every(id => typeof id === 'string')) {
+        order.forEach((id, i) => ranks.set(id, i));
+      }
+    } catch {
+      request.log.warn('Invalid inspection order, using location order');
+    }
+
+    const rooms = await prisma.room.findMany({
+      include: {
+        devices: {
+          where: { rackId: null },
+          include: {
+            assetModel: true
+          }
+        },
+        racks: {
+          include: {
+            devices: {
+              include: {
+                assetModel: true
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const caches = await prisma.zabbixStatusCache.findMany();
+    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+
+    return rooms.map(room => ({
+      ...room,
+      devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
+      racks: room.racks.map(rack => ({
+        ...rack,
+        devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap))
+      }))
+    }));
+  });
+
+  app.post('/api/rooms', { preHandler: requireAdmin as any, schema: roomPostSchema }, async (request, reply) => {
+    const { name, width, depth, height } = request.body as any;
+    const room = await prisma.room.create({
+      data: { name, width, depth, height }
+    });
+    return reply.code(201).send(room);
+  });
+
+  app.patch('/api/rooms/:id', { preHandler: requireAdmin as any, schema: roomPatchSchema }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { name, width, depth, height } = request.body as any;
+    const room = await prisma.room.update({
+      where: { id },
+      data: { name, width, depth, height }
+    });
+    return room;
+  });
+
+  app.delete('/api/rooms/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.$transaction(async tx => {
+      const removed = await tx.room.delete({ where: { id }, select: { name: true } });
+      await tx.systemLog.create({ data: {
+        category: 'assets', action: 'delete.room', detail: removed.name,
+        userId: request.user.id, username: request.user.username, ip: request.ip
+      } });
+    });
+    return { status: 'ok' };
+  });
+
+  // --- RACKS ENDPOINTS ---
+  app.get('/api/racks', { preHandler: requireAuth as any }, async (request, reply) => {
+    const racks = await prisma.rack.findMany({
+      include: {
+        devices: {
+          include: {
+            assetModel: true
+          }
+        }
+      }
+    });
+    const caches = await prisma.zabbixStatusCache.findMany();
+    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+
+    return racks.map(rack => ({
+      ...rack,
+      devices: rack.devices.map(device => enrichDeviceWithStatus(device, cacheMap))
+    }));
+  });
+
+  app.post('/api/racks', { preHandler: requireAdmin as any, schema: rackPostSchema }, async (request, reply) => {
+    const { roomId, name, x, y, width, depth, heightU, rotation } = request.body as any;
+    const rack = await prisma.rack.create({
+      data: { roomId, name, x, y, width, depth, heightU, rotation }
+    });
+    return reply.code(201).send(rack);
+  });
+
+  app.patch('/api/racks/:id', { preHandler: requireAdmin as any, schema: rackPatchSchema }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { roomId, name, x, y, width, depth, heightU, rotation } = request.body as any;
+    return prisma.$transaction(async tx => {
+      const rack = await tx.rack.update({
+        where: { id },
+        data: { roomId, name, x, y, width, depth, heightU, rotation }
+      });
+      if (heightU !== undefined) await validateStoredRacks(tx, { id });
+      if (roomId !== undefined) {
+        await tx.device.updateMany({ where: { rackId: id }, data: { roomId: rack.roomId } });
+      }
+      return rack;
+    });
+  });
+
+  app.delete('/api/racks/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.$transaction(async tx => {
+      const removed = await tx.rack.delete({ where: { id }, select: { name: true } });
+      await tx.systemLog.create({ data: {
+        category: 'assets', action: 'delete.rack', detail: removed.name,
+        userId: request.user.id, username: request.user.username, ip: request.ip
+      } });
+    });
+    return { status: 'ok' };
+  });
+
+  // --- ASSET MODELS ENDPOINTS ---
+  app.get('/api/asset-models', { preHandler: requireAuth as any }, async (request, reply) => {
+    const models = await prisma.assetModel.findMany();
+    return models;
+  });
+
+  app.post('/api/asset-models', { preHandler: requireAdmin as any, schema: assetModelPostSchema }, async (request, reply) => {
+    const { name, type, heightU, glbPath, authorAttribution, width, depth, height, powerInputs, powerOutlets, networkPorts, portLayout } = request.body as any;
+    const model = await prisma.assetModel.create({
+      data: { name, type, heightU, glbPath, authorAttribution, width, depth, height, powerInputs, powerOutlets, networkPorts, portLayout: portLayout ?? null }
+    });
+    return reply.code(201).send(model);
+  });
+
+  app.patch('/api/asset-models/:id', { preHandler: requireAdmin as any, schema: assetModelPatchSchema }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { name, type, heightU, glbPath, authorAttribution, width, depth, height, powerInputs, powerOutlets, networkPorts, portLayout } = request.body as any;
+    return prisma.$transaction(async tx => {
+      const model = await tx.assetModel.update({
+        where: { id },
+        data: { name, type, heightU, glbPath, authorAttribution, width, depth, height, powerInputs, powerOutlets, networkPorts, ...(portLayout !== undefined ? { portLayout } : {}) }
+      });
+      if (heightU !== undefined) {
+        await validateStoredRacks(tx, { devices: { some: { assetModelId: id } } });
+      }
+      return model;
+    });
+  });
+
+  app.delete('/api/asset-models/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.$transaction(async tx => {
+      const removed = await tx.assetModel.delete({ where: { id }, select: { name: true } });
+      await tx.systemLog.create({ data: {
+        category: 'assets', action: 'delete.assetModel', detail: removed.name,
+        userId: request.user.id, username: request.user.username, ip: request.ip
+      } });
+    });
+    return { status: 'ok' };
+  });
+
+  // --- DEVICES ENDPOINTS ---
+  app.get('/api/devices', { preHandler: requireAuth as any }, async (request, reply) => {
+    const devices = await prisma.device.findMany();
+    const caches = await prisma.zabbixStatusCache.findMany();
+    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+
+    return devices.map(d => enrichDeviceWithStatus(d, cacheMap));
+  });
+
+  app.post('/api/devices', { preHandler: requireAdmin as any, schema: devicePostSchema }, async (request, reply) => {
+    const {
+      rackId,
+      roomId,
+      assetModelId,
+      name,
+      uPosition,
+      zabbixHostId,
+      zabbixHostName,
+      x,
+      y,
+      z,
+      rotation,
+      width,
+      depth,
+      height,
+      notes,
+      pinnedMetricKeys,
+    } = request.body as any;
+
+    const pinnedStored =
+      pinnedMetricKeys !== undefined ? serializePinnedMetricKeys(pinnedMetricKeys) : undefined;
+
+    const assetModel = await prisma.assetModel.findUnique({ where: { id: assetModelId } });
+    if (!assetModel) {
+      return reply.code(400).send({ error: 'Asset model not found' });
+    }
+
+    if (rackId) {
+      const rack = await prisma.rack.findUnique({ where: { id: rackId } });
+      if (!rack) {
+        return reply.code(400).send({ error: 'Rack not found' });
+      }
+
+      const uPos = uPosition || 1;
+      const start = uPos;
+      const end = start + assetModel.heightU - 1;
+
+      if (start < 1 || end > rack.heightU) {
+        return reply.code(400).send({ error: 'Device placement is out of bounds for the rack' });
+      }
+
+      const device = await prisma.$transaction(async tx => {
+        const currentRack = await tx.rack.findUniqueOrThrow({ where: { id: rackId }, select: { roomId: true } });
+        const created = await tx.device.create({
+          data: {
+            rackId,
+            roomId: currentRack.roomId,
+            assetModelId,
+            name,
+            uPosition: uPos,
+            zabbixHostId,
+            zabbixHostName,
+            x: null,
+            y: null,
+            z: null,
+            rotation: null,
+            width,
+            depth,
+            height,
+            notes,
+            ...(pinnedStored !== undefined ? { pinnedMetricKeys: pinnedStored } : {}),
+          }
+        });
+        await validateStoredRacks(tx, { id: rackId });
+        return created;
+      });
+      return reply.code(201).send(device);
+    } else {
+      if (!roomId) {
+        return reply.code(400).send({ error: 'Either rackId or roomId must be specified' });
+      }
+      const room = await prisma.room.findUnique({ where: { id: roomId } });
+      if (!room) {
+        return reply.code(400).send({ error: 'Room not found' });
+      }
+
+      const posX = x !== undefined && x !== null ? x : 0;
+      const posY = y !== undefined && y !== null ? y : 0;
+
+      if (posX < 0 || posX > room.width || posY < 0 || posY > room.depth) {
+        return reply.code(400).send({ error: 'Device coordinates are out of bounds for the room' });
+      }
+
+      const device = await prisma.device.create({
+        data: {
+          rackId: null,
+          roomId,
+          assetModelId,
+          name,
+          uPosition: null,
+          zabbixHostId,
+          zabbixHostName,
+          x: posX,
+          y: posY,
+          z: z !== undefined && z !== null ? z : 0,
+          rotation: rotation !== undefined && rotation !== null ? rotation : 0,
+          width,
+          depth,
+          height,
+          notes,
+          ...(pinnedStored !== undefined ? { pinnedMetricKeys: pinnedStored } : {}),
+        }
+      });
+      return reply.code(201).send(device);
+    }
+  });
+
+  app.patch('/api/devices/:id', { preHandler: requireAdmin as any, schema: devicePatchSchema }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const {
+      rackId,
+      roomId,
+      assetModelId,
+      name,
+      uPosition,
+      zabbixHostId,
+      zabbixHostName,
+      x,
+      y,
+      z,
+      rotation,
+      width,
+      depth,
+      height,
+      notes,
+      pinnedMetricKeys,
+    } = request.body as any;
+
+    const pinnedPatch =
+      pinnedMetricKeys !== undefined ? serializePinnedMetricKeys(pinnedMetricKeys) : undefined;
+
+    const existingDevice = await prisma.device.findUnique({
+      where: { id },
+      include: { assetModel: true }
+    });
+    if (!existingDevice) {
+      return reply.code(404).send({ error: 'Device not found' });
+    }
+
+    const targetRackId = rackId !== undefined ? rackId : existingDevice.rackId;
+    const targetAssetModelId = assetModelId !== undefined ? assetModelId : existingDevice.assetModelId;
+    const targetRoomId = roomId !== undefined ? roomId : existingDevice.roomId;
+
+    const assetModel = await prisma.assetModel.findUnique({ where: { id: targetAssetModelId } });
+    if (!assetModel) {
+      return reply.code(400).send({ error: 'Asset model not found' });
+    }
+
+    if (targetRackId) {
+      const rack = await prisma.rack.findUnique({ where: { id: targetRackId } });
+      if (!rack) {
+        return reply.code(400).send({ error: 'Rack not found' });
+      }
+
+      const rawUPos = uPosition !== undefined ? uPosition : existingDevice.uPosition;
+      const targetUPosition = rawUPos || 1;
+      const start = targetUPosition;
+      const end = start + assetModel.heightU - 1;
+
+      if (start < 1 || end > rack.heightU) {
+        return reply.code(400).send({ error: 'Device placement is out of bounds for the rack' });
+      }
+
+      const otherDevices = await prisma.device.findMany({
+        where: {
+          rackId: targetRackId,
+          NOT: { id }
+        },
+        include: { assetModel: true }
+      });
+
+      const H_A = assetModel.heightU;
+      const placed = new Map<string, { start: number; end: number }>();
+      placed.set(id, { start: targetUPosition, end: targetUPosition + H_A - 1 });
+
+      const sortedOthers = [...otherDevices].sort((a, b) => {
+        const uPosA = a.uPosition || 1;
+        const uPosB = b.uPosition || 1;
+        return Math.abs(uPosA - targetUPosition) - Math.abs(uPosB - targetUPosition);
+      });
+
+      const updates: { id: string; uPosition: number }[] = [];
+
+      // Cross-rack move: do not use old rack U as displacement bias
+      const sameRack = existingDevice.rackId === targetRackId;
+      const baseUPos = sameRack ? (existingDevice.uPosition || 1) : targetUPosition;
+
+      for (const other of sortedOthers) {
+        if (!other.uPosition) continue;
+        let curStart = other.uPosition;
+        const curHeight = other.assetModel.heightU;
+        let curEnd = curStart + curHeight - 1;
+
+        // Prefer pushing others away from the inserted start U
+        let direction = curStart >= targetUPosition ? 1 : -1;
+        if (sameRack && targetUPosition !== baseUPos) {
+          direction = targetUPosition > baseUPos ? -1 : 1;
+        }
+
+        let attempts = 0;
+        let resolved = false;
+        while (attempts < 100) {
+          let hasOverlap = false;
+          for (const [, pCoords] of placed.entries()) {
+            if (curStart <= pCoords.end && curEnd >= pCoords.start) {
+              hasOverlap = true;
+              break;
+            }
+          }
+
+          if (!hasOverlap) {
+            resolved = true;
+            break;
+          }
+
+          curStart += direction;
+          curEnd = curStart + curHeight - 1;
+
+          if (curStart < 1 || curEnd > rack.heightU) {
+            direction = -direction;
+            curStart += direction * 2;
+            curEnd = curStart + curHeight - 1;
+          }
+          attempts += 1;
+        }
+
+        // Do not persist unresolved overlaps (previously placed even after 100 failed shifts)
+        if (!resolved || curStart < 1 || curEnd > rack.heightU) {
+          return reply.code(400).send({
+            error: 'Slot conflict: Rack layout is full and cannot fit the devices after displacement shifting'
+          });
+        }
+
+        placed.set(other.id, { start: curStart, end: curEnd });
+        if (curStart !== other.uPosition) {
+          updates.push({ id: other.id, uPosition: curStart });
+        }
+      }
+
+      // Final pass: bounds + pairwise overlap among all placed intervals
+      const placedList = [...placed.entries()];
+      for (const [pId, pCoords] of placedList) {
+        if (pCoords.start < 1 || pCoords.end > rack.heightU) {
+          return reply.code(400).send({
+            error: 'Slot conflict: Rack layout is full and cannot fit the devices after displacement shifting'
+          });
+        }
+      }
+      for (let i = 0; i < placedList.length; i++) {
+        for (let j = i + 1; j < placedList.length; j++) {
+          const a = placedList[i][1];
+          const b = placedList[j][1];
+          if (a.start <= b.end && a.end >= b.start) {
+            return reply.code(400).send({
+              error: 'Slot conflict: devices would still overlap after displacement'
+            });
+          }
+        }
+      }
+
+      const device = await prisma.$transaction(async (tx) => {
+        for (const upd of updates) {
+          await tx.device.update({
+            where: { id: upd.id },
+            data: { uPosition: upd.uPosition }
+          });
+        }
+        const currentRack = await tx.rack.findUniqueOrThrow({ where: { id: targetRackId }, select: { roomId: true } });
+        const saved = await tx.device.update({
+          where: { id },
+          data: {
+            rackId: targetRackId,
+            roomId: currentRack.roomId,
+            assetModelId: targetAssetModelId,
+            name: name !== undefined ? name : existingDevice.name,
+            uPosition: targetUPosition,
+            zabbixHostId: zabbixHostId !== undefined ? zabbixHostId : existingDevice.zabbixHostId,
+            zabbixHostName: zabbixHostName !== undefined ? zabbixHostName : existingDevice.zabbixHostName,
+            x: null,
+            y: null,
+            z: null,
+            rotation: null,
+            width: width !== undefined ? width : existingDevice.width,
+            depth: depth !== undefined ? depth : existingDevice.depth,
+            height: height !== undefined ? height : existingDevice.height,
+            notes: notes !== undefined ? notes : (existingDevice as any).notes,
+            ...(pinnedPatch !== undefined ? { pinnedMetricKeys: pinnedPatch } : {}),
+          }
+        });
+        await validateStoredRacks(tx, { id: targetRackId });
+        return saved;
+      });
+
+      return device;
+    } else {
+      if (!targetRoomId) {
+        return reply.code(400).send({ error: 'Either rackId or roomId must be specified' });
+      }
+      const room = await prisma.room.findUnique({ where: { id: targetRoomId } });
+      if (!room) {
+        return reply.code(400).send({ error: 'Room not found' });
+      }
+
+      const posX = x !== undefined ? x : existingDevice.x || 0;
+      const posY = y !== undefined ? y : existingDevice.y || 0;
+
+      if (posX < 0 || posX > room.width || posY < 0 || posY > room.depth) {
+        return reply.code(400).send({ error: 'Device coordinates are out of bounds for the room' });
+      }
+
+      const device = await prisma.device.update({
+        where: { id },
+        data: {
+          rackId: null,
+          roomId: targetRoomId,
+          assetModelId: targetAssetModelId,
+          name: name !== undefined ? name : existingDevice.name,
+          uPosition: null,
+          zabbixHostId: zabbixHostId !== undefined ? zabbixHostId : existingDevice.zabbixHostId,
+          zabbixHostName: zabbixHostName !== undefined ? zabbixHostName : existingDevice.zabbixHostName,
+          x: posX,
+          y: posY,
+          z: z !== undefined ? z : existingDevice.z,
+          rotation: rotation !== undefined ? rotation : existingDevice.rotation,
+          // Explicit null clears overrides so new AssetModel dimensions apply in 3D
+          width: width !== undefined ? width : existingDevice.width,
+          depth: depth !== undefined ? depth : existingDevice.depth,
+          height: height !== undefined ? height : existingDevice.height,
+          notes: notes !== undefined ? notes : (existingDevice as any).notes,
+          ...(pinnedPatch !== undefined ? { pinnedMetricKeys: pinnedPatch } : {}),
+        },
+        include: { assetModel: true }
+      });
+      return device;
+    }
+  });
+
+  app.delete('/api/devices/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.$transaction(async tx => {
+      const removed = await tx.device.delete({ where: { id }, select: { name: true } });
+      await tx.systemLog.create({ data: {
+        category: 'assets', action: 'delete.device', detail: removed.name,
+        userId: request.user.id, username: request.user.username, ip: request.ip
+      } });
+    });
+    return { status: 'ok' };
+  });
+
+  /**
+   * Notes-only update — any logged-in user (not full device PATCH / requireAdmin).
+   * UI relies on this so blur/save does not silently 403 for VIEWER and stays lightweight.
+   */
+  app.patch(
+    '/api/devices/:id/notes',
+    {
+      preHandler: requireAuth as any,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['notes'],
+          properties: {
+            notes: { type: ['string', 'null'] },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const { notes } = request.body as { notes: string | null };
+      const existing = await prisma.device.findUnique({ where: { id }, select: { id: true } });
+      if (!existing) {
+        return reply.code(404).send({ error: 'Device not found' });
+      }
+      const device = await prisma.device.update({
+        where: { id },
+        data: { notes: notes == null ? null : String(notes) },
+        select: { id: true, notes: true },
+      });
+      return device;
+    }
+  );
+
+  /** Contract information — any logged-in user, matching notes edit permissions. */
+  app.patch(
+    '/api/devices/:id/contract',
+    {
+      preHandler: requireAuth as any,
+      schema: contractPatchSchema,
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const body = request.body as Record<string, unknown>;
+      const allowedFields = new Set(Object.keys(contractFieldProperties));
+      if (Object.keys(body).some((key) => !allowedFields.has(key))) {
+        return reply.code(400).send({ error: 'Unknown contract field' });
+      }
+      const existing = await prisma.device.findUnique({ where: { id } });
+      if (!existing) {
+        return reply.code(404).send({ error: 'Device not found' });
+      }
+
+      let patch;
+      try {
+        patch = normalizeAndValidateContract(body, existing);
+      } catch (error: unknown) {
+        if (error instanceof ContractValidationError) {
+          return reply.code(400).send({ error: error.message });
+        }
+        throw error;
+      }
+
+      return prisma.device.update({
+        where: { id },
+        data: {
+          ...(patch.purchaseDate !== undefined ? { purchaseDate: patch.purchaseDate } : {}),
+          ...(patch.contractStartDate !== undefined ? { contractStartDate: patch.contractStartDate } : {}),
+          ...(patch.contractEndDate !== undefined ? { contractEndDate: patch.contractEndDate } : {}),
+          ...(patch.serviceMethod !== undefined ? { serviceMethod: patch.serviceMethod } : {}),
+          ...(patch.contractNotes !== undefined ? { contractNotes: patch.contractNotes } : {}),
+        },
+        select: {
+          id: true,
+          purchaseDate: true,
+          contractStartDate: true,
+          contractEndDate: true,
+          serviceMethod: true,
+          contractNotes: true,
+        },
+      });
+    }
+  );
+
+  /**
+   * Pinned Zabbix metric keys (常用監控) — any logged-in user.
+   * Body: { keys: string[] }  (empty array clears)
+   */
+  app.patch(
+    '/api/devices/:id/pinned-metrics',
+    {
+      preHandler: requireAuth as any,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['keys'],
+          properties: {
+            keys: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const { keys } = request.body as { keys: string[] };
+      const existing = await prisma.device.findUnique({ where: { id }, select: { id: true } });
+      if (!existing) {
+        return reply.code(404).send({ error: 'Device not found' });
+      }
+      const stored = serializePinnedMetricKeys(keys);
+      const device = await prisma.device.update({
+        where: { id },
+        data: { pinnedMetricKeys: stored },
+        select: { id: true, pinnedMetricKeys: true },
+      });
+      return {
+        id: device.id,
+        pinnedMetricKeys: device.pinnedMetricKeys
+          ? JSON.parse(device.pinnedMetricKeys)
+          : [],
+      };
+    }
+  );
+
+  // --- DEVICE CONNECTIONS ENDPOINTS ---
+  app.get('/api/device-connections', { preHandler: requireAuth as any }, async (request, reply) => {
+    const { sourceDeviceId, targetDeviceId } = request.query as { sourceDeviceId?: string; targetDeviceId?: string };
+    const where: any = {};
+    if (sourceDeviceId) where.sourceDeviceId = sourceDeviceId;
+    if (targetDeviceId) where.targetDeviceId = targetDeviceId;
+
+    const connections = await prisma.deviceConnection.findMany({
+      where,
+      include: {
+        sourceDevice: { select: { id: true, name: true } },
+        targetDevice: { select: { id: true, name: true } }
+      }
+    });
+    return connections;
+  });
+
+  app.post('/api/device-connections', {
+    preHandler: requireAdmin as any,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['sourceDeviceId', 'targetDeviceId', 'sourcePort', 'targetPort'],
+        properties: {
+          sourceDeviceId: { type: 'string', minLength: 1 },
+          targetDeviceId: { type: 'string', minLength: 1 },
+          sourcePort: { type: 'string', minLength: 1 },
+          targetPort: { type: 'string', minLength: 1 },
+          portLabel: { type: 'string' }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    const { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel } = request.body as any;
+    const srcPort = String(sourcePort || '').trim();
+    const tgtPort = String(targetPort || '').trim();
+
+    if (sourceDeviceId === targetDeviceId) {
+      return reply.code(400).send({ error: 'Cannot connect a device to itself' });
+    }
+    if (!srcPort || !tgtPort) {
+      return reply.code(400).send({ error: 'sourcePort and targetPort are required' });
+    }
+
+    const [srcDev, tgtDev] = await Promise.all([
+      prisma.device.findUnique({
+        where: { id: sourceDeviceId },
+        include: { assetModel: true },
+      }),
+      prisma.device.findUnique({
+        where: { id: targetDeviceId },
+        include: { assetModel: true },
+      }),
+    ]);
+    if (!srcDev) {
+      return reply.code(400).send({ error: 'Source device not found' });
+    }
+    if (!tgtDev) {
+      return reply.code(400).send({ error: 'Target device not found' });
+    }
+
+    // Soft port-type compatibility (same rules as UI)
+    const portKind = (p: string): 'input' | 'outlet' | 'net' | 'other' => {
+      if (/^power\s*input/i.test(p) || /^input/i.test(p)) return 'input';
+      if (/^outlet/i.test(p)) return 'outlet';
+      if (/^port\s*\d+/i.test(p) || /^eth/i.test(p) || /^net/i.test(p)) return 'net';
+      return 'other';
+    };
+    const sk = portKind(srcPort);
+    const tk = portKind(tgtPort);
+    if (sk !== 'other' && tk !== 'other') {
+      const ok =
+        (sk === 'input' && tk === 'outlet')
+        || (sk === 'outlet' && tk === 'input')
+        || (sk === 'net' && tk === 'net');
+      if (!ok) {
+        return reply.code(400).send({
+          error: `Incompatible ports: ${srcPort} cannot connect to ${tgtPort}`,
+        });
+      }
+    }
+
+    // Port already used on either device (any link involving that device+port)
+    const connection = await prisma.$transaction(async tx => {
+      const portBusy = await tx.deviceConnection.findFirst({
+        where: {
+          OR: [
+            { sourceDeviceId, sourcePort: srcPort },
+            { targetDeviceId: sourceDeviceId, targetPort: srcPort },
+            { sourceDeviceId: targetDeviceId, sourcePort: tgtPort },
+            { targetDeviceId, targetPort: tgtPort },
+          ],
+        },
+        select: { id: true },
+      });
+      if (portBusy) return null;
+      return tx.deviceConnection.create({
+        data: {
+          sourceDeviceId,
+          targetDeviceId,
+          sourcePort: srcPort,
+          targetPort: tgtPort,
+          portLabel: portLabel || `${srcPort} ➔ ${tgtPort}`,
+        },
+      });
+    });
+    if (!connection) {
+      return reply.code(409).send({ error: 'One or both ports are already connected' });
+    }
+    return reply.code(201).send(connection);
+  });
+
+  app.delete('/api/device-connections/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.deviceConnection.delete({ where: { id } });
+    return { status: 'ok' };
+  });
+}

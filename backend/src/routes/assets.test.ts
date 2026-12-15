@@ -1,0 +1,703 @@
+import { randomBytes } from 'node:crypto';
+const fixturePassword = randomBytes(24).toString('hex');
+process.env.FIXTURE_PASSWORD = fixturePassword;
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = 'file:./assets.test.db';
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import { prisma, resetPrismaClient } from '../prisma.js';
+
+async function loginAs(app: any, username: string) {
+  const loginRes = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { username, password: fixturePassword }
+  });
+  const cookies = loginRes.headers['set-cookie'];
+  const cookieHeader = Array.isArray(cookies) ? cookies[0] : cookies;
+  return cookieHeader ? cookieHeader.split(';')[0] : '';
+}
+
+test('Asset REST APIs', async (t) => {
+  let app: any;
+
+  t.before(async () => {
+    try {
+      fs.closeSync(fs.openSync(process.env.DATABASE_URL!.slice(7), 'a'));
+      execSync('npx prisma db push --force-reset --accept-data-loss', {
+        env: { ...process.env, DATABASE_URL: 'file:./assets.test.db' },
+        stdio: 'pipe'
+      });
+      execSync('node --import tsx prisma/seed.ts', {
+        env: { ...process.env, DATABASE_URL: 'file:./assets.test.db' },
+        stdio: 'pipe'
+      });
+      await resetPrismaClient();
+      const { buildApp } = await import('../app.js');
+      app = await buildApp();
+    } catch (err: any) {
+      console.error('Test database setup failed:', err.stdout?.toString() || err.message);
+      throw err;
+    }
+  });
+
+  t.after(async () => {
+    if (app) await app.close();
+    await resetPrismaClient();
+    try {
+      if (fs.existsSync('assets.test.db')) fs.unlinkSync('assets.test.db');
+      if (fs.existsSync('assets.test.db-journal')) fs.unlinkSync('assets.test.db-journal');
+    } catch {}
+  });
+
+  let adminCookie = '';
+  let viewerCookie = '';
+
+  t.beforeEach(async () => {
+    adminCookie = await loginAs(app, 'admin');
+    viewerCookie = await loginAs(app, 'viewer');
+  });
+
+  await t.test('Authentication check - blocks unauthenticated requests', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/rooms'
+    });
+    assert.strictEqual(res.statusCode, 401);
+  });
+
+  await t.test('RBAC - VIEWER can GET but cannot write', async () => {
+    // VIEWER can get rooms
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/rooms',
+      headers: { cookie: viewerCookie }
+    });
+    assert.strictEqual(getRes.statusCode, 200);
+
+    // VIEWER is forbidden to create a room
+    const postRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: viewerCookie },
+      payload: { name: 'Forbidden Room', width: 10, depth: 10, height: 3 }
+    });
+    assert.strictEqual(postRes.statusCode, 403);
+  });
+
+  await t.test('RBAC - ADMIN can GET and write (Rooms)', async () => {
+    // Create room as ADMIN
+    const postRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Admin Room', width: 20.5, depth: 15.0, height: 3.5 }
+    });
+    assert.strictEqual(postRes.statusCode, 201);
+    const createdRoom = JSON.parse(postRes.body);
+    assert.strictEqual(createdRoom.name, 'Admin Room');
+    assert.ok(createdRoom.id);
+
+    // Update room as ADMIN
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/rooms/${createdRoom.id}`,
+      headers: { cookie: adminCookie },
+      payload: { name: 'Admin Room Updated' }
+    });
+    assert.strictEqual(patchRes.statusCode, 200);
+    const updatedRoom = JSON.parse(patchRes.body);
+    assert.strictEqual(updatedRoom.name, 'Admin Room Updated');
+
+    // GET rooms list
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie }
+    });
+    assert.strictEqual(getRes.statusCode, 200);
+    const rooms = JSON.parse(getRes.body);
+    assert.ok(rooms.some((r: any) => r.id === createdRoom.id));
+
+    // DELETE room as ADMIN
+    const deleteRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/rooms/${createdRoom.id}`,
+      headers: { cookie: adminCookie }
+    });
+    assert.strictEqual(deleteRes.statusCode, 200);
+  });
+
+  await t.test('Guide updates reject invalid fields and preserve the previous version', async () => {
+    const url = '/api/guide/overrides';
+    const save = (cookie: string, overrides: unknown) =>
+      app.inject({ method: 'PUT', url, headers: { cookie }, payload: { overrides } });
+    const valid = { overview: { titleZh: '指南', pointsEn: ['Search'] } };
+    assert.equal((await save(viewerCookie, valid)).statusCode, 403);
+    assert.equal((await save(adminCookie, valid)).statusCode, 200);
+    assert.equal((await save(adminCookie, { overview: { pointsEn: 'wrong' } })).statusCode, 400);
+    const read = await app.inject({ url, headers: { cookie: viewerCookie } });
+    assert.deepEqual(read.json().overrides, valid);
+  });
+
+  await t.test('Bug reports validate inputs and reserve status changes for admins', async () => {
+    const url = '/api/guide/bugs';
+    const headers = { cookie: viewerCookie };
+    const invalid = await app.inject({ method: 'POST', url, headers, payload: { title: {} } });
+    assert.equal(invalid.statusCode, 400);
+    const created = await app.inject({ method: 'POST', url, headers, payload: { title: 'Display issue' } });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.json().status, 'open');
+    const update = (cookie: string, status: string) => app.inject({
+      method: 'PATCH', url: url + '/' + created.json().id, headers: { cookie }, payload: { status }
+    });
+    assert.equal((await update(viewerCookie, 'resolved')).statusCode, 403);
+    assert.equal((await update(adminCookie, 'invalid')).statusCode, 400);
+    for (const status of ['in_progress', 'resolved', 'closed']) {
+      assert.equal((await update(adminCookie, status)).json().status, status);
+    }
+  });
+
+  await t.test('Only admin can set the contract reminder window returned to every viewer', async () => {
+    const save = (cookie: string, days: number) => app.inject({
+      method: 'PUT', url: '/api/settings/contract-reminder', headers: { cookie }, payload: { days }
+    });
+    assert.equal((await save(viewerCookie, 7)).statusCode, 403);
+    assert.equal((await save(adminCookie, 15)).statusCode, 400);
+    assert.equal((await save(adminCookie, 14)).statusCode, 200);
+    const rooms = await app.inject({ url: '/api/rooms', headers: { cookie: viewerCookie } });
+    assert.equal(rooms.headers['x-contract-reminder-days'], '14');
+  });
+
+  await t.test('Shared inspection order requires admin and a current device list', async () => {
+    const save = (cookie: string, ids: string[]) => app.inject({
+      method: 'PUT', url: '/api/settings/inspection-order', headers: { cookie }, payload: { ids }
+    });
+    const rooms = async () => (await app.inject({ method: 'GET', url: '/api/rooms',
+      headers: { cookie: viewerCookie } })).json().flatMap((room: any) =>
+        [...room.devices, ...room.racks.flatMap((rack: any) => rack.devices)]);
+    const ids = (await rooms()).filter((d: any) => d.zabbixHostId).map((d: any) => d.id).reverse();
+    assert.ok(ids.length > 0);
+    assert.equal((await save(viewerCookie, ids)).statusCode, 403);
+    assert.equal((await save(adminCookie, [...ids, ids[0]])).statusCode, 400);
+    assert.equal((await save(adminCookie, [...ids, 'removed'])).statusCode, 409);
+    assert.equal((await save(adminCookie, ids)).statusCode, 200);
+    for (const device of await rooms()) {
+      assert.equal(device.inspectionRank, device.zabbixHostId ? ids.indexOf(device.id) : null);
+    }
+    assert.equal((await save(adminCookie, [])).statusCode, 200);
+    assert.ok((await rooms()).every((device: any) => device.inspectionRank === null));
+  });
+
+  await t.test('Device Slot Validation - Bounds and Overlap', async () => {
+    // 1. Setup a room and rack and asset model first
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Datacenter', width: 10, depth: 10, height: 3 }
+    });
+    const room = JSON.parse(roomRes.body);
+
+    const rackRes = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: 'Rack A1', x: 1.0, y: 1.0, heightU: 42 }
+    });
+    const rack = JSON.parse(rackRes.body);
+
+    const modelRes = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: { name: 'SuperServer 2U', type: 'SERVER', heightU: 2 }
+    });
+    const model2U = JSON.parse(modelRes.body);
+
+    // 2. Valid device placement
+    const dev1Res = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rack.id, assetModelId: model2U.id, name: 'Server 1', uPosition: 10 }
+    });
+    assert.strictEqual(dev1Res.statusCode, 201);
+    const dev1 = JSON.parse(dev1Res.body);
+
+    // Resizes must roll back before an existing placement becomes invalid.
+    for (const [url, heightU] of [
+      [`/api/racks/${rack.id}`, 10], [`/api/asset-models/${model2U.id}`, 34],
+    ] as const) {
+      const rejected = await app.inject({
+        method: 'PATCH', url, headers: { cookie: adminCookie }, payload: { heightU },
+      });
+      assert.strictEqual(rejected.statusCode, 400);
+      assert.match(rejected.json().error, /out of bounds/);
+    }
+    const snapshot = await app.inject({ method: 'GET', url: '/api/rooms', headers: { cookie: adminCookie } });
+    const savedRack = snapshot.json().find((r: any) => r.id === room.id).racks[0];
+    assert.equal(savedRack.heightU, 42);
+    assert.equal(savedRack.devices[0].assetModel.heightU, 2);
+
+    // 3. Out of bounds checking (lower bound: uPosition < 1)
+    const outRes1 = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rack.id, assetModelId: model2U.id, name: 'Out 1', uPosition: 0 }
+    });
+    assert.strictEqual(outRes1.statusCode, 400);
+
+    // 4. Out of bounds checking (upper bound: uPosition + heightU - 1 > rack.heightU)
+    const outRes2 = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rack.id, assetModelId: model2U.id, name: 'Out 2', uPosition: 42 } // ends at 43
+    });
+    assert.strictEqual(outRes2.statusCode, 400);
+
+    // 5. Overlap checking (trying to overlap with dev1 which occupies 10 and 11)
+    const overlapRes = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rack.id, assetModelId: model2U.id, name: 'Overlap Server', uPosition: 11 } // occupies 11 and 12 (overlaps 11)
+    });
+    assert.strictEqual(overlapRes.statusCode, 400);
+    const body = JSON.parse(overlapRes.body);
+    assert.ok(body.error.toLowerCase().includes('overlap'));
+  });
+
+  await t.test('Cascade deletes - deleting room deletes child rack and devices', async () => {
+    // 1. Setup room, rack, device
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Transient Room', width: 5, depth: 5, height: 3 }
+    });
+    const room = JSON.parse(roomRes.body);
+
+    const rackRes = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: 'Rack T1', x: 2.0, y: 2.0, heightU: 42 }
+    });
+    const rack = JSON.parse(rackRes.body);
+
+    const modelRes = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Simple Router', type: 'ROUTER', heightU: 1 }
+    });
+    const model = JSON.parse(modelRes.body);
+
+    const deviceRes = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rack.id, assetModelId: model.id, name: 'Core Router', uPosition: 1 }
+    });
+    const device = JSON.parse(deviceRes.body);
+
+    // Verify they exist in DB
+    const dbDeviceBefore = await prisma.device.findUnique({ where: { id: device.id } });
+    assert.ok(dbDeviceBefore);
+    const dbRackBefore = await prisma.rack.findUnique({ where: { id: rack.id } });
+    assert.ok(dbRackBefore);
+
+    // Delete room
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/rooms/${room.id}`,
+      headers: { cookie: adminCookie }
+    });
+    assert.strictEqual(delRes.statusCode, 200);
+
+    // Verify rack and device are deleted (cascade)
+    const dbDeviceAfter = await prisma.device.findUnique({ where: { id: device.id } });
+    assert.strictEqual(dbDeviceAfter, null);
+    const dbRackAfter = await prisma.rack.findUnique({ where: { id: rack.id } });
+    assert.strictEqual(dbRackAfter, null);
+  });
+
+  await t.test('Error handling - update/delete non-existent record returns 404', async () => {
+    // Delete non-existent room
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/rooms/non-existent-uuid-12345',
+      headers: { cookie: adminCookie }
+    });
+    assert.strictEqual(delRes.statusCode, 404);
+
+    // Update non-existent room
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/rooms/non-existent-uuid-12345',
+      headers: { cookie: adminCookie },
+      payload: { name: 'New Name' }
+    });
+    assert.strictEqual(patchRes.statusCode, 404);
+  });
+
+  await t.test('Error handling - invalid payload inputs return 400', async () => {
+    // Create a room first
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Valid Room', width: 10, depth: 10, height: 3 }
+    });
+    const room = JSON.parse(roomRes.body);
+
+    // Try posting a rack with invalid rotation 45
+    const rackRes1 = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: 'Rack X', x: 1, y: 1, rotation: 45 }
+    });
+    assert.strictEqual(rackRes1.statusCode, 400);
+
+    // Try posting a rack with invalid type for heightU (string instead of integer)
+    const rackRes2 = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: 'Rack Y', x: 1, y: 1, heightU: 'forty-two' }
+    });
+    assert.strictEqual(rackRes2.statusCode, 400);
+  });
+
+  await t.test('Error handling - unique constraint conflicts return 409', async () => {
+    // Create first asset model
+    const res1 = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: { name: 'UniqueModel1', type: 'SERVER', heightU: 2 }
+    });
+    assert.strictEqual(res1.statusCode, 201);
+
+    // Try creating duplicate asset model name
+    const res2 = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: { name: 'UniqueModel1', type: 'ROUTER', heightU: 1 }
+    });
+    assert.strictEqual(res2.statusCode, 409);
+  });
+
+  await t.test('Free-standing devices and structured connections placement APIs', async () => {
+    // 1. Create a room
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: 'Free Room', width: 10, depth: 10, height: 3 }
+    });
+    const room = JSON.parse(roomRes.body);
+
+    // 2. Create an asset model with custom ports and sizes
+    const modelRes = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: {
+        name: 'Floor UPS Model',
+        type: 'UPS',
+        heightU: 20,
+        width: 1.2,
+        depth: 1.2,
+        height: 2.0,
+        powerInputs: 2,
+        powerOutlets: 12,
+        networkPorts: 2
+      }
+    });
+    const model = JSON.parse(modelRes.body);
+    assert.strictEqual(model.powerOutlets, 12);
+    assert.strictEqual(model.width, 1.2);
+
+    // portLayout: face + rows configuration for 3D port placement
+    const layoutPayload = JSON.stringify({
+      powerInputs: { face: 'rear', rows: 1 },
+      powerOutlets: { face: 'left', rows: 2 },
+      networkPorts: { face: 'front', rows: 2 }
+    });
+    const patchLayoutRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/asset-models/${model.id}`,
+      headers: { cookie: adminCookie },
+      payload: { portLayout: layoutPayload }
+    });
+    assert.strictEqual(patchLayoutRes.statusCode, 200);
+    const patchedModel = JSON.parse(patchLayoutRes.body);
+    assert.strictEqual(patchedModel.portLayout, layoutPayload);
+
+    // 3. Create a free-standing device on the floor
+    const devRes = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: {
+        roomId: room.id,
+        assetModelId: model.id,
+        name: 'Main UPS Floor Device',
+        x: 4.5,
+        y: 3.2,
+        z: 0.1,
+        rotation: 90,
+        width: 1.3
+      }
+    });
+    assert.strictEqual(devRes.statusCode, 201);
+    const dev = JSON.parse(devRes.body);
+    assert.strictEqual(dev.rackId, null);
+    assert.strictEqual(dev.roomId, room.id);
+    assert.strictEqual(dev.x, 4.5);
+    assert.strictEqual(dev.width, 1.3);
+
+    // 4. Create another target server device
+    const targetDevRes = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: {
+        roomId: room.id,
+        assetModelId: model.id,
+        name: 'Target Floor Server',
+        x: 1.5,
+        y: 1.2
+      }
+    });
+    const targetDev = JSON.parse(targetDevRes.body);
+
+    // 5. Create structured port connection
+    const connRes = await app.inject({
+      method: 'POST',
+      url: '/api/device-connections',
+      headers: { cookie: adminCookie },
+      payload: {
+        sourceDeviceId: dev.id,
+        targetDeviceId: targetDev.id,
+        sourcePort: 'Outlet 3',
+        targetPort: 'Power Input 1'
+      }
+    });
+    assert.strictEqual(connRes.statusCode, 201);
+    const conn = JSON.parse(connRes.body);
+    assert.strictEqual(conn.sourcePort, 'Outlet 3');
+    assert.strictEqual(conn.targetPort, 'Power Input 1');
+    assert.strictEqual(conn.portLabel, 'Outlet 3 ➔ Power Input 1');
+
+    // Duplicate exact connection rejected
+    const dupRes = await app.inject({
+      method: 'POST',
+      url: '/api/device-connections',
+      headers: { cookie: adminCookie },
+      payload: {
+        sourceDeviceId: dev.id,
+        targetDeviceId: targetDev.id,
+        sourcePort: 'Outlet 3',
+        targetPort: 'Power Input 1'
+      }
+    });
+    assert.strictEqual(dupRes.statusCode, 409);
+
+    // Busy port rejected
+    const busyRes = await app.inject({
+      method: 'POST',
+      url: '/api/device-connections',
+      headers: { cookie: adminCookie },
+      payload: {
+        sourceDeviceId: dev.id,
+        targetDeviceId: targetDev.id,
+        sourcePort: 'Outlet 3',
+        targetPort: 'Power Input 2'
+      }
+    });
+    assert.strictEqual(busyRes.statusCode, 409);
+
+    // Incompatible port types rejected
+    const badRes = await app.inject({
+      method: 'POST',
+      url: '/api/device-connections',
+      headers: { cookie: adminCookie },
+      payload: {
+        sourceDeviceId: dev.id,
+        targetDeviceId: targetDev.id,
+        sourcePort: 'Outlet 1',
+        targetPort: 'Outlet 2'
+      }
+    });
+    assert.strictEqual(badRes.statusCode, 400);
+  });
+
+  await t.test('PATCH rack A→B then undo-style body with rotation null is accepted', async () => {
+    const suffix = Date.now().toString(36);
+    const roomRes = await app.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+      payload: { name: `RackMoveRoom-${suffix}`, width: 10, depth: 10, height: 3 }
+    });
+    assert.strictEqual(roomRes.statusCode, 201, roomRes.body);
+    const room = JSON.parse(roomRes.body);
+    const rackARes = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: `RackA-${suffix}`, x: 1, y: 1, heightU: 42 }
+    });
+    assert.strictEqual(rackARes.statusCode, 201, rackARes.body);
+    const rackBRes = await app.inject({
+      method: 'POST',
+      url: '/api/racks',
+      headers: { cookie: adminCookie },
+      payload: { roomId: room.id, name: `RackB-${suffix}`, x: 3, y: 1, heightU: 42 }
+    });
+    assert.strictEqual(rackBRes.statusCode, 201, rackBRes.body);
+    const rackA = JSON.parse(rackARes.body);
+    const rackB = JSON.parse(rackBRes.body);
+    const modelRes = await app.inject({
+      method: 'POST',
+      url: '/api/asset-models',
+      headers: { cookie: adminCookie },
+      payload: { name: `MoveSrv-${suffix}`, type: 'SERVER', heightU: 1 }
+    });
+    assert.strictEqual(modelRes.statusCode, 201, modelRes.body);
+    const model = JSON.parse(modelRes.body);
+    const devRes = await app.inject({
+      method: 'POST',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+      payload: { rackId: rackA.id, assetModelId: model.id, name: `MoveMe-${suffix}`, uPosition: 5 }
+    });
+    assert.strictEqual(devRes.statusCode, 201, devRes.body);
+    const dev = JSON.parse(devRes.body);
+
+    // Move A → B
+    const toB = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${dev.id}`,
+      headers: { cookie: adminCookie },
+      payload: { rackId: rackB.id, uPosition: 5 }
+    });
+    assert.strictEqual(toB.statusCode, 200, toB.body);
+    assert.strictEqual(JSON.parse(toB.body).rackId, rackB.id);
+
+    // Undo-style body that previously failed schema: rotation:null with enum
+    const undo = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${dev.id}`,
+      headers: { cookie: adminCookie },
+      payload: {
+        rackId: rackA.id,
+        uPosition: 5,
+        rotation: null,
+        x: null,
+        y: null,
+        z: null,
+      }
+    });
+    assert.strictEqual(
+      undo.statusCode,
+      200,
+      `undo-style patch should accept rotation:null, got ${undo.statusCode} ${undo.body}`
+    );
+    assert.strictEqual(JSON.parse(undo.body).rackId, rackA.id);
+  });
+
+  await t.test('PATCH /api/devices/:id/notes — viewer and admin can save notes', async () => {
+    const roomsRes = await app.inject({
+      method: 'GET',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+    });
+    assert.strictEqual(roomsRes.statusCode, 200);
+    const rooms = JSON.parse(roomsRes.body);
+    const device =
+      rooms[0]?.racks?.[0]?.devices?.[0]
+      || rooms[0]?.devices?.[0];
+    assert.ok(device?.id, 'seed should provide a device');
+
+    const asViewer = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${device.id}/notes`,
+      headers: { cookie: viewerCookie },
+      payload: { notes: 'viewer-note-text' },
+    });
+    assert.strictEqual(asViewer.statusCode, 200, asViewer.body);
+    assert.strictEqual(JSON.parse(asViewer.body).notes, 'viewer-note-text');
+
+    const asAdmin = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${device.id}/notes`,
+      headers: { cookie: adminCookie },
+      payload: { notes: 'admin-note-text' },
+    });
+    assert.strictEqual(asAdmin.statusCode, 200, asAdmin.body);
+    assert.strictEqual(JSON.parse(asAdmin.body).notes, 'admin-note-text');
+
+    // Full device PATCH still admin-only
+    const fullPatchViewer = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${device.id}`,
+      headers: { cookie: viewerCookie },
+      payload: { notes: 'should-fail' },
+    });
+    assert.strictEqual(fullPatchViewer.statusCode, 403);
+  });
+
+  await t.test('PATCH pinned-metrics + export includes pinnedMetricKeys', async () => {
+    const roomsRes = await app.inject({
+      method: 'GET',
+      url: '/api/rooms',
+      headers: { cookie: adminCookie },
+    });
+    const rooms = JSON.parse(roomsRes.body);
+    const device =
+      rooms[0]?.racks?.[0]?.devices?.[0]
+      || rooms[0]?.devices?.[0];
+    assert.ok(device?.id);
+
+    const pinRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/devices/${device.id}/pinned-metrics`,
+      headers: { cookie: viewerCookie },
+      payload: { keys: ['system.cpu.util', 'vm.memory.size[pused]'] },
+    });
+    assert.strictEqual(pinRes.statusCode, 200, pinRes.body);
+    const pinBody = JSON.parse(pinRes.body);
+    assert.deepStrictEqual(pinBody.pinnedMetricKeys, ['system.cpu.util', 'vm.memory.size[pused]']);
+
+    const exp = await app.inject({
+      method: 'GET',
+      url: '/api/export/json',
+      headers: { cookie: adminCookie },
+    });
+    assert.strictEqual(exp.statusCode, 200);
+    const snap = JSON.parse(exp.body);
+    let foundPins: string[] | null = null;
+    for (const room of snap.rooms || []) {
+      for (const d of room.devices || []) {
+        if (d.id === device.id) foundPins = d.pinnedMetricKeys;
+      }
+      for (const rk of room.racks || []) {
+        for (const d of rk.devices || []) {
+          if (d.id === device.id) foundPins = d.pinnedMetricKeys;
+        }
+      }
+    }
+    assert.ok(Array.isArray(foundPins));
+    assert.ok(foundPins!.includes('system.cpu.util'));
+  });
+});

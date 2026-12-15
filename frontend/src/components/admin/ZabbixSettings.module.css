@@ -1,0 +1,21 @@
+.box {
+  margin: 16px 0;
+  padding: 12px;
+  color: var(--text-primary);
+  border: 1px solid var(--border-glass);
+  border-radius: 8px;
+  font-size: .83rem;
+  overflow-wrap: anywhere;
+}
+.box summary { cursor: pointer; font-weight: 600; }
+.box summary span { float: right; color: var(--color-neon); font-weight: 500; }
+.box p, .box small { color: var(--text-secondary); line-height: 1.6; }
+.box small { display: block; }
+.box label { display: grid; grid-template-columns: 1fr minmax(76px, 38%); gap: 8px; align-items: center; margin-top: 10px; }
+.box label input { min-width: 0; width: 100%; margin: 0; }
+.box input[aria-invalid="true"] { border-color: var(--tone-error); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.actions button { flex: 1 0 auto; min-height: 34px; }
+.actions button:disabled { opacity: .5; cursor: default; }
+.box p[role="alert"] { color: var(--tone-error); }
+.box p[role="status"] { color: var(--tone-ok); }

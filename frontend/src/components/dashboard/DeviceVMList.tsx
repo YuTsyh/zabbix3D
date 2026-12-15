@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { formatMetricDisplay } from './deviceMetricUtils';
+import { AlarmList, Usage, type Metrics } from './Telemetry';
+import css from './Telemetry.module.css';
+
+type VM = NonNullable<Metrics['virtualMachines']>[number];
+export interface DeviceVMListProps {
+  previewOpen?: boolean;
+  virtualMachines: VM[];
+  language: 'en' | 'zh';
+  expandedVMs: Record<string, boolean>;
+  setExpandedVMs: Dispatch<SetStateAction<Record<string, boolean>>>;
+  getStatusColor: (status: string) => string;
+  vmPinnedKeys?: Record<string, string[]>;
+  onToggleVmPinKey?: (hostId: string, key: string) => void;
+  focus?: { id: string };
+}
+
+function VMDetails({ vm, zh, pinned, toggle }: {
+  vm: VM; zh: boolean; pinned: string[]; toggle?: DeviceVMListProps['onToggleVmPinKey'];
+}) {
+  const [query, setQuery] = useState('');
+  const [showItems, setShowItems] = useState(false);
+  const [limit, setLimit] = useState(30);
+  const m: Metrics = vm.metrics ?? {};
+  const items = m.items || [];
+  const results = showItems ? items.filter(item =>
+    (item.name + ' ' + item.key).toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const itemRow = (item: typeof items[number]) => (
+    <div key={item.key} className={css.metric}>
+      {toggle && <button type="button" aria-label={(zh ? '釘選 ' : 'Pin ') + (item.name || item.key)}
+        aria-pressed={pinned.includes(item.key)} onClick={() => toggle(vm.hostId, item.key)}>
+        {pinned.includes(item.key) ? '★' : '☆'}
+      </button>}
+      <span title={item.key}>{item.name || item.key}</span>
+      <b>{formatMetricDisplay(item.value, item.units)}</b>
+    </div>
+  );
+  return <div className={css.vmBody}>
+    <Usage metrics={m} zh={zh} />
+    {!!m.problems?.length && <AlarmList problems={m.problems} zh={zh} />}
+    {!showItems && items.filter(item => pinned.includes(item.key)).map(itemRow)}
+    {!items.length ? <small data-tour="vm-detail">{zh ? '尚無監控項目' : 'No items available'}</small> : <>
+      <button type="button" className={css.link} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
+        {showItems ? '− ' : '+ '}{zh ? '監控項目' : 'Items'} · {items.length}
+      </button>
+      {showItems && <>
+        <input type="search" aria-label={zh ? '搜尋監控項目' : 'Search items'} placeholder={zh ? '搜尋名稱或 Key' : 'Name or key'}
+          value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }} />
+        {!results.length && <small>{zh ? '查無項目' : 'No items found'}</small>}
+        {results.slice(0, limit).map(itemRow)}
+        {results.length > limit && <button className={css.link} type="button" onClick={() => setLimit(limit + 30)}>
+          {zh ? '更多' : 'More'} · +{results.length - limit}
+        </button>}
+      </>}
+    </>}
+  </div>;
+}
+
+export default function DeviceVMList({ virtualMachines, language, expandedVMs, setExpandedVMs,
+  getStatusColor, vmPinnedKeys, onToggleVmPinKey, focus, previewOpen }: DeviceVMListProps) {
+  const zh = language === 'zh';
+  const [expandedList, setOpen] = useState(false);
+  const open = previewOpen ?? expandedList;
+  const [query, setQuery] = useState('');
+  const [issues, setIssues] = useState(false);
+  const [source, setSource] = useState<string>();
+  const target = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setSource(focus.id);
+    setOpen(true);
+    setIssues(false);
+    setQuery('');
+    setExpandedVMs(prev => ({ ...prev, [focus.id]: true }));
+  }, [focus, setExpandedVMs]);
+  useEffect(() => {
+    if (source && source === focus?.id) {
+      target.current?.focus({ preventScroll: true });
+      target.current?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [source, focus]);
+  if (!virtualMachines.length) return null;
+  const alarmed = (vm: VM) => vm.status === 'WARNING' || vm.status === 'CRITICAL';
+  const affected = virtualMachines.filter(alarmed).length;
+  const words = query.toLowerCase().trim().split(/\s+/);
+  const rows = open ? virtualMachines.filter(vm => {
+    if (previewOpen) return true;
+    if (source) return vm.hostId === source;
+    if (issues && !alarmed(vm)) return false;
+    if (!query) return true;
+    const search = [vm.hostId, vm.hostName, vm.metrics?.hostName,
+      ...(vm.metrics?.problems || []).map((p: { name: string }) => p.name)].join(' ').toLowerCase();
+    return words.every(word => search.includes(word));
+  }) : [];
+  return <div className={css.vmGroup} data-tour="info-vms">
+    <div className={css.line}>
+      <button className={css.disclosure} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {zh ? '虛擬機' : 'VMs'} · {virtualMachines.length}
+      </button>
+      {(affected > 0 || issues) && <button type="button" data-level="warning" aria-pressed={issues && open}
+        onClick={() => { setSource(undefined); setIssues(!(issues && open)); setQuery(''); setOpen(true); }}>
+        {zh ? '有告警' : 'Alerts'} {affected}
+      </button>}
+    </div>
+    {open && <div className={css.vmList}>
+      {source && <button type="button" className={css.link} onClick={() => setSource(undefined)}>
+        {zh ? '← 顯示全部虛擬機' : '← Show all VMs'}
+      </button>}
+      <input type="search" aria-label={zh ? '搜尋虛擬機' : 'Search VMs'} placeholder={zh ? '搜尋虛擬機、ID 或告警' : 'VM, ID or alert'}
+        value={previewOpen ? '' : query} onChange={e => { setSource(undefined); setQuery(e.target.value); }} />
+      {!rows.length && <p role="status">{zh ? '沒有符合的虛擬機' : 'No matching VMs'}</p>}
+      {rows.map(vm => {
+        const id = vm.hostId;
+        const expanded = !!expandedVMs[id];
+        return <div key={id} className={css.vm}>
+          <button type="button" data-tour="vm-row" className={css.vmHeader} aria-expanded={expanded}
+            ref={focus?.id === id ? target : undefined}
+            onClick={() => setExpandedVMs(prev => ({ ...prev, [id]: !prev[id] }))}>
+            <span className={css.line}>
+              <strong>{vm.hostName || vm.metrics?.hostName || id}</strong>
+              <small style={{ color: getStatusColor(vm.status) }}>{vm.status}</small>
+              <b>{expanded ? '−' : '+'}</b>
+            </span>
+            {!expanded && <Usage metrics={vm.metrics || {}} compact zh={zh} />}
+          </button>
+          {expanded && <VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} />}
+        </div>;
+      })}
+    </div>}
+  </div>;
+}

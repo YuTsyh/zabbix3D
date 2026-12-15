@@ -1,0 +1,440 @@
+/**
+ * Map Zabbix item rows → cpu / memory / disk / net metrics for UI bars.
+ *
+ * Root cause of "bars vanished while monitoring exists":
+ * - Treating raw VMware Hz as % produced 1e9% → UI hid bars.
+ * - Over-strict rejection then nulled *all* CPU usage keys, including real 0–100 values.
+ * - First-match wins picked a weak item and never upgraded to a better one.
+ *
+ * Strategy:
+ * 1. Prefer Zabbix **units** (`%`, `Hz`, `B`) over name guessing.
+ * 2. Collect scored **candidates**; pick the best (never first-wins).
+ * 3. UI bars = used percent 0–100 (higher = fuller). Invert pavailable / free.
+ * 4. Never emit raw Hz or values > 100.5 as percent.
+ * 5. If only VMware usage Hz exists, derive % from cores × frequency when possible.
+ */
+
+export type ParsedHostMetrics = {
+  cpu: number | null;
+  memory: number | null;
+  disk: number | null;
+  netInUnits?: string;
+  netOutUnits?: string;
+  netIn: number | null;
+  netOut: number | null;
+};
+
+type ItemRow = {
+  key_?: string;
+  key?: string;
+  name?: string;
+  lastvalue?: string;
+  value?: string;
+  units?: string;
+  value_type?: string | number;
+};
+
+type Candidate = { value: number; score: number };
+
+function itemKey(item: ItemRow): string {
+  return String(item.key_ ?? item.key ?? '');
+}
+
+function parseVal(item: ItemRow): number | null {
+  const raw = item.lastvalue ?? item.value ?? '';
+  const v = parseFloat(String(raw));
+  return Number.isFinite(v) ? v : null;
+}
+
+function unitsOf(item: ItemRow): string {
+  return String(item.units ?? '').trim().toLowerCase();
+}
+
+/**
+ * Normalize a raw Zabbix number into 0–100 percent.
+ *
+ * Important: `system.cpu.util` with units `%` and lastvalue `1.4` means **1.4%**,
+ * not a fraction. The old rule `val <= 1.5 → ×100` turned 1.4% into 140% then
+ * clampPct dropped it → CPU bar stuck at 0 while the item list still showed 1.4%.
+ *
+ * - units include `%`: value is already percent; only scale VMware centipercent (101–10000)
+ * - otherwise: (0, 1] as fraction → ×100; integer 101–10000 → /100; else leave as-is
+ */
+export function asPercent(val: number, units: string = ''): number {
+  if (isPercentUnit(units)) {
+    if (val > 100 && val <= 10000 && Number.isInteger(val)) return val / 100;
+    return val;
+  }
+  if (val > 0 && val <= 1) return val * 100;
+  if (val > 100 && val <= 10000 && Number.isInteger(val)) return val / 100;
+  return val;
+}
+
+/** Accept only bar-safe percent. */
+export function clampPct(val: number): number | null {
+  if (!Number.isFinite(val)) return null;
+  if (val < 0 || val > 100.5) return null;
+  return Math.min(100, Math.max(0, val));
+}
+
+/** Drop absurd cached values so UI never receives billion-% bars. */
+export function sanitizeMetricPercent(val: unknown): number | null {
+  if (val == null || typeof val !== 'number' || !Number.isFinite(val)) return null;
+  return clampPct(val);
+}
+
+function isPercentUnit(units: string): boolean {
+  return units === '%' || units === 'percent' || units.includes('%');
+}
+
+function isHzUnit(units: string): boolean {
+  return units === 'hz' || units === 'mhz' || units === 'ghz';
+}
+
+function isByteUnit(units: string): boolean {
+  if (isHzUnit(units) || units.includes('bit') || units.includes('bps')) return false;
+  return (
+    units === 'b'
+    || units === 'byte'
+    || units === 'bytes'
+    || units === 'kb'
+    || units === 'mb'
+    || units === 'gb'
+    || units === 'tb'
+    || units === 'kib'
+    || units === 'mib'
+    || units === 'gib'
+    || units.endsWith('b')
+  );
+}
+
+function looksLikeCpu(keyL: string, nameL: string): boolean {
+  return (
+    keyL.includes('cpu')
+    || keyL.includes('processor')
+    || nameL.includes('cpu')
+    || nameL.includes('processor')
+  );
+}
+
+function looksLikeMemory(keyL: string, nameL: string): boolean {
+  return (
+    keyL.includes('memory')
+    || keyL.includes('mem.')
+    || keyL.includes('vm.memory')
+    || keyL.includes('hv.memory')
+    || nameL.includes('memory')
+    || nameL.includes('記憶體')
+    || nameL.includes('内存')
+  );
+}
+
+function looksLikeDisk(keyL: string, nameL: string): boolean {
+  return (
+    keyL.includes('vfs.fs')
+    || keyL.includes('disk')
+    || nameL.includes('disk')
+    || nameL.includes('space utilization')
+    || nameL.includes('filesystem')
+  );
+}
+
+/** VMware aggregated CPU usage counters in Hz (not percent). */
+function isVmwareCpuHzKey(keyL: string): boolean {
+  if (keyL.includes('usage.perf') || keyL.includes('utilization') || keyL.includes('.util')) {
+    return false;
+  }
+  return (
+    keyL.includes('vmware.hv.cpu.usage')
+    || keyL.includes('vmware.vm.cpu.usage')
+  );
+}
+
+function pushCandidate(list: Candidate[], value: number | null, score: number): void {
+  if (value == null || !Number.isFinite(value) || score <= 0) return;
+  const pct = clampPct(value);
+  if (pct == null) return;
+  list.push({ value: pct, score });
+}
+
+function bestCandidate(list: Candidate[]): number | null {
+  if (list.length === 0) return null;
+  let best = list[0];
+  for (let i = 1; i < list.length; i++) {
+    if (list[i].score > best.score) best = list[i];
+  }
+  return best.value;
+}
+
+export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetrics {
+  const cpuCandidates: Candidate[] = [];
+  const memCandidates: Candidate[] = [];
+  const diskCandidates: Candidate[] = [];
+
+  let cpuHzUsage: number | null = null;
+  let cpuHzTotal: number | null = null;
+  let cpuCoreNum: number | null = null;
+  let cpuCoreFreq: number | null = null;
+
+  let memUsedBytes: number | null = null;
+  let memTotalBytes: number | null = null;
+  let memAvailBytes: number | null = null;
+
+  let netIn: number | null = null;
+  let netOut: number | null = null;
+  let netInUnits: string | undefined;
+  let netOutUnits: string | undefined;
+  let netInScore = -1;
+  let netOutScore = -1;
+
+  for (const item of hostItems) {
+    const key = itemKey(item);
+    const keyL = key.toLowerCase();
+    const name = String(item.name || '');
+    const nameL = name.toLowerCase();
+    const units = unitsOf(item);
+    const val = parseVal(item);
+    if (val == null) continue;
+
+    // ─────────── CPU ───────────
+    if (looksLikeCpu(keyL, nameL)) {
+      // Hardware capacity (for Hz → % conversion)
+      if (
+        keyL.includes('hw.cpu.num')
+        || keyL.includes('cpu.num')
+        || keyL.includes('system.cpu.num')
+        || (nameL.includes('number of cpu') && val > 0 && val < 10000 && !isPercentUnit(units))
+      ) {
+        if (val > 0 && val < 10000 && Number.isFinite(val)) cpuCoreNum = val;
+      }
+      if (
+        keyL.includes('hw.cpu.freq')
+        || keyL.includes('cpu.freq')
+        || (nameL.includes('cpu frequency') && isHzUnit(units))
+      ) {
+        if (val > 1000) cpuCoreFreq = val;
+      }
+      if (
+        keyL.includes('usage.max')
+        || keyL.includes('cpu.capacity')
+        || (keyL.includes('cpu') && keyL.includes('max') && isHzUnit(units))
+      ) {
+        if (val > 100) cpuHzTotal = val;
+      }
+
+      const isHz =
+        isVmwareCpuHzKey(keyL)
+        || (isHzUnit(units) && !keyL.includes('usage.perf') && !keyL.includes('.util'));
+
+      if (isHz) {
+        // Raw usage Hz — never as %
+        if (
+          val > 100
+          && keyL.includes('usage')
+          && !keyL.includes('max')
+          && !keyL.includes('freq')
+          && !keyL.includes('num')
+        ) {
+          cpuHzUsage = val;
+        }
+      } else {
+        // Percent-like CPU — score by confidence
+        let score = 0;
+
+        if (keyL.includes('system.cpu.util')) score = 100;
+        else if (keyL.includes('usage.perf') || keyL.includes('cpu.utilization')) score = 95;
+        else if (keyL.includes('system.cpu.usage')) score = 90;
+        else if (keyL.includes('perf_counter') || keyL.includes('% processor')) score = 88;
+        else if (nameL.includes('utilization') || nameL.includes('util')) score = 80;
+        else if (nameL.includes('cpu usage') || nameL.includes('processor time')) score = 70;
+        else if (keyL.includes('cpu.usage') || keyL.includes('cpu.util')) score = 65;
+        else if (isPercentUnit(units) && looksLikeCpu(keyL, nameL)) score = 50;
+        else score = 0;
+
+        // Boost when Zabbix declares %
+        if (score > 0 && isPercentUnit(units)) score += 15;
+
+        // Empty units: only accept percent-sized values (rejects bare 1e9 "CPU usage")
+        if (score > 0 && !isPercentUnit(units) && !isHzUnit(units) && !isByteUnit(units)) {
+          if (val < 0 || val > 100.5) score = 0;
+          else score = Math.max(1, score - 10); // slightly lower confidence without units
+        }
+
+        // Units % with absurd value after asPercent → clampPct drops
+        if (score > 0) {
+          // Skip idle / free CPU metrics
+          if (nameL.includes('idle') || keyL.includes('idle')) score = 0;
+          else pushCandidate(cpuCandidates, asPercent(val, units), score);
+        }
+      }
+    }
+
+    // ─────────── Memory ───────────
+    if (looksLikeMemory(keyL, nameL)) {
+      const isAvail =
+        keyL.includes('pavailable')
+        || keyL.includes('[available]')
+        || keyL.includes('[free]')
+        || keyL.includes('[pavailable]')
+        || nameL.includes('available')
+        || nameL.includes('free memory')
+        || nameL.includes('memory free');
+
+      const isPused =
+        keyL.includes('pused')
+        || keyL.includes('[pused]')
+        || keyL.includes('vm.memory.util');
+
+      const isUsedName =
+        isPused
+        || nameL.includes('utilization')
+        || nameL.includes('% committed')
+        || nameL.includes('used memory')
+        || nameL.includes('memory used')
+        || (nameL.includes('usage') && !isAvail)
+        || (nameL.includes('used') && !isAvail);
+
+      // Percent memory
+      if (isPercentUnit(units) || isPused || keyL.includes('pavailable') || keyL.includes('vm.memory.util')) {
+        if (isPused) {
+          pushCandidate(memCandidates, asPercent(val, units), 100 + (isPercentUnit(units) ? 10 : 0));
+        } else if (isAvail && (isPercentUnit(units) || keyL.includes('pavailable'))) {
+          // Invert free → used for the bar
+          pushCandidate(memCandidates, 100 - asPercent(val, units), 70);
+        } else if (isUsedName && !isAvail) {
+          pushCandidate(memCandidates, asPercent(val, units), 85 + (isPercentUnit(units) ? 10 : 0));
+        } else if (!isAvail && val >= 0 && val <= 100.5 && (nameL.includes('util') || nameL.includes('usage'))) {
+          pushCandidate(memCandidates, asPercent(val, units), 60);
+        }
+      } else if (
+        isByteUnit(units)
+        || keyL.includes('vm.memory.size')
+        || keyL.includes('hv.memory')
+        || keyL.includes('vmware.hv.memory')
+      ) {
+        if (
+          keyL.includes('[used]')
+          || keyL.includes('memory.used')
+          || keyL.includes('hv.memory.used')
+          || (nameL.includes('used') && !isAvail)
+        ) {
+          memUsedBytes = val;
+        } else if (
+          keyL.includes('[available]')
+          || keyL.includes('[free]')
+          || keyL.includes('memory.free')
+          || isAvail
+        ) {
+          memAvailBytes = val;
+        } else if (
+          keyL.includes('[total]')
+          || keyL.includes('memory.size')
+          || keyL.includes('hv.memory.size')
+          || keyL.includes('vmware.hv.memory.size')
+          || nameL.includes('total memory')
+          || nameL.includes('memory size')
+        ) {
+          memTotalBytes = val;
+        }
+      } else if (val >= 0 && val <= 100.5) {
+        // No units — percent-sized
+        if (isPused) pushCandidate(memCandidates, asPercent(val, units), 90);
+        else if (keyL.includes('pavailable')) pushCandidate(memCandidates, 100 - asPercent(val, units), 65);
+        else if (nameL.includes('memory utilization') || nameL.includes('memory usage')) {
+          if (!isAvail) pushCandidate(memCandidates, asPercent(val, units), 55);
+        }
+      }
+    }
+
+    // ─────────── Disk ───────────
+    if (looksLikeDisk(keyL, nameL)) {
+      if (keyL.includes('pused') || (isPercentUnit(units) && (nameL.includes('util') || nameL.includes('used')))) {
+        const isRoot =
+          keyL.includes('[/,pused]')
+          || keyL.includes('["/",pused]')
+          || keyL.includes('[c:,pused]')
+          || nameL.includes('root')
+          || nameL.includes('[/]')
+          || nameL.includes('c:');
+        pushCandidate(diskCandidates, asPercent(val, units), isRoot ? 100 : 50);
+      } else if (keyL.includes('pfree') || (isPercentUnit(units) && nameL.includes('free'))) {
+        pushCandidate(diskCandidates, 100 - asPercent(val, units), 40);
+      }
+    }
+
+    // ─────────── Network ───────────
+    if (
+      keyL.includes('net.if.in')
+      || keyL.includes('network.in')
+      || nameL.includes('bits received')
+      || nameL.includes('incoming network traffic')
+    ) {
+      let score = 10;
+      if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
+      if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
+      if (keyL.includes('vmnic')) score = 35;
+      if (score > netInScore) {
+        netIn = val;
+        netInUnits = String(item.units || '').trim() || undefined;
+        netInScore = score;
+      }
+    } else if (
+      keyL.includes('net.if.out')
+      || keyL.includes('network.out')
+      || nameL.includes('bits sent')
+      || nameL.includes('outgoing network traffic')
+    ) {
+      let score = 10;
+      if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
+      if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
+      if (keyL.includes('vmnic')) score = 35;
+      if (score > netOutScore) {
+        netOut = val;
+        netOutUnits = String(item.units || '').trim() || undefined;
+        netOutScore = score;
+      }
+    }
+  }
+
+  // Memory from bytes (medium confidence)
+  if (memUsedBytes != null && memTotalBytes != null && memTotalBytes > 0) {
+    pushCandidate(memCandidates, (memUsedBytes / memTotalBytes) * 100, 75);
+  } else if (memAvailBytes != null && memTotalBytes != null && memTotalBytes > 0) {
+    pushCandidate(memCandidates, ((memTotalBytes - memAvailBytes) / memTotalBytes) * 100, 72);
+  }
+
+  // CPU from Hz / capacity
+  if (cpuHzUsage != null) {
+    let total = cpuHzTotal;
+    if ((total == null || total <= 0) && cpuCoreNum != null && cpuCoreFreq != null && cpuCoreNum > 0) {
+      total = cpuCoreNum * cpuCoreFreq;
+    }
+    if (total != null && total > 0) {
+      pushCandidate(cpuCandidates, (cpuHzUsage / total) * 100, 40);
+    }
+  }
+
+  // Load average fallback (low confidence)
+  if (cpuCandidates.length === 0) {
+    for (const item of hostItems) {
+      const keyL = itemKey(item).toLowerCase();
+      if (keyL.includes('system.cpu.load') && keyL.includes('avg1')) {
+        const val = parseVal(item);
+        if (val != null) {
+          pushCandidate(cpuCandidates, Math.min(100, val * 50), 20);
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    cpu: bestCandidate(cpuCandidates),
+    memory: bestCandidate(memCandidates),
+    disk: bestCandidate(diskCandidates),
+    netIn,
+    ...(netInUnits && { netInUnits }),
+    netOut,
+    ...(netOutUnits && { netOutUnits }),
+  };
+}

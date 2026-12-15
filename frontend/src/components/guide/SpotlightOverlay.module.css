@@ -1,0 +1,124 @@
+.root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  background: transparent;
+}
+.root::backdrop {
+  background: transparent;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  /* Dim only when hole not ready; hole uses its own ring shadow */
+  background: rgba(2, 4, 12, 0.55);
+  pointer-events: auto;
+}
+
+.hole {
+  position: absolute;
+  border-radius: 8px;
+  /* Cut-out: ring dims everything outside the highlight */
+  box-shadow: 0 0 0 9999px rgba(2, 4, 12, 0.72);
+  box-sizing: border-box;
+  border: 2px solid var(--color-neon);
+  padding: 0;
+  cursor: pointer;
+  z-index: 1;
+  background: transparent;
+}
+
+.root[data-camera-demo="true"] .hole {
+  box-shadow: 0 0 0 9999px rgba(2, 4, 12, 0.35);
+}
+.card {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  width: min(332px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  color: var(--text-primary);
+  pointer-events: auto;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  backdrop-filter: blur(16px);
+}
+
+.stepMeta {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+  margin-bottom: 4px;
+}
+
+.cardTitle {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-neon);
+}
+
+.cardBody {
+  margin: 0 0 12px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.cardActions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cardActionsRight {
+  display: flex;
+  gap: 6px;
+}
+
+.btnPrimary,
+.btnGhost {
+  border-radius: 4px;
+  font-size: 0.82rem;
+  padding: 9px 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btnPrimary {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: rgba(0, 240, 255, 0.45);
+  color: var(--color-neon);
+}
+
+.btnPrimary:hover {
+  background: rgba(0, 240, 255, 0.25);
+}
+
+.btnGhost {
+  background: transparent;
+  border-color: var(--border-glass);
+  color: var(--text-secondary);
+}
+
+.cardActions { flex-wrap: wrap; }
+.cardBody strong { display: block; margin-top: 6px; }
+.root button:focus-visible { outline: 2px solid var(--color-neon); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .card { animation: appear 140ms ease-out; }
+  @keyframes appear { from { opacity: .5; transform: translateY(3px); } }
+}

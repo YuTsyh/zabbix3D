@@ -1,0 +1,15 @@
+.window { width: min(60rem, 90vw); max-height: 80vh; margin: auto; padding: 1.25rem; background: var(--surface-card); color: var(--text-primary); border: 1px solid var(--stroke-control); border-radius: .6rem; color-scheme: inherit; }
+.window::backdrop { background: #050910b8; }
+.window header, .window section { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
+.window h2 { margin: 0; font-size: 1.2rem; }
+.window button, .window select { background: var(--surface-control); color: inherit; border: 1px solid var(--stroke-control); border-radius: .3rem; padding: .35rem .65rem; cursor: pointer; }
+.scroll { overflow: auto; max-height: 55vh; }
+.window table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.window th, .window td { text-align: start; vertical-align: top; padding: .6rem; border-bottom: 1px solid var(--stroke); }
+.window th { position: sticky; top: 0; background: var(--surface-control); }
+.window small { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
+
+.window section, .categories { flex-wrap: wrap; }
+.categories { display: flex; gap: .3rem; }
+.categories button[aria-pressed="true"] { background: var(--surface-selected); border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.walkthrough { line-height: 1.5; border-inline-start: 3px solid var(--accent); padding: .5rem .75rem; background: var(--surface-control); }
