@@ -38,7 +38,7 @@ export type ParsedHostMetrics = {
   netOut: number | null;
 };
 
-export type Volume = UsageSource & { label: string; value: number };
+export type Volume = UsageSource & { label: string; value: number; datastoreId?: string };
 
 type ItemRow = {
   key_?: string;
@@ -532,6 +532,20 @@ export function usageReading(source: UsageSource, value: number): number | null 
   }
 }
 
+const opaqueId = /^(?:[a-f\d]{8}-[a-f\d-]{20,}|[a-f\d]{32,}|\d{6,})$/i;
+
+function datastoreName(id: string, ...items: (ItemRow | undefined)[]) {
+  for (const item of items) {
+    const name = item?.name?.trim();
+    if (!name) continue;
+    // VMware templates put the discovery name in brackets, not in the key.
+    const label = (name.match(/(?:datastore|儲存空間|資料存放區)\s*\[([^\]]+)\]/i)?.[1]
+      ?? name.match(/^(?:VMware:\s*)?(.+?):\s*(?:total (?:size|capacity|space)|free space|remaining space|space (?:used|free)|總容量|剩餘空間)/i)?.[1])?.trim();
+    if (label && !opaqueId.test(label) && !label.includes('{#') && !label.includes('{$') && (!opaqueId.test(id) || !label.includes(id))) return label;
+  }
+  return opaqueId.test(id) ? 'Datastore' : id;
+}
+
 // Group only by full stem, including VM, datastore or mount point. This runs before the browser's item cap.
 function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
   const rows = new Map(items.map(row => [itemKey(row), row]));
@@ -545,7 +559,11 @@ function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
     const total = rows.get(stem + ',total]') ??
       (implicit && /total|capacity|總容量/i.test(implicit.name || '') ? implicit : undefined);
     const label = stem.match(/(?:\[|,)("[^"]+"|[^,]+)$/)?.[1].replace(/^"|"$/g, '') || rows.get(source.key)?.name || stem;
-    const volume = { ...source, label, value };
+    const volume: Volume = { ...source, label, value };
+    if (/datastore\.size\[/i.test(stem)) {
+      volume.datastoreId = label;
+      volume.label = datastoreName(label, rows.get(source.key), total, implicit);
+    }
     if (total && isByteUnit(unitsOf(total))) attachCapacity(volume, total);
     volumes.set(stem, volume);
   }
@@ -565,5 +583,21 @@ function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
     const source: UsageSource = { key, mode: match[2] === 'used' ? 'ratio' : 'available', total: size, capacityUnit: total.units };
     add(source, usageReading(source, raw)!);
   }
-  return [...volumes.values()].sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+  const list = [...volumes.values()];
+  const groups = new Map<string, Volume[]>();
+  for (const v of list) {
+    if (!v.datastoreId) continue;
+    const key = v.label.toLowerCase();
+    const group = groups.get(key) ?? [];
+    group.push(v);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.length === 1 && group[0].label !== 'Datastore') continue;
+    // Use just enough of the ID to distinguish equal names even when their suffixes match.
+    const ids = group.map(v => v.datastoreId!);
+    const length = [6, 10, 16].find(n => new Set(ids.map(id => id.slice(-n))).size === ids.length);
+    group.forEach((v,i) => { v.label += ' · ' + (length ? ids[i].slice(-length) : String(i+1)); });
+  }
+  return list.sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 }

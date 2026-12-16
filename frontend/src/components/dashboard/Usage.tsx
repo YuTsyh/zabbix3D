@@ -78,7 +78,8 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const otherDisks = volumes.filter(v => v.key !== disk?.key);
   const volume = active === 'disk' ? otherDisks.find(v => v.key === volumeKey) : undefined;
   const network = current?.rate ? dual : undefined;
-  const diskLabel = volume?.label || volumes.find(v => v.key === disk?.key)?.label;
+  const defaultVolume = volumes.find(v => v.key === disk?.key);
+  const diskLabel = (volume ?? defaultVolume)?.label;
   const title = current?.field === 'disk' && diskLabel ? diskLabel : current?.name;
   const diskReading = volume ? Number(volume.value.toFixed(1)) + '%' : disk?.reading;
   const configure = onSourcesChanged && device && hostId ? <button type="button" className={css.configure}
@@ -136,17 +137,22 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
           </button>)}
         </div>
         {current.field === 'disk' && otherDisks.length > 0 && <div className={css.volumes} role="group" aria-label={zh ? '磁碟與分割區' : 'Volumes'}>
-          <button type="button" aria-pressed={!volume} onClick={() => pick('')}>
-            {volumes.find(v => v.key === current.key)?.label || (zh ? '預設' : 'Default')} · {current.reading}
-          </button>
-          {otherDisks.map(v => <button type="button" key={v.key} aria-pressed={v === volume} onClick={() => pick(v.key)}>
-            {v.label} · {Number(v.value.toFixed(1))}%
-          </button>)}
+          {[defaultVolume, ...otherDisks].map((v,i) => {
+            const label = v?.label || (zh ? '預設' : 'Default');
+            const total = v?.total && v.capacityUnit ? formatMetricDisplay(v.total, v.capacityUnit) : '';
+            const hint = [[label, total].filter(Boolean).join(' · '), v?.datastoreId].filter(Boolean).join('\n');
+            return <button type="button" key={v?.key || current.key} title={hint}
+              aria-pressed={i === 0 ? !volume : v === volume} onClick={() => pick(i && v ? v.key : '')}>
+              <span>{label}</span><b>{i && v ? Number(v.value.toFixed(1)) + '%' : current.reading}</b>
+            </button>;
+          })}
         </div>}
         <MetricHistory key={JSON.stringify([hostId, volume?.key || current.key, current.field, network?.key, current.source?.mode])}
           device={device} hostId={hostId} metric={current.field} zh={zh} initialHours={hours} onHours={setHours}
           outbound={network} pair={network ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
-          item={{ key: volume?.key || current.key, name: network ? (zh ? '網路收發' : 'Network traffic')
+          item={{ key: volume?.key || current.key,
+            identifier: current.field === 'disk' ? (volume ?? defaultVolume)?.datastoreId : undefined,
+            name: network ? (zh ? '網路收發' : 'Network traffic')
             : title + (zh ? ' 現值 · ' : ' now · ') +
               (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.detail), units: current.units }} />
         {!network && (volume || current.source)?.total && <small>{zh ? '用量對照採用目前的容量或頻寬。' : 'Usage is compared with current capacity or link speed.'}</small>}

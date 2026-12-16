@@ -10,7 +10,7 @@ type Data = Series & { network?: Network };
 type Props = {
   outbound?: { key: string; units: string };
   device: string; hostId?: string; metric?: string;
-  item: { key: string; name: string; units: string }; zh: boolean; close?: () => void;
+  item: { key: string; name: string; units: string; identifier?: string }; zh: boolean; close?: () => void;
   initialHours?: number; onHours?: (hours: number) => void; pair?: (reading: number) => string;
 };
 
@@ -189,7 +189,7 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
     return () => controller.abort();
   }, [hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
   return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
-    <header><b>{item.name || item.key}</b>
+    <header><b title={item.identifier}>{item.name || item.key}</b>
       {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
         if (hours !== h) { setData(undefined); setHours(h); onHours?.(h); }
       }}>{h === 168 ? '7d' : h + 'h'}</button>)}

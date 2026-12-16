@@ -35,7 +35,7 @@ export function TableEditor({ zh, items, tables, change, result }: Props) {
   const matches = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/);
     return items.filter(i => {
-      const haystack = (i.name + ' ' + i.key + ' ' + i.units).toLowerCase();
+      const haystack = (i.name + ' ' + (i.originalName ?? '') + ' ' + i.key + ' ' + i.units).toLowerCase();
       return words.every(word => haystack.includes(word));
     });
   }, [query,items]);
@@ -58,7 +58,9 @@ export function TableEditor({ zh, items, tables, change, result }: Props) {
   function pick(item: Item) {
     const previous = byKey.get(refs[0])?.name || '';
     const group = previous.split(':')[0];
-    const label = !append ? item.name : group && item.name.startsWith(group + ':') ? group : previous + ' / ' + item.name;
+    const sameStore = item.datastore && item.datastore === byKey.get(refs[0])?.datastore;
+    const label = !append ? item.name : sameStore ? item.datastore
+      : group && item.name.startsWith(group + ':') ? group : previous + ' / ' + item.name;
     fill((append && selected ? selected + ' / ' : '') + expression(item.key), label);
     combine(false);
     if (!append) {

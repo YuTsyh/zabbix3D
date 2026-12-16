@@ -1,3 +1,4 @@
+import { parseZabbixItemsToMetrics, type Volume } from '../utils/parseZabbixMetrics.js';
 import { applyRules, type Rules } from './hostSummary.js';
 // Stateless and deterministic. Live data and user-created hosts never enter this model.
 const roles = ['Switch', 'Compute', 'API', 'Worker', 'Storage'];
@@ -69,10 +70,11 @@ export function demoMetrics(host: string, cached: { sourceRules?: Rules; problem
     disk: source(2, (vm ? 128 : 512) * 2 ** 30, 'B'),
     netIn: source(3, 1e9, 'bps'), netOut: source(4, 1e9, 'bps'),
   };
-  const volumes = [2, 6, 7].map((id, index) => ({
+  const volumes: Volume[] = [2, 6, 7].map((id, index) => ({
     ...source(id, [vm ? 128 : 512, 1024, 2048][index] * 2 ** 30, 'B'),
     label: ['/', '/data', '/backup'][index], value: values[id],
   }));
+  if (items.length > 8) volumes.push(...(parseZabbixItemsToMetrics(items.slice(8)).volumes ?? []));
   const summary = applyRules({ sources, volumes, cpu: values[0], memory: values[1], disk: values[2],
     netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps' }, items, cached.sourceRules ?? {});
   return { ...cached, sample: true, ...summary, disk: summary.disk!,

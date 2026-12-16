@@ -280,3 +280,24 @@ test('volume selectors isolate drives, raw byte ratios and physical I/O counters
   assert.equal(m.volumes?.find(v => v.label === '/data')?.value, 25);
   assert.equal(m.volumes?.find(v => v.label === '/')?.total, 8000);
 });
+
+test('datastore display names follow the exact source, keep stable keys and disambiguate duplicates', () => {
+  const ds = (id: string) => 'vmware.hv.datastore.size[url,host,' + id;
+  const a = '00112233-44556677-8899-aabbcc111111';
+  const b = '00112233-44556677-8899-aabbcc222222';
+  const c = '00112233-44556677-8899-aabbcc333333';
+  const d = '00112233-44556677-8899-aabbcc444444';
+  const items = [a,b,c,d].map(id => ({
+    key: ds(id) + ',pfree]', units: '%', value: '40',
+    name: id === d ? 'Free space on datastore [' + id + ']' : id === c ? 'Free' : 'Free space on datastore [Archive] (percentage)',
+  }));
+  const m = parseZabbixItemsToMetrics([{ key: ds(c) + ']', units: 'B', value: '2000', name: 'Total size of datastore [Shared pool]' }, ...items]);
+  const volumes = new Map(m.volumes?.map(v => [v.datastoreId,v]));
+  assert.equal(volumes.get(a)?.label,'Archive · 111111');
+  assert.equal(volumes.get(b)?.label,'Archive · 222222');
+  assert.equal(volumes.get(c)?.label,'Shared pool');
+  assert.equal(volumes.get(c)?.total,2000);
+  assert.equal(volumes.get(d)?.label,'Datastore · 444444');
+  assert.equal(m.sources.disk?.key,ds(a) + ',pfree]');
+  assert.equal(m.disk,60);
+});

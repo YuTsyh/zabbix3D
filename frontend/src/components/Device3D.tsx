@@ -112,7 +112,7 @@ export interface DeviceData {
     tables?: import('./dashboard/tableReadings').Snapshot[];
     custom?: number | null;
     unavailable?: string[];
-    volumes?: (SummarySource & { label: string; value: number })[];
+    volumes?: (SummarySource & { label: string; value: number; datastoreId?: string })[];
     sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom', SummarySource>>;
     cpu: number | null;
     memory: number | null;

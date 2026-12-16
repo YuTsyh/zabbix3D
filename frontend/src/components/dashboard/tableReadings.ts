@@ -1,6 +1,6 @@
 import { byteLikeScale } from './deviceMetricUtils';
 
-export type Item = { key: string; name: string; value: string; units: string };
+export type Item = { originalName?: string; datastore?: string; key: string; name: string; value: string; units: string };
 type Ref = { key: string };
 export type Reading = { value: string; units: string } | null;
 export type Table<T> = { title: string; digits: number; headers: string[]; rows: T[][] };
@@ -82,6 +82,17 @@ export function formatReading(item: Reading, digits: number) {
   return Number(n.toFixed(digits)).toString() + (suffix ? ' ' + suffix : '');
 }
 
+export function itemLabel(item: Item, zh: boolean) {
+  if (!item.datastore) return item.name;
+  const mode = item.key.match(/,(p?used|p?free)\]$/i)?.[1]?.toLowerCase();
+  const suffix = mode === 'pfree' ? (zh ? '剩餘率' : 'Free %')
+    : mode === 'pused' ? (zh ? '使用率' : 'Used %')
+    : mode === 'free' ? (zh ? '剩餘空間' : 'Free space')
+    : mode === 'used' ? (zh ? '已用空間' : 'Used space')
+    : zh ? '總容量' : 'Capacity';
+  return item.datastore + ' · ' + suffix;
+}
+
 export function presets(items: Item[], zh: boolean): Draft[] {
   const byKey = new Map(items.map(i => [i.key, i]));
   const pools: string[][] = [], mounts: string[] = [], values: string[] = [];
@@ -90,7 +101,7 @@ export function presets(items: Item[], zh: boolean): Draft[] {
     if (ds) {
       const total = byKey.get(ds[1] + ']') ?? byKey.get(ds[1] + ',total]');
       const name = total?.name || item.name;
-      const label = name.match(/datastore\s*\[([^\]]+)\]/i)?.[1]
+      const label = item.datastore || name.match(/datastore\s*\[([^\]]+)\]/i)?.[1]
         || name.replace(/:\s*(?:total|free|remaining|available|總容量|剩餘).*$/i, '');
       pools.push([label.slice(0, 64), total ? expression(total.key) : '—', expression(item.key)]);
     }

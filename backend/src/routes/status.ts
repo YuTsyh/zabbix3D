@@ -87,7 +87,20 @@ export default async function statusRoutes(app: FastifyInstance) {
           summary = hostSummary(usable, map, rules);
           if (method === 'GET') defaults = Object.keys(rules).length ? hostSummary(usable, map, {}).sources : summary.sources;
         }
-        if (method === 'GET') return { rules, items: catalog, aliases: [...aliases], sources: defaults, unavailable: summary.unavailable };
+        if (method === 'GET') {
+          // Link capacity and percentage items by the entire datastore stem, never by row order.
+          const names = new Map<string,string>();
+          for (const volume of summary.volumes ?? []) {
+            if ('datastoreId' in volume && volume.datastoreId) {
+              names.set(volume.key.replace(/,p?(?:used|free)\]$/i, ']'), volume.label);
+            }
+          }
+          const items = catalog.map(item => {
+            const datastore = names.get(item.key.replace(/,(?:total|p?used|p?free)\]$/i, ']'));
+            return datastore ? { ...item, datastore } : item;
+          });
+          return { rules, items, aliases: [...aliases], sources: defaults, unavailable: summary.unavailable };
+        }
         // Older clients editing only the six summary fields must not erase newer tables.
         if (rules.tables?.length === 0) delete rules.tables;
         const existing = tableKeys(saved);

@@ -1,5 +1,5 @@
 import { TableEditor } from './TableEditor';
-import { compile, draft, type Definition, type Draft } from './tableReadings';
+import { compile, draft, itemLabel, type Item, type Definition, type Draft } from './tableReadings';
 import { useEffect, useMemo, useState } from 'react';
 import { OrderDialog } from '../OrderDialog';
 import { formatMetricDisplay } from './deviceMetricUtils';
@@ -8,7 +8,6 @@ import css from './SourceEditor.module.css';
 export type Field = 'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom';
 type Rule = { key: string; mode: 'raw' | 'used' | 'free' | 'ratio' | 'available'; totalKey?: string; label?: string };
 type Rules = Partial<Record<Field, Rule>>;
-type Item = { key: string; name: string; units: string; value: string };
 type Catalog = { aliases: string[]; rules: Rules & { tables?: Definition[] }; items: Item[]; sources: Partial<Record<Field, { key: string }>>; unavailable: Field[] };
 type Props = { startTables?: boolean; device: string; hostId: string; name: string; zh: boolean; initial: Field; close: () => void; saved: () => void };
 
@@ -44,7 +43,8 @@ export default function SourceEditor({ startTables = false, device, hostId, name
   const rule = rules[field];
   const network = field === 'netIn' || field === 'netOut';
   const custom = field === 'custom';
-  const items = catalog?.items ?? [];
+  const items = useMemo(() => (catalog?.items ?? []).map(i => i.datastore
+    ? { ...i, name: itemLabel(i, zh), originalName: i.name } : i), [catalog, zh]);
   const item = items.find(i => i.key === rule?.key);
   const ratio = rule?.mode === 'ratio' || rule?.mode === 'available';
   const matches = items.filter(i => {
@@ -52,7 +52,7 @@ export default function SourceEditor({ startTables = false, device, hostId, name
       if (i.key === rule?.key || Number(i.value) <= 0 || (network ? i.units !== 'bps' : ratio ? i.units !== item?.units : i.units === '%')) return false;
     } else if (network && !/^([KMGT]?[bB]ps|bits?\/s|bytes?\/s)$/.test(i.units)) return false;
     else if (!custom && Number(i.value) < 0) return false;
-    return (i.name + ' ' + i.key + ' ' + i.units).toLowerCase().includes(query.trim().toLowerCase());
+    return (i.name + ' ' + (i.originalName ?? '') + ' ' + i.key + ' ' + i.units).toLowerCase().includes(query.trim().toLowerCase());
   });
   const incomplete = fields.some(f => {
     const r = rules[f];

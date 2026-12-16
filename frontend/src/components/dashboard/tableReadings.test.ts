@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { compile, draft, formatReading, parseCell, presets } from './tableReadings';
+import { itemLabel, compile, draft, formatReading, parseCell, presets } from './tableReadings';
 
 const name = 'vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},sample';
 const items = [
@@ -30,4 +30,13 @@ test('scopes pasted last expressions to this host and supports composite cells',
   expect(parseCell('{?last(//missing)}', [], keys)).toBe('unknown');
   expect(parseCell('{?avg(//test)}', [], keys)).toBe('invalid');
   expect(parseCell('{?last(//system.test["x)}"])}', [], new Set(['system.test["x)}"]']))).toEqual([{ key: 'system.test["x)}"]' }]);
+});
+
+test('the picker and table share the datastore label, but formulas keep the original key', () => {
+  const catalog = items.slice(0,2).map(i => ({ ...i, datastore: 'Archive · 3f5a10' }));
+  expect(itemLabel(catalog[1],true)).toBe('Archive · 3f5a10 · 剩餘率');
+  expect(itemLabel(catalog[0],false)).toBe('Archive · 3f5a10 · Capacity');
+  const [table] = presets(catalog,true);
+  expect(table.rows[0][0]).toBe('Archive · 3f5a10');
+  expect(table.rows[0][2]).toContain(items[1].key);
 });
