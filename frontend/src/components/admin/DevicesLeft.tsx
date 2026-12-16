@@ -131,7 +131,7 @@ export function DevicesLeft({
                       }}
                       title={language === 'zh' ? '編輯' : 'Edit'}
                     >
-                      <EditIcon size={10} />
+                      <EditIcon size={14} />
                     </button>
                     <button
                       className={`${styles.btnSmall} ${styles.btnDanger}`}
@@ -139,7 +139,7 @@ export function DevicesLeft({
                       onClick={(e) => { e.stopPropagation(); onDeleteDevice(d.id); }}
                       title={language === 'zh' ? '刪除' : 'Delete'}
                     >
-                      <CloseIcon size={8} />
+                      <CloseIcon size={14} />
                     </button>
                   </div>
                 </div>

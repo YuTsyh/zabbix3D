@@ -23,7 +23,6 @@ export type AdminEditorHandlerDeps = {
   rooms: any[];
   assetModels: any[];
   setAssetModels: Dispatch<SetStateAction<any[]>>;
-  fetchZabbixHosts: () => Promise<void>;
   roomForm: RoomFormState;
   setRoomForm: Dispatch<SetStateAction<RoomFormState>>;
   rackForm: RackFormState;
@@ -64,7 +63,6 @@ export function createAdminEditorHandlers(deps: AdminEditorHandlerDeps) {
     rooms,
     assetModels,
     setAssetModels,
-    fetchZabbixHosts,
     roomForm,
     setRoomForm,
     rackForm,
@@ -133,7 +131,6 @@ export function createAdminEditorHandlers(deps: AdminEditorHandlerDeps) {
     if (tab === 'devices' && !opts?.keepDeviceEdit && !selectedDeviceId) {
       resetDeviceForm();
     }
-    if (tab === 'zabbix') fetchZabbixHosts();
   };
 
   const roomRack = createRoomRackHandlers({

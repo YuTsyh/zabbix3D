@@ -292,6 +292,7 @@ export default function ThreeCanvas({
     >
       <Canvas
         key={webglEpoch}
+        frameloop="demand"
         camera={{ position: cameraPosition, fov: 45 }}
         // Cap DPR on HiDPI monitors — full 2x–3x was a common context-loss trigger
         dpr={[1, 1.5]}

@@ -7,8 +7,10 @@ const noPick = () => null;
 
 function Flow({ points, reverse, color }: { points: THREE.Vector3[]; reverse: boolean; color: string }) {
   const line = useRef<ComponentRef<typeof Line>>(null);
-  useFrame((_, dt) => {
-    if (line.current) line.current.material.dashOffset += (reverse ? 1 : -1) * dt * .24;
+  useFrame(({ invalidate }, dt) => {
+    if (!line.current) return;
+    line.current.material.dashOffset += (reverse ? 1 : -1) * Math.min(dt, .05) * .24;
+    invalidate();
   });
   return <Line ref={line} points={points} color={color} raycast={noPick}
     dashed dashSize={.055} gapSize={.16} lineWidth={1.7}

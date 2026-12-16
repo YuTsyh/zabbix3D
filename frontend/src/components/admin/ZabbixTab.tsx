@@ -78,7 +78,7 @@ export function ZabbixLeft({ rooms, refresh, hostState,
         value={zabbixSearch}
         onChange={(e) => setZabbixSearch(e.target.value)}
       />
-      {hostState === 'ready' && zabbixHosts.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+      {hostState === 'ready' && zabbixHosts.length > 0 && <div className={styles.hostFilters}>
         {!!groupNames.length && <select className={styles.formInput} aria-label={zh ? '主機群組' : 'Host group'} value={group} onChange={e => setGroup(e.target.value)}>
           <option value="">{zh ? '所有群組' : 'All groups'}</option>
           {groupNames.map(n => <option key={n}>{n}</option>)}
@@ -126,6 +126,7 @@ export function ZabbixLeft({ rooms, refresh, hostState,
               className={`${styles.hostItem} ${selectedZabbixHostId === String(host.hostid) ? styles.hostItemActive : ''}`}
               onClick={() => setSelectedZabbixHostId(String(host.hostid))}
               role="button"
+              aria-pressed={selectedZabbixHostId === String(host.hostid)}
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -204,11 +205,11 @@ export function ZabbixRight({
     <div>
       <div className={styles.sectionTitle}>{language === 'zh' ? '資料同步控制' : 'Data Synchronization'}</div>
       <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
-        <button className={`${styles.btnSmall} ${styles.btnPrimary} ${styles.syncButton}`} disabled={!syncConfigured} onClick={onSyncZabbix} style={{ flex: 1, minWidth: '120px' }}>
-          <><RefreshIcon size={12} style={{ marginRight: '6px' }} /> {language === 'zh' ? '強制同步監控資料' : 'Force sync metrics'}</>
+        <button className={`${styles.btnSmall} ${styles.btnPrimary} ${styles.syncButton}`} disabled={!syncConfigured} onClick={onSyncZabbix}>
+          <><RefreshIcon size={14} /> {language === 'zh' ? '同步數據' : 'Sync data'}</>
         </button>
-        <button className={`${styles.btnSmall} ${styles.syncButton}`} data-tour="host-refresh" disabled={!syncConfigured} onClick={onRefreshHosts} style={{ flex: 1, minWidth: '120px' }}>
-          <><RefreshIcon size={12} style={{ marginRight: '6px' }} /> {language === 'zh' ? '重新整理主機清單' : 'Refresh Hosts'}</>
+        <button className={`${styles.btnSmall} ${styles.syncButton}`} data-tour="host-refresh" disabled={!syncConfigured} onClick={onRefreshHosts}>
+          <><RefreshIcon size={14} /> {language === 'zh' ? '更新主機' : 'Refresh hosts'}</>
         </button>
       </div>
 

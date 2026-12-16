@@ -43,7 +43,9 @@ export function OrbitCameraBridge({
   /** Room id (or similar). When it changes, re-center; do not reuse other-room pivot. */
   sceneKey?: string;
 }) {
-  const { camera, size } = useThree();
+  const { camera, size, invalidate } = useThree();
+  // A camera request changes refs, not mesh props. Wake the demand loop explicitly.
+  useLayoutEffect(() => { invalidate(); }, [invalidate, sceneKey, request, guidePath]);
   const controlsRef = useRef<any>(null);
   const guidedAspect = useRef<number | null>(null);
   const lastRequest = useRef<CameraRequest | undefined>(undefined);
@@ -103,13 +105,15 @@ export function OrbitCameraBridge({
     }
     const move = flight.current;
     if (move) {
-      move.elapsed += delta;
+      // The first frame after a long idle may contain the whole idle interval.
+      move.elapsed += Math.min(delta, 0.05);
       const t = Math.min(1, move.elapsed / 0.48);
       const ease = t * t * (3 - 2 * t);
       camera.position.lerpVectors(move.from, move.to, ease);
       controls.target.lerpVectors(move.pivot, move.target, ease);
       controls.update();
       if (t === 1) flight.current = null;
+      else invalidate();
     }
 
     if (cameraStateRef && appliedKeyRef.current === key) {

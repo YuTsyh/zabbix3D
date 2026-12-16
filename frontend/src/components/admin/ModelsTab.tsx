@@ -29,7 +29,7 @@ export function ModelsLeft({
           + {language === 'zh' ? '新增' : 'New'}
         </button>
       </div>
-      <div style={{ maxHeight: 'min(55vh, 480px)', overflowY: 'auto', border: '1px solid var(--border-glass)', borderRadius: '4px', padding: '4px', background: 'rgba(0,0,0,0.2)' }}>
+      <div>
         {assetModels.map(m => (
           <div key={m.id} className={styles.listItem}>
             <div style={{ flex: 1, cursor: 'pointer' }} onClick={() => onStartEditModel(m)}>
@@ -39,11 +39,11 @@ export function ModelsLeft({
               </div>
             </div>
             <div className={styles.listActions}>
-              <button className={`${styles.btnSmall} ${styles.btnPrimary}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 'auto', padding: '4px 6px' }} onClick={() => onStartEditModel(m)}>
-                <EditIcon size={10} />
+              <button title={language === 'zh' ? '編輯' : 'Edit'} className={styles.btnSmall} onClick={() => onStartEditModel(m)}>
+                <EditIcon size={14} />
               </button>
-              <button className={`${styles.btnSmall} ${styles.btnDanger}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 'auto', padding: '4px 6px' }} onClick={() => onDeleteModel(m.id)}>
-                <CloseIcon size={10} />
+              <button className={`${styles.btnSmall} ${styles.btnDanger}`} title={language === 'zh' ? '刪除' : 'Delete'} onClick={() => onDeleteModel(m.id)}>
+                <CloseIcon size={14} />
               </button>
             </div>
           </div>
@@ -112,7 +112,7 @@ export function ModelsRight({
         </div>
         <input className={styles.formInput} placeholder={language === 'zh' ? '型號名稱 (例如: Compute 2U)' : 'Model Name (e.g. Compute 2U)'} value={modelForm.name} onChange={e => setModelForm({ ...modelForm, name: e.target.value })} />
 
-        <div style={{ display: 'flex', gap: '8px', flexFlow: 'row wrap', marginTop: '8px' }}>
+        <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1.5 }}>
             <div className={styles.formHelpText}>{language === 'zh' ? '型號類別' : 'Model Category'}</div>
             <select className={styles.formSelect} value={modelForm.type} onChange={e => setModelForm({ ...modelForm, type: e.target.value })}>
@@ -130,7 +130,7 @@ export function ModelsRight({
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexFlow: 'row wrap', marginTop: '8px' }}>
+        <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
             <div className={styles.formHelpText}>{language === 'zh' ? '預設寬度 (米)' : 'Default Width (m)'}</div>
             <input className={styles.formInput} type="number" step="0.01" min="0.01" value={modelForm.width} onChange={e => setModelForm({ ...modelForm, width: e.target.value })} />
@@ -145,7 +145,7 @@ export function ModelsRight({
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexFlow: 'row wrap', marginTop: '8px' }}>
+        <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
             <div className={styles.formHelpText}>{language === 'zh' ? '電源輸入' : 'Power Inputs'}</div>
             <input className={styles.formInput} type="number" min="0" value={modelForm.powerInputs} onChange={e => setModelForm({ ...modelForm, powerInputs: e.target.value })} />

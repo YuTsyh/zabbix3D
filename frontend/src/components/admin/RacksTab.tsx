@@ -1,5 +1,5 @@
 import { useLanguage } from '../../context/LanguageContext';
-import { CloseIcon } from '../Icons';
+import { CloseIcon, EditIcon } from '../Icons';
 import styles from '../AdminEditor.module.css';
 import type { RackFormState } from './adminTypes';
 
@@ -68,12 +68,15 @@ export function RacksLeft({
             <RackCapacity rack={rack} zh={language === 'zh'} />
           </div>
           <div className={styles.listActions} style={{ display: 'flex', gap: '4px' }}>
-            <button
+            <button type="button" className={styles.btnSmall} title={language === 'zh' ? '編輯' : 'Edit'}
+              onClick={e => { e.stopPropagation(); onSelectRack(rack); }}>
+              <EditIcon size={14} />
+            </button>
+            <button type="button" title={language === 'zh' ? '刪除' : 'Delete'}
               className={`${styles.btnSmall} ${styles.btnDanger}`}
               onClick={(e) => { e.stopPropagation(); onDeleteRack(rack.id); }}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >
-              <CloseIcon size={10} />
+              <CloseIcon size={14} />
             </button>
           </div>
         </div>

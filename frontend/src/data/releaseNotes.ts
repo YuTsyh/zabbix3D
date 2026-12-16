@@ -8,6 +8,17 @@ type Release = { date: string; zh: Summary; en: Summary; guide?: GuideFeatureId 
 export const releaseNotes: Release[] = [
   {
     date: '2026-12-16',
+    zh: { title: '管理介面與 3D 效能', changes: [
+      '管理分頁、清單操作和表單採用一致的版面，空槽可用鍵盤選取。',
+      '3D 畫面靜止時暫停重繪，新重大告警短暫閃動後保留紅色標示。回到分頁時自動更新監控資料。'
+    ] },
+    en: { title: 'Admin layout and 3D performance', changes: [
+      'Aligned admin tabs, list actions and fields. Empty rack slots now support keyboard selection.',
+      'Idle rooms pause rendering. New critical alerts pulse briefly and stay red. Monitoring refreshes when you return to the tab.'
+    ] }
+  },
+  {
+    date: '2026-12-16',
     zh: { title: '帳號管理與密碼變更', changes: [
       '管理員可在「管理」開啟帳號管理，新增帳號、調整權限、重設密碼及停用帳號。異動會寫入系統日誌。',
       '點標題列自己的帳號即可變更密碼。變更後請重新登入。'

@@ -21,7 +21,7 @@ import KeysSearchModal from './dashboard/KeysSearchModal';
 import { type PairingSource } from './dashboard/DeviceCablingPanel';
 import { LoadErrorBanner, ZabbixSyncBanner } from './DashboardBanners';
 import NavigationPractice, { needsPractice, practiceKey } from './guide/NavigationPractice';
-import UserGuide from './UserGuide';
+import { lazy, Suspense } from 'react';
 import SpotlightOverlay from './guide/SpotlightOverlay';
 import CableWalkthrough, { type CableStage } from './guide/CableWalkthrough';
 import { chooseCableExample, type CableExample } from './guide/cableExample';
@@ -68,6 +68,8 @@ interface Room {
   devices?: DeviceData[];
 }
 
+const UserGuide = lazy(() => import('./UserGuide'));
+
 interface DashboardViewProps {
   user: {
     username: string;
@@ -98,7 +100,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [expandedVMs, setExpandedVMs] = useState<Record<string, boolean>>({});
   const [showDeviceLabels, setShowDeviceLabels] = useState(true);
   const [pointerDevice, setHoveredDevice] = useState<DeviceData | null>(null);
-  const [hoverMousePos, setHoverMousePos] = useState({ x: 0, y: 0 });
+  const tooltip = useRef<HTMLDivElement>(null);
+  const hoverTransform = useRef('');
   const [syncingZabbix, setSyncingZabbix] = useState(false);
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [keysSearchQuery, setKeysSearchQuery] = useState('');
@@ -119,6 +122,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     try { localStorage.setItem(practiceKey(user.username), 'seen'); } catch { /* Private browsing */ }
   };
   const lessonRow = practice?.deviceId ? operations.byId.get(practice.deviceId) : undefined;
+  const [guideLoaded, setGuideLoaded] = useState(false);
   const [showUserGuide, setShowUserGuide] = useState(false);
   const [guide, setGuide] = useState<{
     id: SpotlightTourId; slot?: ReturnType<typeof firstFreeSlot>; index: number; steps: SpotlightStep[]; deviceId?: string; notice?: string;
@@ -505,20 +509,32 @@ export default function DashboardView({ user }: DashboardViewProps) {
       const interval = setInterval(updateFallbackMetrics, 10000);
       return () => clearInterval(interval);
     }
-    let cancelled = false;
+    let stopped = false;
+    let pending = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      await fetchDashboardData();
-      if (!cancelled) timer = setTimeout(poll, 10000);
+      clearTimeout(timer);
+      if (document.hidden || pending) return;
+      pending = true;
+      try { await fetchDashboardData(); }
+      finally {
+        pending = false;
+        if (!stopped && !document.hidden) timer = setTimeout(poll, 10000);
+      }
     };
+    document.addEventListener('visibilitychange', poll);
     void poll();
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [isFallback, fetchDashboardData]);
 
   useEffect(() => {
     if (isFallback) return;
     const pollSync = async () => {
-      if (manualSync.current) return;
+      if (document.hidden || manualSync.current) return;
       syncPoll.current?.abort();
       const controller = new AbortController();
       syncPoll.current = controller;
@@ -544,7 +560,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
     };
     void pollSync();
     const interval = setInterval(() => { void pollSync(); }, 30000);
-    return () => { syncPoll.current?.abort(); clearInterval(interval); };
+    document.addEventListener('visibilitychange', pollSync);
+    return () => {
+      document.removeEventListener('visibilitychange', pollSync);
+      syncPoll.current?.abort();
+      clearInterval(interval);
+    };
   }, [expireSession, isFallback]);
 
   /**
@@ -653,9 +674,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (row) openRow(row);
   };
 
-  const handleHoverDevice = useCallback((dev: any, x: number, y: number) => {
+  // Pointer coordinates change far more often than the selected device.
+  // Move only the tooltip layer without reconciling the whole 3D tree.
+  const handleHoverDevice = useCallback((dev: DeviceData | null, x: number, y: number) => {
+    if (dev) {
+      const left = x > window.innerWidth - 270;
+      const above = y > window.innerHeight - 144;
+      hoverTransform.current = `translate3d(${x + (left ? -14 : 14)}px, ${y + (above ? -14 : 14)}px, 0) translate(${left ? '-100%' : '0'}, ${above ? '-100%' : '0'})`;
+      if (tooltip.current) tooltip.current.style.transform = hoverTransform.current;
+    }
     setHoveredDevice(dev);
-    setHoverMousePos({ x, y });
   }, []);
 
   const handleDeviceTransform = useCallback(async (
@@ -731,7 +759,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             type="button"
             data-tour="header-help"
             aria-label={zh ? '說明' : 'Help'}
-            onClick={() => setShowUserGuide(true)}
+            onClick={() => { setGuideLoaded(true); setShowUserGuide(true); }}
             className="btn-cyber"
             title={language === 'zh' ? '使用說明' : 'Help guide'}
           >
@@ -1098,13 +1126,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true }));
               }} />}
             {!practice && hoveredDevice && (
-              <div data-tour="hover-info" style={{
+              <div ref={tour === 'hover' ? null : tooltip} data-tour="hover-info" style={{
                 position: tour === 'hover' ? 'absolute' : 'fixed',
-                left: tour === 'hover' ? '50%' : hoverMousePos.x + 15,
-                top: tour === 'hover' ? '50%' : hoverMousePos.y + 15,
-                transform: tour === 'hover' ? 'translate(-50%, -50%)' : undefined,
-                background: 'var(--surface-overlay)',
-                backdropFilter: 'blur(10px)',
+                left: tour === 'hover' ? '50%' : 0,
+                top: tour === 'hover' ? '50%' : 0,
+                transform: tour === 'hover' ? 'translate(-50%, -50%)' : hoverTransform.current,
+                maxWidth: 'min(250px, 44vw)', overflowWrap: 'anywhere',
+                background: 'var(--surface-card)',
                 border: '1px solid var(--border-glass)',
                 borderRadius: '6px',
                 padding: '10px 14px',
@@ -1120,10 +1148,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   {hoveredDevice.name}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  Model: {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
+                  {zh ? '型號' : 'Model'} · {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  U-Slot: Slot {hoveredDevice.uPosition}
+                  {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : zh ? '落地設備' : 'Floor device'}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: getStatusColor(devicesStatus[hoveredDevice.id] || 'UNKNOWN'), fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                   ● {devicesStatus[hoveredDevice.id] || 'UNKNOWN'}
@@ -1151,6 +1179,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         />
       )}
 
+      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{zh ? '載入說明中…' : 'Loading help…'}</div>}>
       <UserGuide
         open={showUserGuide}
         onClose={() => setShowUserGuide(false)}
@@ -1227,6 +1256,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           if (row && tourId !== 'search') setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
         }}
       />
+      </Suspense>}
 
       {cableTour && (
         <CableWalkthrough zh={zh} sample={cableTour.sample} stage={cableTour.stage}

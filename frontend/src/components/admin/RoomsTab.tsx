@@ -63,20 +63,18 @@ export function RoomsLeft({
             <button
               className={styles.btnSmall}
               onClick={(e) => { e.stopPropagation(); onStartEditRoom(room); }}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               type="button"
               title={language === 'zh' ? '編輯' : 'Edit'}
             >
-              <EditIcon size={12} />
+              <EditIcon size={14} />
             </button>
             <button
               className={`${styles.btnSmall} ${styles.btnDanger}`}
               onClick={(e) => { e.stopPropagation(); onDeleteRoom(room.id); }}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               type="button"
               title={language === 'zh' ? '刪除' : 'Delete'}
             >
-              <CloseIcon size={10} />
+              <CloseIcon size={14} />
             </button>
           </div>
         </div>

@@ -718,8 +718,8 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     glyph: '⬇',
     titleZh: 'JSON 匯出／匯入',
     titleEn: 'JSON export / import',
-    controlZh: '管理設定列 ⬇／⬆ JSON',
-    controlEn: 'Admin header ⬇ / ⬆ JSON',
+    controlZh: '管理設定列「匯出」／「匯入」',
+    controlEn: 'Admin header · Export / Import',
     pointsZh: [
       '匯出 v2.0：機房、機櫃、設備（含地板）、型號、備註、合約資訊、線路與穩定 id。',
       '匯入「完整還原」：清空後寫入（建議還原備份）。',

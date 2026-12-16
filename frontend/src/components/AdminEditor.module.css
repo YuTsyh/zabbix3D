@@ -7,44 +7,22 @@
   overflow-y: auto;
 }
 
-.adminHeader {
+.adminHeader, .history, .tabBar {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-glass);
-  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
-
-.adminTitle {
-  font-size: 0.85rem;
-  color: var(--color-neon);
-  letter-spacing: 0.12em;
-  /* Prefer single line; narrow panels may break as 2+2 for 系統設定 */
-  white-space: normal;
-  line-height: 1.25;
-  word-break: keep-all;
-  overflow-wrap: normal;
-  flex: 1 1 auto;
-  min-width: 0;
+.adminHeader { justify-content: space-between; flex-wrap: wrap; }
+.adminTitle { color: var(--text-primary); font-size: .94rem; margin: 0; }
+.history { gap: 4px; }
+.history button.btnSmall { padding-inline: 6px; min-width: 32px; }
+.history svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
 }
-
-.adminTitleZh {
-  /* Explicit 2×2 lines: 系統 / 設定 — never wraps mid-word as 系統設\n定 */
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 0.9rem;
-  color: var(--color-neon);
-  line-height: 1.3;
-  letter-spacing: 0.2em;
-  flex-shrink: 0;
-}
-
-.adminTitleZh > span {
-  display: block;
-  white-space: nowrap;
+.adminLayout :is(button,[role=button],input,select,textarea):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
 }
 
 /* Device context card + rows */
@@ -186,33 +164,47 @@
 }
 
 .tabBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
-}
-
-.tab {
-  padding: 8px 16px;
-  background: var(--bg-glass);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr)) minmax(4em,1.35fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-inset);
   border: 1px solid var(--border-glass);
-  color: var(--text-secondary);
+  font-size: .76rem;
+}
+.tab {
+  min-height: 33px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 3px;
   cursor: pointer;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  transition: all 0.2s ease;
+  background: transparent;
+  font: 600 1em/1.25 var(--font-sans);
+  color: var(--text-secondary);
+  transition: background-color .15s, color .15s;
 }
-
-.tab:hover {
-  border-color: var(--color-neon);
-  color: var(--text-primary);
-}
-
-.tabActive {
-  border-color: var(--color-neon);
+.tab:hover { color: var(--text-primary); background: var(--surface-hover); }
+.tabActive, .tabActive:hover {
   color: var(--color-neon);
-  background: rgba(0, 240, 255, 0.05);
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--color-neon) 11%, transparent);
+}
+.tabBar:lang(en) { grid-template-columns: repeat(6, minmax(0,1fr)); }
+.tabBar:lang(en) .tab { grid-column: span 2; }
+.tabBar:lang(en) .tab:nth-child(n+4) { grid-column: span 3; }
+@container admin (max-width: 16rem) {
+  .tabBar { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  .tab { grid-column: span 2; }
+  .tab:nth-child(n+4) { grid-column: span 3; }
+  .history { width: 100%; }
+  .history button { white-space: nowrap; }
+  .history button > span { display: none; }
+  .listItem { flex-wrap: wrap; }
+  .listItem > .listActions { margin-left: auto; }
+  .tabBar { font-size: min(.76rem, 13px); }
+  .history button:nth-child(n+3) { flex: 1; }
+  .formRow > .formField { flex-basis: 6rem; }
 }
 
 .formGroup {
@@ -222,25 +214,21 @@
   margin-bottom: 12px;
 }
 
-.formLabel {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+.formLabel, .formHelpText {
+  font-size: .75rem;
   color: var(--text-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
+.formLabel { font-weight: 600; }
 
-.formInput,
-.formSelect {
-  background: var(--bg-glass);
-  border: 1px solid var(--border-glass);
-  color: var(--text-primary);
-  padding: 8px 10px;
-  font-size: 0.8rem;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  font-family: var(--font-mono);
+.formInput, .formSelect {
+  box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0;
+  min-height: 36px; padding: 7px 9px;
+  font: .8125rem/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--stroke-control); border-radius: 6px;
+  color: var(--text-primary); background: var(--surface-control);
 }
 
 .formInput {
@@ -263,6 +251,7 @@
   box-sizing: border-box;
 }
 
+.formRow > div { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .formRow > * {
   flex: 1 1 calc(50% - 4px);
   min-width: 0;
@@ -280,80 +269,56 @@
 }
 
 .btnSmall {
-  padding: 6px 12px;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  cursor: pointer;
-  border: 1px solid var(--border-glass);
-  background: var(--bg-glass);
-  color: var(--text-primary);
-  transition: all 0.2s;
-}
-
-.btnSmall:hover {
-  border-color: var(--color-neon);
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.2);
-}
-
-.btnDanger {
-  border-color: var(--color-critical);
-  color: var(--color-critical);
-}
-
-.btnDanger:hover {
-  background: rgba(255, 0, 85, 0.1);
-  box-shadow: 0 0 8px rgba(255, 0, 85, 0.3);
-}
-
-.btnPrimary {
-  border-color: var(--color-neon);
-  color: var(--color-neon);
-}
-
-.btnPrimary:hover {
-  background: rgba(0, 240, 255, 0.1);
-}
-
-.listItem {
-  display: flex;
-  justify-content: space-between;
+  padding: 5px 10px;
+  min-height: 34px;
+  display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
-  background: var(--bg-glass);
-  border: 1px solid var(--border-glass);
-  margin-bottom: 4px;
-  transition: border-color 0.2s;
-}
-
-.listItem:hover {
-  border-color: var(--color-neon);
-}
-
-.listItemName {
-  font-size: 0.85rem;
+  justify-content: center;
+  gap: 5px;
+  font: 600 .76rem/1.3 var(--font-sans);
+  border-radius: 6px;
+  border: 1px solid var(--stroke-control);
+  background: var(--surface-control);
   color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color .14s, border-color .14s, color .14s;
 }
-
-.listItemMeta {
-  font-size: 0.7rem;
-  color: var(--text-secondary);
+.btnSmall:enabled:hover { background: var(--surface-hover); border-color: var(--accent-border); }
+.btnSmall:disabled { opacity: .48; cursor: not-allowed; }
+.btnDanger { color: var(--tone-error); }
+.btnDanger:enabled:hover { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
+.btnPrimary { border-color: var(--accent-border); color: var(--color-neon); }
+.adminRightForm .btnPrimary:enabled { color: var(--on-accent); background: var(--color-neon); border-color: transparent; }
+.adminRightForm .btnPrimary:enabled:hover { background: var(--accent); }
+.listHeaderRow > button { flex: none; }
+.listActions > .btnSmall { width: 32px; min-height: 32px; padding: 0; }
+@media (pointer: coarse) {
+  .adminLayout .btnSmall, .adminLayout .tab, .adminLayout .rackSlotEmpty { min-height: 40px; }
+  .listActions > .btnSmall { width: 38px; }
 }
+.listActions svg { flex: none; }
 
-.listActions {
-  display: flex;
-  gap: 4px;
+.listItem, .hostItem { content-visibility: auto; contain-intrinsic-size: auto 54px; }
+.listItem {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 10px; margin-bottom: 6px;
+  background: var(--surface-card); border: 1px solid var(--stroke-control); border-radius: 7px;
+  transition: border-color .15s, background-color .15s;
 }
-
+.listItem:hover { border-color: var(--accent-border); }
+.listItem > :first-child, .hostName { min-width: 0; overflow-wrap: anywhere; }
+.listItemName { color: var(--text-primary); font: 600 .84rem/1.4 var(--font-sans); }
+.listItemMeta { color: var(--text-secondary); font-size: .72rem; line-height: 1.45; margin-top: 3px; }
+.listActions { display: flex; gap: 4px; flex: none; }
 .sectionTitle {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: var(--text-secondary);
-  margin: 12px 0 8px 0;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--border-glass);
+  color: var(--text-primary); font-size: .88rem; line-height: 1.35; font-weight: 600;
+  margin: 16px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border-glass);
 }
+.sectionTitle:first-child { margin-top: 0; }
+.listHeaderRow .sectionTitle, .formModeHeader .sectionTitle { padding: 0; border: none; }
+.hostFilters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.hostFilters > select { flex: 1 1 7rem; }
+.hostFilters > button { flex: 1 1 auto; }
 
 .zabbixHostList {
   /* Prefer viewport-relative height so short laptop screens stay usable */
@@ -436,17 +401,8 @@
   font-size: 0.8rem;
 }
 
-.syncButton {
-  margin-top: 12px;
-}
-
-/* Help text style below form fields */
-.formHelpText {
-  font-size: 0.65rem;
-  color: var(--text-secondary);
-  line-height: 1.4;
-  margin-bottom: 2px;
-}
+.syncButton { flex: 1 1 7rem; }
+.formHelpText { margin-bottom: 3px; }
 
 /* Rack Elevation visual layout stack */
 .rackElevationStack {
@@ -461,44 +417,29 @@
   overflow-y: auto;
 }
 
-/* Empty U slot inside elevation stack */
-.rackSlotEmpty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 32px;
-  border: 1px dashed rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
-  padding: 0 10px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.rackSlotEmpty:hover {
-  border-color: var(--color-neon);
-  background: rgba(0, 240, 255, 0.04);
-  box-shadow: inset 0 0 8px rgba(0, 240, 255, 0.05);
-}
-
-.slotEmptyText {
-  font-size: 0.65rem;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-weight: 500;
-  letter-spacing: 0.5px;
-}
-
-/* Occupied U slot inside elevation stack */
-.rackSlotOccupied {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-radius: 4px;
-  background: rgba(0, 240, 255, 0.08);
-  border: 1px solid rgba(0, 240, 255, 0.2);
-  padding: 0 10px;
+.rackSlotEmpty, .rackSlotOccupied {
+  --slot-height: max(44px, 2.8rem);
   box-sizing: border-box;
+  flex: none; display: flex; align-items: center; gap: 6px;
+  background: transparent; border: 1px dashed var(--stroke-control);
+  border-radius: 5px; padding: 0 6px;
+  transition: border-color .14s, background-color .14s, transform .14s, opacity .14s;
+}
+.slotLabel {
+  color: var(--text-muted); font: 500 .69rem/1 var(--font-mono);
+  width: 3.5ch; flex: none; font-variant-numeric: tabular-nums;
+}
+.rackSlotEmpty { min-height: 32px; cursor: pointer; }
+.slotEmptyText { color: var(--text-muted); font: .72rem/1.3 var(--font-sans); }
+.rackSlotEmpty:hover { background: var(--surface-hover); border-color: var(--accent-border); }
+.rackSlotOccupied {
+  cursor: grab; border-style: solid; border-left: 2px solid var(--accent);
+  background: var(--surface-card);
+}
+.rackSlotOccupied[data-dragging=true] { transform: scale(.98); opacity: .45; }
+.rackElevationStack [data-preview=true] {
+  border-color: var(--color-neon);
+  background: color-mix(in srgb, var(--color-neon) 16%, transparent);
 }
 
 .slotDeviceInfo {
@@ -547,79 +488,21 @@
   overflow: hidden;
 }
 
-.adminLeftMenu {
-  /* Scale with viewport; never drop below readable width or exceed space */
-  flex: 0 1 clamp(200px, 22vw, 340px);
-  width: clamp(200px, 22vw, 340px);
-  min-width: 180px;
-  max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 8px 12px 8px 8px;
-  border-right: 1px solid var(--border-glass);
-  background: var(--surface-overlay);
-  backdrop-filter: blur(12px);
-  z-index: 2;
-}
-
-.adminCenterViewport {
-  flex: 1 1 auto;
+.adminLeftMenu, .adminRightForm {
+  container: admin / inline-size;
+  flex: 0 0 clamp(264px, 24vw, 360px);
   min-width: 0;
-  min-height: 0;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
-}
-
-.adminRightForm {
-  flex: 0 1 clamp(200px, 22vw, 340px);
-  width: clamp(200px, 22vw, 340px);
-  min-width: 180px;
-  max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 8px 8px 8px 12px;
-  border-left: 1px solid var(--border-glass);
+  display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  overflow-y: auto; overflow-x: hidden;
   background: var(--surface-overlay);
-  backdrop-filter: blur(12px);
   z-index: 2;
 }
-
-/* Narrow screens: keep both side panels usable */
-@media (max-width: 1200px) {
-  .adminLeftMenu,
-  .adminRightForm {
-    flex-basis: clamp(160px, 20vw, 280px);
-    width: clamp(160px, 20vw, 280px);
-    min-width: 150px;
-  }
-}
-
-@media (max-width: 900px) {
-  .adminLeftMenu,
-  .adminRightForm {
-    flex-basis: clamp(140px, 26vw, 220px);
-    width: clamp(140px, 26vw, 220px);
-    min-width: 130px;
-    padding: 6px;
-    gap: 8px;
-  }
-
-  .adminTitle {
-    font-size: 0.75rem;
-    letter-spacing: 1px;
-  }
-
-  .tab {
-    padding: 6px 8px;
-    font-size: 0.65rem;
-  }
+.adminLeftMenu { border-right: 1px solid var(--border-glass); }
+.adminRightForm { border-left: 1px solid var(--border-glass); }
+.adminLeftMenu > *, .adminRightForm > * { flex-shrink: 0; min-width: 0; }
+.adminCenterViewport { flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; position: relative; }
+@media (min-width: 761px) and (max-width: 980px) {
+  .adminLeftMenu, .adminRightForm { flex-basis: 29vw; padding: 9px; gap: 9px; }
 }
 
 @media (max-width: 760px) {
@@ -636,7 +519,7 @@
     width: 100%; min-width: 0; max-width: none;
     flex: none; padding: 12px; border: 0;
   }
-  .adminLeftMenu { max-height: 45dvh; min-height: 180px; }
+  .adminLeftMenu { max-height: 55dvh; min-height: 180px; }
   .adminRightForm { overflow: visible; }
   .formInput, .formSelect { min-width: 0; max-width: 100%; }
 }

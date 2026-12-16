@@ -111,14 +111,6 @@ export default function DashboardToolbar({
           title={!syncConfigured ? (language === 'zh' ? '請先設定 Zabbix API' : 'Configure Zabbix API first') : undefined}
           className={`btn-cyber ${styles.syncButton}`}
           type="button"
-          style={{
-            padding: '6px 12px',
-            fontSize: '0.7rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            cursor: syncConfigured ? 'pointer' : 'default',
-          }}
         >
           {syncingZabbix ? (
             <>

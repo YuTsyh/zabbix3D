@@ -134,7 +134,6 @@ export default function AdminEditor({
     rooms,
     assetModels,
     setAssetModels,
-    fetchZabbixHosts,
     roomForm,
     setRoomForm,
     rackForm,
@@ -165,6 +164,7 @@ export default function AdminEditor({
   });
 
   useEffect(() => {
+    if (!showAdmin) return;
     if (selectedDeviceId && selectedDeviceId !== lastSelectedDeviceIdRef.current) {
       lastSelectedDeviceIdRef.current = selectedDeviceId;
       let foundDevice: any = null;
@@ -206,17 +206,26 @@ export default function AdminEditor({
         resetDeviceForm();
       }
     }
-  }, [selectedDeviceId, rooms]);
+  }, [selectedDeviceId, rooms, showAdmin]);
 
   useEffect(() => {
     if (!showAdmin) {
       setShowBindModal(false);
+      lastSelectedDeviceIdRef.current = null;
       return;
     }
     void fetchAssetModels();
-    void fetchZabbixHosts();
-    return () => hostRequest.current?.abort();
+    return () => {
+      hostRequest.current?.abort();
+      setZabbixHosts([]);
+      setHostState('loading');
+    };
   }, [showAdmin]);
+
+  // The directory can contain thousands of hosts. Other tabs do not need it.
+  useEffect(() => {
+    if (showAdmin && activeTab === 'zabbix') void fetchZabbixHosts();
+  }, [activeTab, showAdmin]);
 
   const allRacks = useMemo(() => {
     return rooms.flatMap(r => (r.racks || []).map((rack: any) => ({ ...rack, roomName: r.name })));
@@ -295,15 +304,8 @@ export default function AdminEditor({
         }}
       >
         <div className={styles.adminHeader}>
-          {language === 'zh' ? (
-            <span className={styles.adminTitleZh} title="管理設定">
-              <span>管理</span>
-              <span>設定</span>
-            </span>
-          ) : (
-            <span className={styles.adminTitle}>Admin</span>
-          )}
-          <div className={styles.listActions} style={{ flexWrap: 'wrap' }}>
+          <h2 className={styles.adminTitle}>{language === 'zh' ? '管理設定' : 'Admin'}</h2>
+          <div className={styles.history}>
             <button
               className={styles.btnSmall}
               disabled={!canUndo || historyBusy}
@@ -312,7 +314,7 @@ export default function AdminEditor({
               type="button"
               data-tour="admin-undo"
             >
-              ↩ {language === 'zh' ? '復原' : 'Undo'}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" /></svg>
             </button>
             <button
               className={styles.btnSmall}
@@ -322,21 +324,22 @@ export default function AdminEditor({
               type="button"
               data-tour="admin-redo"
             >
-              ↪ {language === 'zh' ? '重做' : 'Redo'}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2" /></svg>
             </button>
-            <button type="button" data-tour="admin-export-json" className={styles.btnSmall} onClick={handleExportJSON} title={language === 'zh' ? '匯出備份（含線路與備註）' : 'Export backup (cables & notes)'}>⬇ JSON</button>
-            <button type="button" data-tour="admin-import-json" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={handleImportJSON} title={language === 'zh' ? '匯入備份（可整批還原）' : 'Import backup (replace or merge)'}>⬆ JSON</button>
+            <button type="button" data-tour="admin-export-json" className={styles.btnSmall} onClick={handleExportJSON} title={language === 'zh' ? '匯出備份（含線路與備註）' : 'Export backup (cables & notes)'}><span aria-hidden="true">↓</span>{language === 'zh' ? '匯出' : 'Export'}</button>
+            <button type="button" data-tour="admin-import-json" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={handleImportJSON} title={language === 'zh' ? '匯入備份（可整批還原）' : 'Import backup (replace or merge)'}><span aria-hidden="true">↑</span>{language === 'zh' ? '匯入' : 'Import'}</button>
           </div>
         </div>
 
-        <div className={styles.tabBar}>
+        <div className={styles.tabBar} lang={language} role="group" aria-label={language === 'zh' ? '管理分類' : 'Admin sections'}>
           {tabs.map(tabItem => (
             <button
               key={tabItem.key}
               type="button"
               data-tour={`admin-tab-${tabItem.key}`}
               className={`${styles.tab} ${activeTab === tabItem.key ? styles.tabActive : ''}`}
-              onClick={() => switchTab(tabItem.key)}
+              aria-pressed={activeTab === tabItem.key}
+              onClick={() => { if (activeTab !== tabItem.key) switchTab(tabItem.key); }}
             >
               {tabItem.label}
             </button>
@@ -363,7 +366,7 @@ export default function AdminEditor({
         )}
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          {activeTab === 'rooms' && (
+          {showAdmin && activeTab === 'rooms' && (
             <div data-tour="admin-rooms-list">
               <RoomsLeft
                 rooms={rooms}
@@ -376,7 +379,7 @@ export default function AdminEditor({
               />
             </div>
           )}
-          {activeTab === 'racks' && (
+          {showAdmin && activeTab === 'racks' && (
             <div data-tour="admin-racks-list">
               <RacksLeft
                 allRacks={allRacks}
@@ -390,7 +393,7 @@ export default function AdminEditor({
               />
             </div>
           )}
-          {activeTab === 'devices' && (
+          {showAdmin && activeTab === 'devices' && (
             <div data-tour="admin-devices-list">
               <DevicesLeft
                 deviceForm={visibleForm}
@@ -414,7 +417,7 @@ export default function AdminEditor({
               />
             </div>
           )}
-          {activeTab === 'models' && (
+          {showAdmin && activeTab === 'models' && (
             <ModelsLeft
               assetModels={assetModels}
               onStartEditModel={handleStartEditModel}
@@ -422,7 +425,7 @@ export default function AdminEditor({
               onNew={() => { setActiveTab('models'); resetModelForm(); }}
             />
           )}
-          {activeTab === 'zabbix' && (
+          {showAdmin && activeTab === 'zabbix' && (
             <div data-tour="admin-zabbix-list">
               <ZabbixLeft rooms={rooms} refresh={onRefresh} hostState={hostState}
                 zabbixHosts={zabbixHosts}
@@ -450,7 +453,7 @@ export default function AdminEditor({
           display: showAdmin ? 'flex' : 'none',
         }}
       >
-        {breadcrumbDevice && (
+        {showAdmin && breadcrumbDevice && (
           <div data-tour="admin-breadcrumb">
             <FocusBreadcrumb
               rooms={rooms}
@@ -464,7 +467,7 @@ export default function AdminEditor({
             />
           </div>
         )}
-        {activeTab === 'rooms' && (
+        {showAdmin && activeTab === 'rooms' && (
           <div data-tour="admin-rooms-form">
             <RoomsRight
               roomForm={roomForm}
@@ -475,7 +478,7 @@ export default function AdminEditor({
             />
           </div>
         )}
-        {activeTab === 'racks' && (
+        {showAdmin && activeTab === 'racks' && (
           <div data-tour="admin-racks-form">
             <RacksRight
               rooms={rooms}
@@ -487,7 +490,7 @@ export default function AdminEditor({
             />
           </div>
         )}
-        {activeTab === 'devices' && (
+        {showAdmin && activeTab === 'devices' && (
           <div data-tour="admin-devices-form">
             <DevicesRight
               rooms={rooms}
@@ -508,7 +511,7 @@ export default function AdminEditor({
             />
           </div>
         )}
-        {activeTab === 'models' && (
+        {showAdmin && activeTab === 'models' && (
           <ModelsRight
             modelForm={modelForm}
             setModelForm={setModelForm}
@@ -517,7 +520,7 @@ export default function AdminEditor({
             onResetModelForm={resetModelForm}
           />
         )}
-        {activeTab === 'zabbix' && (
+        {showAdmin && activeTab === 'zabbix' && (
           <div data-tour="admin-zabbix-form">
             <ZabbixRight syncConfigured={syncConfigured}
               onConnection={enabled => {

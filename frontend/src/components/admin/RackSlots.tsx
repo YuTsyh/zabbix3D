@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import type { Dispatch, ReactElement, SetStateAction } from 'react';
 import { CloseIcon, EditIcon } from '../Icons';
 import styles from '../AdminEditor.module.css';
@@ -28,6 +29,7 @@ export function RackSlots({
   onDeleteDevice,
   onDragMoveDevice,
 }: RackSlotsProps) {
+  const zh = useLanguage().language === 'zh';
   const currentRack = allRacks.find((r: any) => r.id === selectedRackId);
   if (!currentRack) return null;
   const height = currentRack.heightU || 42;
@@ -76,16 +78,9 @@ export function RackSlots({
         <div
           key={u}
           className={styles.rackSlotOccupied}
-          style={{
-            height: `${devHeight * 40}px`,
-            borderLeft: '4px solid var(--color-neon)',
-            cursor: 'grab',
-            opacity: devIsDragged ? 0.35 : 1,
-            border: overlapsWithDrag ? '2px dashed var(--color-neon)' : 'none',
-            boxShadow: overlapsWithDrag ? '0 0 10px rgba(0, 240, 255, 0.4)' : 'none',
-            transform: devIsDragged ? 'scale(0.98)' : 'scale(1)',
-            transition: 'all 0.15s ease'
-          }}
+          style={{ minHeight: `calc(${devHeight} * var(--slot-height) + ${(devHeight - 1) * 3}px)` }}
+          data-dragging={devIsDragged}
+          data-preview={overlapsWithDrag}
           draggable="true"
           onDragStart={(e) => {
             setDraggedDeviceId(device.id);
@@ -110,27 +105,25 @@ export function RackSlots({
             setDraggedOverUSlot(null);
           }}
         >
-          <div className={styles.slotLabel}>U{u}</div>
-          <div className={styles.slotDeviceInfo}>
+          <span className={styles.slotLabel}>U{u}</span>
+          <div className={styles.slotDeviceInfo} title={device.name}>
             <span className={styles.slotDeviceName}>{device.name}</span>
             <span className={styles.slotDeviceModel}>{device.assetModel?.name} ({devHeight}U)</span>
           </div>
           <div className={styles.listActions}>
             <button
               className={styles.btnSmall}
-              style={{ padding: '2px 6px', fontSize: '0.6rem', minWidth: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => onFocusDevice(device)}
-              title="Edit Device"
+              title={zh ? '編輯設備' : 'Edit device'}
             >
-              <EditIcon size={10} />
+              <EditIcon size={14} />
             </button>
             <button
               className={`${styles.btnSmall} ${styles.btnDanger}`}
-              style={{ padding: '2px 6px', fontSize: '0.6rem', minWidth: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => onDeleteDevice(device.id)}
-              title="Delete Device"
+              title={zh ? '刪除設備' : 'Delete device'}
             >
-              <CloseIcon size={8} />
+              <CloseIcon size={14} />
             </button>
           </div>
         </div>
@@ -142,15 +135,10 @@ export function RackSlots({
         u < draggedOverUSlot + draggedHeight;
 
       elements.push(
-        <div
-          key={u} data-tour="rack-empty"
+        <button type="button"
+          key={u} data-tour="rack-empty" data-preview={isInPreviewRange}
           className={styles.rackSlotEmpty}
-          style={{
-            background: isInPreviewRange ? 'rgba(0, 240, 255, 0.25)' : 'none',
-            borderColor: isInPreviewRange ? 'var(--color-neon)' : 'rgba(255,255,255,0.05)',
-            boxShadow: isInPreviewRange ? '0 0 12px rgba(0, 240, 255, 0.5)' : 'none',
-            transition: 'all 0.15s ease'
-          }}
+          title={zh ? '點選或拖曳設備至此' : 'Select or drop a device here'}
           onClick={() => {
             setDeviceForm(prev => ({
               ...prev,
@@ -173,9 +161,9 @@ export function RackSlots({
             setDraggedOverUSlot(null);
           }}
         >
-          <div className={styles.slotLabel}>U{u}</div>
-          <span className={styles.slotEmptyText}>[ EMPTY SLOT - CLICK OR DRAG TO ALLOCATE ]</span>
-        </div>
+          <span className={styles.slotLabel}>U{u}</span>
+          <span className={styles.slotEmptyText}>{zh ? '空槽' : 'Available'}</span>
+        </button>
       );
     }
   }

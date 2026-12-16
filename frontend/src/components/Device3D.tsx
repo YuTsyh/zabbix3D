@@ -428,6 +428,7 @@ function DeviceNameLabel({
           polygonOffsetFactor={-2}
           polygonOffsetUnits={-2}
           side={THREE.DoubleSide}
+          forceSinglePass
         />
       </mesh>
     </group>
@@ -490,11 +491,21 @@ export default function Device3D({
   const ghostFillOpacity = Math.min(0.1, meshOpacity);
 
   const reducedMotion = useMemo(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
-  useFrame((state) => {
-    if (!reducedMotion && !isSelected && status === 'CRITICAL' && materialRef.current) {
-      const t = state.clock.getElapsedTime();
-      materialRef.current.emissiveIntensity = 0.17 + Math.sin(t * 2.6) * 0.07;
-    }
+  // Pulse briefly when a critical alarm arrives, then keep its red status
+  // visible without forcing the whole room to redraw indefinitely.
+  const pulseStart = useRef(0);
+  const invalidate = useThree(state => state.invalidate);
+  useEffect(() => {
+    if (status !== 'CRITICAL' || reducedMotion) return;
+    pulseStart.current = performance.now();
+    invalidate();
+  }, [status, reducedMotion, invalidate]);
+  useFrame(() => {
+    if (reducedMotion || isDimmed || isSelected || hover || status !== 'CRITICAL' || !materialRef.current) return;
+    const elapsed = performance.now() - pulseStart.current;
+    materialRef.current.emissiveIntensity = elapsed >= 2400
+      ? .14 : .14 + .12 * Math.sin(elapsed * Math.PI / 1200) ** 2;
+    if (elapsed < 2400) invalidate();
   });
 
   const clampU = (u: number) => {
