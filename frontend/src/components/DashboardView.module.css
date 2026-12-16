@@ -377,34 +377,8 @@
 
 .contractSection {
   width: 100%;
-  margin-top: 4px;
-  padding: 9px 10px;
-  box-sizing: border-box;
-  border: 1px solid var(--border-glass);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.025);
+  border-top: 1px solid var(--stroke);
 }
-
-.contractToggle {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
-  font-size: 0.75rem;
-  font-family: var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-}
-
-.contractToggle:hover {
-  color: var(--color-neon);
-}
-
 .contractSummary {
   flex-shrink: 0;
   color: var(--text-muted);
@@ -417,20 +391,26 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding-top: 10px;
+  padding-bottom: 8px;
 }
 
-.contractForm > :nth-child(n + 5) { grid-column: 1 / -1; }
+.contractForm > :last-child { grid-column: 1 / -1; }
+.contractForm textarea { resize: vertical; field-sizing: content; max-height: 25dvh; }
+.contractForm .contractField { align-content: start; }
 .contractField {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
-  color: var(--text-muted);
-  font-size: 0.7rem;
+  color: var(--text-secondary);
+  font-size: .77rem;
 }
 
+.contractField select,
 .contractField input,
 .contractField textarea {
+  min-width: 0;
+  min-height: 34px;
   box-sizing: border-box;
   width: 100%;
   padding: 7px 8px;
@@ -442,6 +422,7 @@
   font: inherit;
 }
 
+.contractField select:focus,
 .contractField input:focus,
 .contractField textarea:focus {
   border-color: var(--color-neon);
@@ -793,9 +774,10 @@
 
 
 
-.contractDue { border: 1px solid var(--contract-accent); border-inline-start: 4px solid var(--contract-accent); background: var(--surface-contract); }
+.contractDue { padding-inline: 8px; border-radius: 7px; border: 1px solid var(--contract-accent); border-inline-start: 4px solid var(--contract-accent); background: var(--surface-contract); }
 .contractCountdown { color: var(--tone-contract); font-size: .78rem; }
-.contractField select { color: inherit; background: var(--surface-control); padding: .25rem; border: 1px solid var(--stroke-control); }
+.contractField select, .contractField input, .contractField textarea { color: var(--text-primary); background: var(--surface-inset); border-color: var(--stroke-control); }
+@container (max-width: 285px) { .contractForm { grid-template-columns: minmax(0, 1fr); } }
 
 .dashboardContainer :is(input, button, select, textarea):focus-visible {
   outline: 2px solid var(--color-neon) !important;
@@ -899,6 +881,8 @@
 }
 
 @media (max-width: 760px) {
+  .sidebarNormal:has([data-tour="info-header"]) { flex-basis: 60%; gap: 10px; }
+  .contractForm { gap: 5px 8px; }
   .sidebarNormal:has([data-tour="outlet-map"]) { flex-basis: 54%; min-height: 288px; gap: 8px; }
   .dashboardBody:has([data-tour="outlet-map"]) { min-height: 488px; }
 }

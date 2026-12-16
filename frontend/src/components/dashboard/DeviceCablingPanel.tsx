@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import styles from '../DashboardView.module.css';
+import { linkKind } from '../../lib/connectionGraph';
+import { useMemo, useState } from 'react';
 import { CableIcon, CloseIcon, LightningIcon, PowerIcon } from '../Icons';
 import {
   deviceHasFreeCompatiblePort,
@@ -12,9 +12,6 @@ export type PairingSource = {
   type: PairPortType;
   deviceName: string;
 };
-
-/** ASCII-safe link separator (avoid broken `` in some encodings). */
-export const PORT_LINK = '->';
 
 type PortEntry = { name: string; type: PairPortType };
 
@@ -168,7 +165,6 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     canManage,
     selectedDevice,
     language,
-    t,
     rooms,
     selectedRoom,
     allConnections,
@@ -355,13 +351,13 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
 
       {isPairingHere && (
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
             {language === 'zh'
               ? `可連接的設備（尚有 ${typeLabel(needType!, language)} 空埠）`
               : `Devices with free ${typeLabel(needType!, 'en')} ports`}
           </div>
           {pairingTargets.length === 0 && (
-            <div style={{ color: 'var(--color-warning)', fontSize: '0.68rem' }}>
+            <div style={{ color: 'var(--color-warning)', fontSize: '.78rem' }}>
               {language === 'zh'
                 ? '此機房沒有其他可接的設備'
                 : 'No other devices with free matching ports in this room'}
@@ -404,7 +400,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                     ? ` · ${language === 'zh' ? '空埠' : 'free'}: ${d.freePorts.slice(0, 4).join(', ')}${d.freePorts.length > 4 ? '…' : ''}`
                     : ''}
                 </div>
-                <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: '.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
                   {language === 'zh' ? '點名稱選取，或右側直接「接上」' : 'Click name to select, or Link'}
                 </div>
               </button>
@@ -430,14 +426,13 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     </div>
   ) : null;
 
+  const [showFree, setShowFree] = useState(false);
+  const occupied = new Set(deviceConns.map(c => peerInfo(selectedDevice.id, c).localPort));
+  const freeCount = ports.filter(port => !occupied.has(port.name)).length;
+  const canFold = !pairingSource && freeCount > 0 && freeCount < ports.length;
   if (ports.length === 0) {
     return (
-      <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ borderTop: '1px solid var(--border-glass)', margin: '8px 0' }} />
-        <span className={styles.blockTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <CableIcon size={12} style={{ color: 'var(--color-neon)' }} />
-          {t('cablingOutletMappings')}
-        </span>
+      <div>
         {pairingBanner}
         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 6 }}>
           {language === 'zh'
@@ -449,18 +444,15 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
   }
 
   return (
-    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-      <div style={{ borderTop: '1px solid var(--border-glass)', margin: '8px 0' }} />
-      <span className={styles.blockTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <CableIcon size={12} style={{ color: 'var(--color-neon)' }} />
-        {t('cablingOutletMappings')}
-      </span>
-
+    <div style={{ display: 'grid', gap: 6, paddingBottom: 10 }}>
       {pairingBanner}
-
+      {canFold && <button type="button" className="btn-cyber" aria-expanded={showFree}
+        style={{ padding: '6px 10px', fontSize: '.74rem', justifySelf: 'start' }} onClick={() => setShowFree(!showFree)}>
+        {language === 'zh' ? (showFree ? '隱藏空埠' : '顯示空埠') : (showFree ? 'Hide free ports' : 'Show free ports')} · {freeCount}
+      </button>}
       {/* Full port list — peer mode: finishable ports first so「接上」is easy to find on PDUs */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {[...ports]
+        {ports.filter(p => !canFold || showFree || occupied.has(p.name))
           .sort((a, b) => {
             if (!isPairingPeer || !needType) return 0;
             const aFin = a.type === needType ? 0 : 1;
@@ -507,7 +499,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
                   <TypeIcon type={port.type} />
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.62rem' }}>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '.73rem' }}>
                     [{typeLabel(port.type, language)}]
                   </span>
                   <span style={{ color: 'var(--text-primary)' }}>{port.name}</span>
@@ -539,13 +531,13 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
               {conn && (() => {
                 const peer = peerInfo(selectedDevice.id, conn);
                 const pinned = pinnedCableId === conn.id;
-                const rawLabel = conn.portLabel
-                  ? String(conn.portLabel)
-                  : `${peer.localPort} ${PORT_LINK} ${peer.peerPort}`;
-                const label = rawLabel
-                  .replace(/\uFFFD/g, PORT_LINK)
-                  .replace(/\u2794|\u2192|\u27A1/g, PORT_LINK)
-                  .replace(/\s*\?\?\s*/g, ` ${PORT_LINK} `);
+                const kind = linkKind(peer.localPort, peer.peerPort);
+                const direction = kind === 'feed' ? '←' : kind === 'load' ? '→' : kind === 'network' ? '↔' : '·';
+                const label = String(conn.portLabel || '').trim();
+                const [a, b, extra] = label.split(/\s*(?:->|➔|→|➡|↔)\s*/);
+                const automatic = extra === undefined && (
+                  (a === peer.localPort && b === peer.peerPort) || (b === peer.localPort && a === peer.peerPort)
+                );
                 return (
                   <div
                     style={{
@@ -566,19 +558,17 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                         flex: 1,
                         cursor: 'pointer',
                         color: 'var(--color-neon)',
-                        fontSize: '0.68rem',
+                        fontSize: '.78rem',
                       }}
                       data-tour="cable-connection" data-wire={conn.id} aria-pressed={pinned}
                       title={language === 'zh' ? '點一下在 3D 固定高亮' : 'Pin highlight in 3D'}
                       onClick={() => onPinnedCableChange(pinned ? null : conn.id)}
                     >
                       <div style={{ fontWeight: 600 }}>
-                        {label}
-                        {pinned ? ' *' : ''}
+                        {direction} {peer.peerName} · {peer.peerPort}
+                        {pinned ? ' ★' : ''}
                       </div>
-                      <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
-                        {PORT_LINK} {peer.peerName} · {peer.peerPort}
-                      </div>
+                      {label && !automatic && <span style={{ color: 'var(--text-secondary)' }}>{label}</span>}
                     </button>
                     <button
                       type="button"
@@ -587,7 +577,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                         border: 'none',
                         color: 'var(--text-secondary)',
                         cursor: 'pointer',
-                        fontSize: '0.62rem',
+                        fontSize: '.73rem',
                         textDecoration: 'underline',
                       }}
                       onClick={() => onSelectDeviceById(peer.peerId)}

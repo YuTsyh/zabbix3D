@@ -23,7 +23,7 @@
 .dialog :focus-visible { outline: 2px solid var(--accent-border); outline-offset: -2px; }
 .dialog .save { background: var(--color-neon); color: var(--on-accent); border-color: transparent; font-weight: 700; padding-inline: 14px; }
 .dialog .save:enabled:hover { background: var(--accent); }
-.list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; }
+.list { min-height: min(106px, 25dvh); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; }
 .list li { border-bottom: 1px solid var(--stroke); padding: 7px 2px; }
 .list span, .list label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list small { display: block; font-size: .8rem; }

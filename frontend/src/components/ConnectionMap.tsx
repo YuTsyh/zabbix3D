@@ -18,10 +18,20 @@ export default function ConnectionMap({ zh, id, index, cables, close, locate }: 
   const name = (key: string) => index.get(key)?.name ?? t('未知設備','Unknown device');
   const result = useMemo(() => simulate ? impact(graph, current) : null, [graph, current, simulate]);
   const edges = (graph.get(current) ?? []).filter(e => filter === 'all' || (filter === 'network') === (e.kind === 'network'));
-  const pages = Math.max(1, Math.ceil(edges.length / 8));
-  const start = 8 * Math.min(page, pages - 1);
-  const slice = edges.slice(start, start + 8);
-  const count = Math.max(1, Math.ceil(slice.length / 2));
+  const known = graph.get(current) ?? [];
+  const unknown = cables.filter(w => w.sourceDeviceId === current || w.targetDeviceId === current).length - known.length;
+  // Keep power sources on the left and loads on the right, even if a wire was drawn backwards.
+  const sides = [edges.filter(e => e.kind === 'feed'), edges.filter(e => e.kind === 'load')];
+  for (const edge of edges) {
+    if (edge.kind === 'network') sides[sides[0].length <= sides[1].length ? 0 : 1].push(edge);
+  }
+  const singleSide = sides.some(col => !col.length);
+  const perSide = singleSide ? 8 : 4;
+  const pages = Math.max(1, Math.ceil(Math.max(...sides.map(col => col.length)) / perSide));
+  const start = perSide * Math.min(page, pages - 1);
+  const columns = sides.map(col => col.slice(start, start + perSide));
+  const count = Math.max(...columns.map(col => col.length));
+  const center = singleSide ? (columns[0].length ? 80 : 20) : 50;
   const focus = (next: string[]) => {
     setPage(0); setSimulate(false); setFilter('all'); setTrail(next);
   };
@@ -56,30 +66,48 @@ export default function ConnectionMap({ zh, id, index, cables, close, locate }: 
           {t('分區','Group')} {i+1} · {list.length} {t('台設備','devices')}</summary>
           <div className={css.tools}>{show(list)}</div></details>)}
       </section>}
-      <p>{t('點設備可沿線查看。每條線先列本機埠，再列對端埠。','Follow a device to explore its links. Ports are listed local first.')}</p>
-      {slice.length ? <div className={css.graph} data-tour="graph" style={{ minHeight: Math.max(192,count * 99) }}>
+      <div className={css.legend}>
+        <span>→ {t('電源輸出至輸入', 'Power out to in')}</span>
+        <span>↔ {t('網路互連，非流量方向', 'Network link, not traffic direction')}</span>
+      </div>
+      {unknown > 0 && <p role="status">{t('埠類型不明，未繪製', 'Unclassified ports, links omitted')} · {unknown}</p>}
+      {count ? <div className={css.graph} data-tour="graph" data-dense={count > 4} style={{ minHeight: Math.max(206, count * (count > 4 ? 55 : 105)) }}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {slice.map((edge,i) => {
-            const left = i % 2 === 0;
-            const y = (Math.floor(i/2) + .5) * 100 / count;
-            return <path key={i} d={`M50 50 C${left ? 26 : 74} 50 ${left ? 41 : 59} ${y} ${left ? 28 : 72} ${y}`}
-              stroke={edge.kind === 'network' ? 'var(--color-neon)' : 'var(--tone-warn)'} fill="none"
+          {columns.map((col, side) => col.map((edge,i) => {
+            const y = (i + .5) * 100 / col.length;
+            return <path key={side+'-'+i} d={side
+              ? 'M'+center+' 50 C'+(center+15)+' 50 60 '+y+' 65 '+y+' H71'
+              : 'M'+center+' 50 C'+(center-15)+' 50 40 '+y+' 35 '+y+' H29'}
+              stroke={edge.kind === 'network' ? 'var(--accent)' : 'var(--tone-warn)'} fill="none"
               strokeWidth="2" vectorEffect="non-scaling-stroke" strokeDasharray={edge.kind === 'network' ? undefined : '5 3'} />;
-          })}
+          }))}
         </svg>
-        <strong className={css.center}>{name(current)}</strong>
-        {slice.map((edge,i) => <button type="button" key={start+i} className={css.peer} data-kind={edge.kind}
-          style={{ top: (Math.floor(i/2) + .5) * 100 / count + '%', left: i % 2 ? '70%' : '0%' }}
-          onClick={() => visit(edge.id)} title={name(edge.id) + ' · ' + edge.local + ' / ' + edge.peer}>
-          <b>{name(edge.id)}</b>
-          <small>{edge.kind === 'network' ? t('網路','Network') : edge.kind === 'load' ? t('供電至','Feeds') : t('電源來自','Fed by')}</small>
-          <small>{edge.local} {edge.kind === 'network' ? '↔' : edge.kind === 'load' ? '→' : '←'} {edge.peer}</small>
-        </button>)}
+        <strong className={css.center} style={{left: (center - 12)+'%'}}><small>{t('本機','Selected')}</small>{name(current)}</strong>
+        {columns.map((col, side) => col.map((edge,i) => {
+          const top = (i + .5) * 100 / col.length + '%';
+          const net = edge.kind === 'network';
+          const arrow = net ? '↔' : '→';
+          const description = net ? t('網路互連','Network peer')
+            : edge.kind === 'feed' ? t('供電來源','Power source') : t('受電設備','Powered device');
+          const ports = side ? [edge.local, edge.peer] : [edge.peer, edge.local];
+          const local = t('本機', 'Local');
+          const caption = side ? [local + ' ' + ports[0], ports[1]] : [ports[0], local + ' ' + ports[1]];
+          return <div key={side+'-'+i} data-kind={edge.kind}>
+            <span aria-hidden="true" className={css.arrow} style={{top, left: side ? '67%' : '33%'}}>{arrow}</span>
+            <button type="button" className={css.peer} data-kind={edge.kind}
+              style={{top, left: side ? '70%' : '0%'}} onClick={() => visit(edge.id)}
+              title={name(edge.id)+' · '+description+' · '+ports.join(' '+arrow+' ')}>
+              <small>{description}</small>
+              <b>{name(edge.id)}</b>
+              <small>{caption[0]} {arrow} {caption[1]}</small>
+            </button>
+          </div>;
+        }))}
       </div> : <p role="status">{t('此分類沒有線路。','No links in this category.')}</p>}
       {pages > 1 && <div className={css.tools}>
-        <button disabled={!start} onClick={() => setPage(page-1)}>{t('上一頁','Previous')}</button>
-        {start/8+1} / {pages}
-        <button disabled={start/8+1 >= pages} onClick={() => setPage(page+1)}>{t('下一頁','Next')}</button>
+        <button disabled={!start} onClick={() => setPage(start/perSide-1)}>{t('上一頁','Previous')}</button>
+        {start/perSide+1} / {pages}
+        <button disabled={start/perSide+1 >= pages} onClick={() => setPage(page+1)}>{t('下一頁','Next')}</button>
       </div>}
 
     </div>

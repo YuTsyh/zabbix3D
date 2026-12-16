@@ -11,10 +11,21 @@
 .result { margin: 10px 0; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border-glass); border-radius: 10px; }
 .result .tools { max-height: 115px; overflow: auto; }
 .result summary { cursor: pointer; padding-block: 6px; }
-@media (max-width: 620px) {
+.legend { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: .83rem; }
+.legend span:first-child, .arrow, .graph .peer small:first-child { color: var(--tone-warn); }
+.legend span:last-child, [data-kind=network] .arrow, .graph .peer[data-kind=network] small:first-child { color: var(--accent); }
+.arrow { display: grid; place-items: center; position: absolute; transform: translate(-50%,-50%); width: 1.45em; height: 1.45em;
+  font: 700 1.16rem/1 var(--font-sans); background: var(--surface-card); border-radius: 50%; }
+.center small { display: block; margin-bottom: 3px; font-weight: 400; }
+.graph .peer small { font-size: .8rem; }
+@media (min-width: 701px) {
+  .graph[data-dense=true] .peer { padding: 4px 8px; gap: 0; }
+  .graph[data-dense=true] .peer small:first-child { position: absolute; clip-path: inset(50%); }
+}
+@media (max-width: 700px) {
   .graph { display: grid; gap: 8px; align-content: start; min-height: 0 !important; background: none; }
-  .graph svg { display: none; }
+  .graph svg, .arrow { display: none; }
   .graph .peer, .center { position: static; transform: none; width: auto; max-height: none; }
-  .graph .peer { text-align: left; margin-left: 18px; }
+  .graph .peer { width: 100%; text-align: left; margin-left: 0; }
   .peer b,.peer small { white-space: normal; }
 }

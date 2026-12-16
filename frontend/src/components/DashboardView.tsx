@@ -124,6 +124,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const tooltip = useRef<HTMLDivElement>(null);
   const hoverTransform = useRef('');
   const [syncingZabbix, setSyncingZabbix] = useState(false);
+  const [historyKey, setHistoryKey] = useState<string>();
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [keysSearchQuery, setKeysSearchQuery] = useState('');
   const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
@@ -959,7 +960,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   route ?? { ids: visibleRows.map(r => r.id), contracts: false }),
               } : undefined}
             />}
-            {viewDevice && <DeviceInfoPanel key={viewDevice.id} previewSection={stage > 0 ? tour : undefined}
+            {viewDevice && <DeviceInfoPanel key={viewDevice.id} previewSection={stage > 0 || tour === 'panelAlerts' ? tour : undefined}
               connectionsUnavailable={connectionError || !connectionsReady}
               canManageReminder={isAdmin}
               readOnly={isFallback}
@@ -985,6 +986,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 ? { [viewDevice.metrics?.virtualMachines?.[0]?.hostId ?? '']: true } : expandedVMs}
               setExpandedVMs={setExpandedVMs}
               setShowKeysModal={setShowKeysModal}
+              openTrend={key => { setHistoryKey(key); setShowKeysModal(true); }}
               getStatusColor={getStatusColor}
               pairingSource={cableTour ? null : pairingSource}
               setPairingSource={setPairingSource}
@@ -1186,7 +1188,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
       {/* Keys modal at dashboard root so fixed overlay is not clipped by sidebar */}
       {(showKeysModal || previewKeys) && viewDevice?.metrics?.items && (
-        <KeysSearchModal
+        <KeysSearchModal initialKey={previewKeys ? undefined : historyKey}
           selectedDevice={viewDevice}
           language={language}
           t={t}
@@ -1196,6 +1198,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           togglePinKey={previewKeys ? () => {} : togglePinKey}
           onClose={() => {
             setShowKeysModal(false);
+            setHistoryKey(undefined);
             setKeysSearchQuery('');
           }}
         />

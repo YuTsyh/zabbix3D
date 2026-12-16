@@ -4,12 +4,17 @@ type Cable = { sourceDeviceId: string; targetDeviceId: string; sourcePort: strin
 export type Edge = { id: string; kind: 'network' | 'feed' | 'load'; local: string; peer: string };
 type Graph = Map<string, Edge[]>;
 
+export function linkKind(local: string, peer: string): Edge['kind'] | null {
+  if (isNetworkPort(local) && isNetworkPort(peer)) return 'network';
+  if (isPowerOutletPort(local) && isPowerInputPort(peer)) return 'load';
+  if (isPowerInputPort(local) && isPowerOutletPort(peer)) return 'feed';
+  return null;
+}
+
 export function buildGraph(cables: Cable[]) {
   const graph: Graph = new Map();
   function add(from: string, id: string, local: string, peer: string) {
-    const kind = isNetworkPort(local) && isNetworkPort(peer) ? 'network'
-      : isPowerOutletPort(local) && isPowerInputPort(peer) ? 'load'
-      : isPowerInputPort(local) && isPowerOutletPort(peer) ? 'feed' : null;
+    const kind = linkKind(local, peer);
     if (!kind || !id || !from || id === from) return;
     const list = graph.get(from) ?? [];
     list.push({ id, local, peer, kind });

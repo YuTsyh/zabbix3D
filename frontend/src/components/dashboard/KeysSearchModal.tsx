@@ -7,6 +7,7 @@ import { formatMetricDisplay } from './deviceMetricUtils';
 
 export interface KeysSearchModalProps {
   selectedDevice: DeviceData;
+  initialKey?: string;
   language: 'en' | 'zh';
   t: (key: string) => string;
   keysSearchQuery: string;
@@ -18,6 +19,7 @@ export interface KeysSearchModalProps {
 
 export default function KeysSearchModal({
   selectedDevice,
+  initialKey,
   language,
   t,
   keysSearchQuery,
@@ -27,7 +29,7 @@ export default function KeysSearchModal({
   onClose,
 }: KeysSearchModalProps) {
   const zh = language === 'zh';
-  const [historyKey, setHistoryKey] = useState('');
+  const [historyKey, setHistoryKey] = useState(initialKey ?? '');
   const [limit, setLimit] = useState(50);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const items = selectedDevice.metrics?.items ?? [];
@@ -39,7 +41,7 @@ export default function KeysSearchModal({
   const skipped = selectedDevice.metrics?.itemsSkipped;
   return <OrderDialog title={t('zabbixStatusKeyValuePairs')} close={onClose} wide>
     <p>{selectedDevice.name}{host && host !== selectedDevice.name && ' · ' + host}</p>
-    <input data-tour="metric-search" type="search" autoFocus value={keysSearchQuery} aria-label={zh ? '搜尋監控項目' : 'Search metrics'}
+    <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={zh ? '搜尋監控項目' : 'Search metrics'}
       placeholder={zh ? '搜尋名稱、Key 或數值' : 'Search name, key or value'}
       onChange={event => { setKeysSearchQuery(event.target.value); setLimit(50); }} />
     <header>
@@ -50,7 +52,8 @@ export default function KeysSearchModal({
         {pinnedOnly ? '★ ' : '☆ '}{zh ? '只看釘選' : 'Pinned only'}
       </button>
     </header>
-    {history && <MetricHistory zh={zh} device={selectedDevice.id} item={history} />}
+    {history && <MetricHistory key={JSON.stringify([selectedDevice.id, history.key])} zh={zh} device={selectedDevice.id}
+      item={history} close={() => setHistoryKey('')} />}
     {!results.length && <p>{zh ? '沒有符合的監控項目' : 'No matching items'}</p>}
     <ul className={css.list}>
       {results.slice(0, limit).map(item => {
@@ -69,6 +72,5 @@ export default function KeysSearchModal({
         {zh ? '顯示更多' : 'Show more'} · +{results.length - limit}
       </button></li>}
     </ul>
-    <footer><button type="button" onClick={onClose}>{zh ? '關閉' : 'Close'} · Esc</button></footer>
   </OrderDialog>;
 }

@@ -61,6 +61,7 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
   const labels = zh ? { critical: '嚴重', warning: '警告', info: '資訊' }
     : { critical: 'Critical', warning: 'Warning', info: 'Info' };
   return <section className={css.alarms}>
+    {(problems.length > 1 || groups.info.length > 0 || preview) && <>
     <div className={css.line}>
       <strong>{zh ? '告警' : 'Alerts'} · {groups.alerts.length}</strong>
       {(['critical', 'warning', 'info'] as const).map(key => !!groups[key].length &&
@@ -76,6 +77,7 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
           {(zh ? ['待處理', '已確認', '已抑制', '維護中'] : ['Pending', 'Acknowledged', 'Suppressed', 'Maintenance'])[i]} {groups[key].length}
         </button>)}
     </div>}
+    </>}
     {entries.slice(0, limit).map(p => {
       const host = p._hostName || p._hostId;
       const jump = p._hostId && vms?.has(p._hostId) && onOpen;

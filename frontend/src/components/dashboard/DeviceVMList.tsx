@@ -1,3 +1,4 @@
+import { revealSection } from './revealSection';
 import { PanelBody, usePanelBody } from '../PanelBody';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatMetricDisplay } from './deviceMetricUtils';
@@ -42,9 +43,9 @@ function VMDetails({ vm, zh, pinned, toggle }: {
     <Usage metrics={m} zh={zh} />
     {!!m.problems?.length && <AlarmList problems={m.problems} zh={zh} />}
     {!showItems && items.filter(item => pinned.includes(item.key)).map(itemRow)}
-    {!items.length ? <small data-tour="vm-detail">{zh ? '尚無監控項目' : 'No items available'}</small> : <>
-      <button type="button" className={css.link} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
-        {showItems ? '− ' : '+ '}{zh ? '監控項目' : 'Items'} · {items.length}
+    {!items.length ? <small data-tour="vm-detail">{zh ? '尚無監控項目' : 'No items available'}</small> : <div data-section="">
+      <button type="button" className={css.disclosure} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
+        {zh ? '監控項目' : 'Items'} <small>{items.length}</small>
       </button>
       {itemList.present && <div {...itemList.props}><div className={css.vmList}>
         <input type="search" aria-label={zh ? '搜尋監控項目' : 'Search items'} placeholder={zh ? '搜尋名稱或 Key' : 'Name or key'}
@@ -55,7 +56,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
           {zh ? '更多' : 'More'} · +{results.length - limit}
         </button>}
       </div></div>}
-    </>}
+    </div>}
   </div>;
 }
 
@@ -80,7 +81,7 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
   useEffect(() => {
     if (source && source === focus?.id) {
       target.current?.focus({ preventScroll: true });
-      target.current?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+      if (target.current?.parentElement) revealSection(target.current.parentElement);
     }
   }, [source, focus]);
   if (!virtualMachines.length) return null;
@@ -99,9 +100,9 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
   return <div className={css.vmGroup} data-tour="info-vms">
     <div className={css.line}>
       <button className={css.disclosure} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {zh ? '虛擬機' : 'VMs'} · {virtualMachines.length}
+        {zh ? '虛擬機' : 'VMs'} <small>{virtualMachines.length}</small>
       </button>
-      {(affected > 0 || issues) && <button type="button" data-level="warning" aria-pressed={issues && open}
+      {(affected > 0 || issues) && <button type="button" data-reveal="" data-level="warning" aria-pressed={issues && open}
         onClick={() => { setSource(undefined); setIssues(!(issues && open)); setQuery(''); setOpen(true); }}>
         {zh ? '有告警' : 'Alerts'} {affected}
       </button>}
@@ -116,7 +117,7 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
       {rows.map(vm => {
         const id = vm.hostId;
         const expanded = !!expandedVMs[id];
-        return <div key={id} className={css.vm}>
+        return <div data-section="" key={id} className={css.vm}>
           <button type="button" data-tour="vm-row" className={css.vmHeader} aria-expanded={expanded}
             ref={focus?.id === id ? target : undefined}
             onClick={() => setExpandedVMs(prev => ({ ...prev, [id]: !prev[id] }))}>

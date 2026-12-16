@@ -1,3 +1,4 @@
+import { revealOnExpand } from './revealSection';
 import { PanelBody } from '../PanelBody';
 import outletStyles from '../scene/OutletView.module.css';
 import { hasDuplexFace, socketPairs } from '../../lib/devicePorts';
@@ -14,7 +15,7 @@ import UpstreamTopology from '../UpstreamTopology';
 import {
   getStatusBadgeClass,
   renderUpsMetrics,
-  renderPinnedMetrics,
+  formatMetricDisplay,
 } from './deviceMetricUtils';
 
 export interface DeviceInfoPanelProps {
@@ -40,6 +41,7 @@ export interface DeviceInfoPanelProps {
   onPortsVisible?: (open: boolean) => void;
   expandedVMs: Record<string, boolean>;
   setExpandedVMs: Dispatch<SetStateAction<Record<string, boolean>>>;
+  openTrend?: (key: string) => void;
   setShowKeysModal: Dispatch<SetStateAction<boolean>>;
   getStatusColor: (status: string) => string;
   pairingSource: PairingSource | null;
@@ -85,6 +87,7 @@ export default function DeviceInfoPanel({
   expandedVMs,
   setExpandedVMs,
   setShowKeysModal,
+  openTrend,
   getStatusColor,
   pairingSource,
   setPairingSource,
@@ -351,273 +354,188 @@ export default function DeviceInfoPanel({
 
   const notesDirty = notesDraft !== (selectedDevice.notes ?? '');
 
+  const pins = pinnedKeys.flatMap(key => metrics?.items?.find(item => item.key === key) ?? []);
+  const status = selectedDevice.status || 'UNKNOWN';
+  const labels: Record<string, string> = { CRITICAL: '嚴重', WARNING: '警告', OK: '正常', UNKNOWN: '未知' };
+  const count = connectionsForTopo.filter(c => c.sourceDeviceId === selectedDevice.id || c.targetDeviceId === selectedDevice.id).length;
   return (
-    <div className={[styles.detailsContent, css.panel].join(' ')}>
-        <div className={styles.detailsHeader} data-tour="info-header">
-          <div>
-            <h4 className={styles.deviceName}>{selectedDevice.name}</h4>
-            <small>{duplex ? (zh ? '雙聯插座排 · 6 組並排' : 'Outlet bank · 6 pairs') : selectedDevice.assetModel.name}
-              {monitored && name && name !== selectedDevice.name && <> · {name}</>}
-            </small>
-          </div>
-          {monitored && <span className={getStatusBadgeClass(selectedDevice.status || 'UNKNOWN')}>
-            {selectedDevice.status || 'UNKNOWN'}
-          </span>}
+    <div className={css.panel} onClickCapture={revealOnExpand}>
+      <div className={styles.detailsHeader} data-tour="info-header">
+        <div>
+          <h4 className={styles.deviceName}>{selectedDevice.name}</h4>
+          <small>{duplex ? (zh ? '雙聯插座排 · 6 組並排' : 'Outlet bank · 6 pairs') : selectedDevice.assetModel.name}
+            {monitored && name && name !== selectedDevice.name && <> · {name}</>}
+          </small>
         </div>
-        {duplex && (connectionsUnavailable
-          ? <span role="status">{zh ? '無法確認插座接線' : 'Outlet connections unavailable'}</span>
-          : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={connectionsForTopo}
-              pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
-        {metrics && <div data-tour="info-metrics">
-          <Usage zh={zh} metrics={primary?.metrics ?? metrics} />
-          {renderUpsMetrics(selectedDevice, t)}
-        </div>}
-        {metrics && <div data-tour="info-alerts" tabIndex={-1}>
-          <AlarmList preview={previewSection === "panelAlerts"} problems={metrics.problems || []} zh={zh}
-            vms={new Set(vms.map(vm => vm.hostId))} onOpen={id => setVmFocus({ id })} />
-        </div>}
-        <DeviceVMList previewOpen={previewSection === "panelVm" || undefined} virtualMachines={vms} language={language} expandedVMs={expandedVMs}
-          setExpandedVMs={setExpandedVMs} getStatusColor={getStatusColor} focus={vmFocus}
-          vmPinnedKeys={vmPinnedKeys} onToggleVmPinKey={onToggleVmPinKey} />
-        {metrics && renderPinnedMetrics(selectedDevice, pinnedKeys, t)}
-        {!!metrics?.items?.length && <button type="button" data-tour="info-items" className={css.items}
-          onClick={() => setShowKeysModal(true)}>
-          {zh ? '搜尋與釘選監控項目' : 'Search and pin items'} · {metrics.items.length} ↗
-        </button>}
+        {monitored && <span className={getStatusBadgeClass(status)}>{zh ? labels[status] ?? status : status}</span>}
+      </div>
+      {duplex && (connectionsUnavailable
+        ? <span role="status">{zh ? '無法確認插座接線' : 'Outlet connections unavailable'}</span>
+        : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={connectionsForTopo}
+            pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
+      {metrics && <div data-tour="info-metrics">
+        <Usage zh={zh} metrics={primary?.metrics ?? metrics} />
+        {renderUpsMetrics(selectedDevice, t)}
+      </div>}
+      {metrics && <div data-tour="info-alerts" tabIndex={-1}>
+        <AlarmList preview={previewSection === "panelAlerts"} problems={metrics.problems || []} zh={zh}
+          vms={new Set(vms.map(vm => vm.hostId))} onOpen={id => setVmFocus({ id })} />
+      </div>}
+      {pins.length > 0 && <section className={css.pins} aria-label={zh ? '釘選項目' : 'Pinned metrics'}>
+        {pins.map(item => {
+          const body = <><span>{item.name || item.key}</span><b>{formatMetricDisplay(item.value, item.units)}</b></>;
+          return item.numeric && openTrend ? <button key={item.key} type="button" title={zh ? '查看趨勢' : 'View trend'}
+            onClick={() => openTrend(item.key)}>{body}</button> : <div key={item.key}>{body}</div>;
+        })}
+      </section>}
+      <DeviceVMList previewOpen={previewSection === "panelVm" || undefined} virtualMachines={vms} language={language} expandedVMs={expandedVMs}
+        setExpandedVMs={setExpandedVMs} getStatusColor={getStatusColor} focus={vmFocus}
+        vmPinnedKeys={vmPinnedKeys} onToggleVmPinKey={onToggleVmPinKey} />
+      {!!metrics?.items?.length && <button type="button" data-tour="info-items" className={css.items} aria-haspopup="dialog"
+        onClick={() => setShowKeysModal(true)}>
+        <span>{zh ? '監控項目' : 'Metrics'} <small>{metrics.items.length}</small></span>
+        <span>{zh ? '搜尋與釘選' : 'Search & pin'}</span>
+      </button>}
+      {!connectionsUnavailable && count > 0 && <div data-tour="info-topo">
+        <UpstreamTopology defaultExpanded={previewSection === "topo"} deviceId={selectedDevice.id}
+          rooms={rooms} connections={connectionsForTopo} onSelectDeviceId={handleSelectDeviceById}
+          onExpandedRelatedIdsChange={onTopologyRelatedIdsChange} />
+      </div>}
+      {(count > 0 || canManageCables || pairingSource || connectionsUnavailable) && <details data-tour="info-cabling" className={css.fold} open={pairingSource ? true : undefined}
+        onToggle={event => onPortsVisible?.(event.currentTarget.open)}>
+        <summary>{zh ? '接線與連接埠' : 'Cables and ports'} <small>{connectionsUnavailable ? '—' : count}</small></summary>
+        <DeviceCablingPanel
+          canManage={canManageCables}
+          selectedDevice={selectedDevice}
+          language={language}
+          t={t}
+          rooms={rooms}
+          selectedRoom={selectedRoom}
+          allConnections={allConnections}
+          outboundConnections={outboundConnections}
+          inboundConnections={inboundConnections}
+          pairingSource={canManageCables ? pairingSource : null}
+          setPairingSource={setPairingSource}
+          onCreateConnection={onCreateConnection}
+          onDeleteConnection={onDeleteConnection}
+          onSelectDeviceById={handleSelectDeviceById}
+          onPickPairingPeer={onPickPairingPeer}
+          pinnedCableId={pinnedCableId}
+          onPinnedCableChange={onPinnedCableChange}
+        />
+      </details>}
 
-        <div className={needsReminder ? [styles.contractSection, styles.contractDue].join(' ') : styles.contractSection} data-tour="info-contract">
-          <button
-            type="button"
-            onClick={() => setContractExpanded((value) => !value)}
-            aria-expanded={contractExpanded}
-            className={styles.contractToggle}
-          >
-            <span>{contractExpanded ? '▼' : '▶'} {language === 'zh' ? '合約資訊' : 'Contract information'}</span>
-            {remaining !== null && <strong className={styles.contractCountdown}>{language === 'zh'
-              ? (remaining < 0 ? `已到期 ${-remaining} 天` : remaining === 0 ? '今天到期' : `剩 ${remaining} 天到期`)
-              : (remaining < 0 ? `Expired ${-remaining} days ago` : remaining === 0 ? 'Expires today' : `Expires in ${remaining} days`)}</strong>}
-            {remaining === null && (
-              <span className={styles.contractSummary}>
-                {language === 'zh' ? '合約到期：' : 'Expires: '}
-                {contractDraft.contractEndDate || (language === 'zh' ? '未設定' : 'Not set')}
-              </span>
-            )}
-          </button>
-          <PanelBody open={contractExpanded}>
-            <div className={styles.contractForm}>
-              {canManageReminder ? <label className={styles.contractField}>
-                {language === 'zh' ? '全站合約提醒天數' : 'Site-wide reminder window'}
-                <select value={days} disabled={reminderSave === 'saving'} onChange={e => void saveWindow(Number(e.target.value))}>
-                  {reminderOptions.map(n => <option key={n} value={n}>{n} {language === 'zh' ? '天' : 'days'}</option>)}
-                </select>
-                {reminderSave === 'error' && <span role="alert">{language === 'zh' ? '設定儲存失敗，請重試。' : 'Could not save. Please retry.'}</span>}
-              </label> : <span className={styles.contractField}>{language === 'zh' ? `全站提前 ${days} 天提醒` : `Site-wide reminder: ${days} days`}</span>}
-              {[
-                ['purchaseDate', language === 'zh' ? '購買日' : 'Purchase date'],
-                ['contractStartDate', language === 'zh' ? '合約起始' : 'Contract start'],
-                ['contractEndDate', language === 'zh' ? '合約結束' : 'Contract end'],
-              ].map(([key, label]) => (
-                <label key={key} className={styles.contractField}>
-                  {label}
-                  <input
-                    type="date"
-                    disabled={readOnly || contractStatus === 'saving'}
-                    value={contractDraft[key as keyof typeof contractDraft]}
-                    onChange={(event) => {
-                      setContractDraft((prev) => ({ ...prev, [key]: event.target.value }));
-                      setContractStatus('dirty');
-                      setContractError(null);
-                    }}
-                  />
-                </label>
-              ))}
-              <label className={styles.contractField}>
-                {language === 'zh' ? '服務方式' : 'Service method'}
-                <input
-                  disabled={readOnly || contractStatus === 'saving'}
-                  value={contractDraft.serviceMethod}
-                  onChange={(event) => {
-                    setContractDraft((prev) => ({ ...prev, serviceMethod: event.target.value }));
-                    setContractStatus('dirty');
-                    setContractError(null);
-                  }}
-                />
-              </label>
-              <label className={styles.contractField}>
-                {language === 'zh' ? '備註' : 'Notes'}
-                <textarea
-                  rows={3}
-                  disabled={readOnly || contractStatus === 'saving'}
-                  value={contractDraft.contractNotes}
-                  onChange={(event) => {
-                    setContractDraft((prev) => ({ ...prev, contractNotes: event.target.value }));
-                    setContractStatus('dirty');
-                    setContractError(null);
-                  }}
-                />
-              </label>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: '0.65rem', color: contractStatus === 'error' ? 'var(--color-critical)' : 'var(--text-muted)' }}>
-                  {contractStatus === 'saving'
-                    ? (language === 'zh' ? '儲存中…' : 'Saving…')
-                    : contractStatus === 'saved'
-                      ? (language === 'zh' ? '已儲存' : 'Saved')
-                      : contractError ?? ''}
-                </span>
-                <button
-                  className="btn-cyber"
-                  type="button"
-                  disabled={contractStatus !== 'dirty' && contractStatus !== 'error'}
-                  onClick={() => { void saveContract(); }}
-                >
-                  {language === 'zh' ? '儲存合約' : 'Save contract'}
-                </button>
-              </div>
-            </div>
-          </PanelBody>
-        </div>
-
-        <details className={css.fold} data-tour="info-notes">
-          <summary>{zh ? '設備備註' : 'Device notes'}
-            {notesStatus === 'error' ? ' · ' + notesError : notesDraft && <small>{notesDraft.slice(0, 50)}</small>}
-          </summary>
-        <div
-          style={{
-            marginTop: 12,
-            width: '100%',
-            flexShrink: 0,
-          }}
+      <div className={needsReminder ? [styles.contractSection, styles.contractDue].join(' ') : styles.contractSection} data-tour="info-contract">
+        <button
+          type="button"
+          onClick={() => setContractExpanded((value) => !value)}
+          aria-expanded={contractExpanded}
+          className={css.disclosure}
         >
-          <div style={{ borderTop: '1px solid var(--border-glass)', margin: '4px 0 10px' }} />
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              marginBottom: 8,
-            }}
-          >
-            <div className={styles.blockTitle} style={{ marginBottom: 0 }}>
-              {language === 'zh' ? '備註' : 'Notes'}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  fontSize: '0.65rem',
-                  fontFamily: 'var(--font-mono)',
-                  color:
-                    notesStatus === 'error'
-                      ? 'var(--color-critical)'
-                      : notesStatus === 'saved'
-                        ? 'var(--color-ok)'
-                        : notesDirty
-                          ? 'var(--color-warning)'
-                          : 'var(--text-muted)',
+          <span>{language === 'zh' ? '合約資訊' : 'Contract information'}</span>
+          {remaining !== null && <strong className={styles.contractCountdown}>{language === 'zh'
+            ? (remaining < 0 ? `已到期 ${-remaining} 天` : remaining === 0 ? '今天到期' : `剩 ${remaining} 天到期`)
+            : (remaining < 0 ? `Expired ${-remaining} days ago` : remaining === 0 ? 'Expires today' : `Expires in ${remaining} days`)}</strong>}
+          {remaining === null && (
+            <span className={styles.contractSummary}>
+              {contractDraft.contractEndDate ? (zh ? '合約到期：' : 'Expires: ') + contractDraft.contractEndDate : (zh ? '未設定' : 'Not set')}
+            </span>
+          )}
+        </button>
+        <PanelBody open={contractExpanded}>
+          <div className={styles.contractForm}>
+            {canManageReminder ? <label className={styles.contractField}>
+              {language === 'zh' ? '全站合約提醒天數' : 'Site-wide reminder window'}
+              <select value={days} disabled={reminderSave === 'saving'} onChange={e => void saveWindow(Number(e.target.value))}>
+                {reminderOptions.map(n => <option key={n} value={n}>{n} {language === 'zh' ? '天' : 'days'}</option>)}
+              </select>
+              {reminderSave === 'error' && <span role="alert">{language === 'zh' ? '設定儲存失敗，請重試。' : 'Could not save. Please retry.'}</span>}
+            </label> : <span className={styles.contractField}>{language === 'zh' ? `全站提前 ${days} 天提醒` : `Site-wide reminder: ${days} days`}</span>}
+            {[
+              ['purchaseDate', language === 'zh' ? '購買日' : 'Purchase date'],
+              ['contractStartDate', language === 'zh' ? '合約起始' : 'Contract start'],
+              ['contractEndDate', language === 'zh' ? '合約結束' : 'Contract end'],
+            ].map(([key, label]) => (
+              <label key={key} className={styles.contractField}>
+                {label}
+                <input
+                  type="date"
+                  disabled={readOnly || contractStatus === 'saving'}
+                  value={contractDraft[key as keyof typeof contractDraft]}
+                  onChange={(event) => {
+                    setContractDraft((prev) => ({ ...prev, [key]: event.target.value }));
+                    setContractStatus('dirty');
+                    setContractError(null);
+                  }}
+                />
+              </label>
+            ))}
+            <label className={styles.contractField}>
+              {language === 'zh' ? '服務方式' : 'Service method'}
+              <input
+                disabled={readOnly || contractStatus === 'saving'}
+                value={contractDraft.serviceMethod}
+                onChange={(event) => {
+                  setContractDraft((prev) => ({ ...prev, serviceMethod: event.target.value }));
+                  setContractStatus('dirty');
+                  setContractError(null);
                 }}
-              >
-                {notesStatus === 'saving'
+              />
+            </label>
+            <label className={styles.contractField}>
+              {language === 'zh' ? '合約備註' : 'Contract notes'}
+              <textarea
+                rows={1}
+                disabled={readOnly || contractStatus === 'saving'}
+                value={contractDraft.contractNotes}
+                onChange={(event) => {
+                  setContractDraft((prev) => ({ ...prev, contractNotes: event.target.value }));
+                  setContractStatus('dirty');
+                  setContractError(null);
+                }}
+              />
+            </label>
+            <div className={css.actions}>
+              <span style={{ fontSize: '0.65rem', color: contractStatus === 'error' ? 'var(--color-critical)' : 'var(--text-muted)' }}>
+                {contractStatus === 'saving'
                   ? (language === 'zh' ? '儲存中…' : 'Saving…')
-                  : notesStatus === 'saved'
+                  : contractStatus === 'saved'
                     ? (language === 'zh' ? '已儲存' : 'Saved')
-                    : notesStatus === 'error'
-                      ? (notesError || (language === 'zh' ? '失敗' : 'Error'))
-                      : notesDirty
-                        ? (language === 'zh' ? '未儲存' : 'Unsaved')
-                        : ''}
+                    : contractError ?? ''}
               </span>
               <button
                 type="button"
-                className="btn-cyber"
-                disabled={!notesDirty || notesStatus === 'saving'}
-                onClick={() => { void saveNotes(); }}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: '0.65rem',
-                  opacity: !notesDirty || notesStatus === 'saving' ? 0.45 : 1,
-                  cursor: !notesDirty || notesStatus === 'saving' ? 'default' : 'pointer',
-                }}
+                disabled={contractStatus !== 'dirty' && contractStatus !== 'error'}
+                onClick={() => { void saveContract(); }}
               >
-                {language === 'zh' ? '儲存備註' : 'Save notes'}
+                {language === 'zh' ? '儲存合約' : 'Save contract'}
               </button>
             </div>
           </div>
-          <textarea
-            aria-label={language === 'zh' ? '設備備註' : 'Device notes'}
-            disabled={readOnly || notesStatus === 'saving'}
-            value={notesDraft}
-            rows={3}
-            placeholder={language === 'zh' ? '可填寫設備說明…（失焦或按儲存）' : 'Optional notes… (blur or Save)'}
-            style={{
-              display: 'block',
-              width: '100%',
-              minHeight: 72,
-              resize: 'vertical',
-              fontSize: '0.75rem',
-              padding: '10px 12px',
-              fontFamily: 'var(--font-mono)',
-              boxSizing: 'border-box',
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: `1px solid ${
-                notesStatus === 'error'
-                  ? 'var(--color-critical)'
-                  : notesDirty
-                    ? 'var(--color-warning)'
-                    : 'var(--border-glass)'
-              }`,
-              borderRadius: 4,
-              color: 'var(--text-primary)',
-              outline: 'none',
-            }}
-            onChange={(e) => {
-              setNotesDraft(e.target.value);
-              setNotesStatus('dirty');
-              setNotesError(null);
-            }}
-            onBlur={() => {
-              if (notesStatus !== 'saving' && notesDraft !== (selectedDevice.notes ?? '')) {
-                void saveNotes();
-              }
-            }}
-          />
-        </div>
+        </PanelBody>
+      </div>
 
-        </details>
-        {/* Cabling + collapsible topology */}
-        <details data-tour="info-cabling" className={css.fold} open={pairingSource ? true : undefined}
-          onToggle={event => onPortsVisible?.(event.currentTarget.open)}>
-          <summary>{zh ? '接線與連接埠' : 'Cables and ports'} · {outboundConnections.length + inboundConnections.length}</summary>
-          <DeviceCablingPanel
-            canManage={canManageCables}
-            selectedDevice={selectedDevice}
-            language={language}
-            t={t}
-            rooms={rooms}
-            selectedRoom={selectedRoom}
-            allConnections={allConnections}
-            outboundConnections={outboundConnections}
-            inboundConnections={inboundConnections}
-            pairingSource={canManageCables ? pairingSource : null}
-            setPairingSource={setPairingSource}
-            onCreateConnection={onCreateConnection}
-            onDeleteConnection={onDeleteConnection}
-            onSelectDeviceById={handleSelectDeviceById}
-            onPickPairingPeer={onPickPairingPeer}
-            pinnedCableId={pinnedCableId}
-            onPinnedCableChange={onPinnedCableChange}
-          />
-        </details>
-
-        <div data-tour="info-topo">
-          <UpstreamTopology defaultExpanded={previewSection === "topo"}
-            deviceId={selectedDevice.id}
-            deviceName={selectedDevice.name}
-            rooms={rooms}
-            connections={connectionsForTopo}
-            onSelectDeviceId={handleSelectDeviceById}
-            onExpandedRelatedIdsChange={onTopologyRelatedIdsChange}
-          />
-        </div>
+      <details className={css.fold} data-tour="info-notes">
+        <summary>{zh ? '設備備註' : 'Device notes'}
+          {notesDraft && <small>{notesDraft.slice(0, 60)}</small>}
+        </summary>
+        <textarea className={css.note} aria-label={zh ? '設備備註' : 'Device notes'}
+          disabled={readOnly || notesStatus === 'saving'} value={notesDraft} rows={3}
+          placeholder={zh ? '可填寫設備說明…（失焦或按儲存）' : 'Optional notes… (blur or Save)'}
+          onChange={e => { setNotesDraft(e.target.value); setNotesStatus('dirty'); setNotesError(null); }}
+          onBlur={() => { if (notesStatus !== 'saving' && notesDirty) void saveNotes(); }} />
+        {!readOnly && <div className={css.actions}>
+          <span role="status" data-error={notesStatus === 'error'}>
+            {notesStatus === 'saving' ? (zh ? '儲存中…' : 'Saving…')
+              : notesStatus === 'saved' ? (zh ? '已儲存' : 'Saved')
+              : notesStatus === 'error' ? (notesError || (zh ? '失敗' : 'Error'))
+              : notesDirty ? (zh ? '未儲存' : 'Unsaved') : (zh ? '離開欄位自動儲存' : 'Saves when you leave the field')}
+          </span>
+          <button type="button" disabled={!notesDirty || notesStatus === 'saving'} onClick={() => void saveNotes()}>
+            {zh ? '儲存備註' : 'Save notes'}
+          </button>
+        </div>}
+      </details>
     </div>
   );
 }

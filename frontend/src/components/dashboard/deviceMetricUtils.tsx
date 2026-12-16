@@ -45,7 +45,7 @@ type ScaleFamily = {
 /**
  * Zabbix item units that should auto-scale (raw values often huge in B / Bps).
  */
-function byteLikeScale(units: string): ScaleFamily | null {
+export function byteLikeScale(units: string): ScaleFamily | null {
   const u = units.trim();
   if (!u) return null;
 
@@ -199,93 +199,6 @@ export function renderUpsMetrics(
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-export function renderPinnedMetrics(
-  selectedDevice: DeviceData,
-  pinnedKeys: string[],
-  t: (key: string) => string
-): ReactElement | null {
-  if (!selectedDevice.metrics?.items || pinnedKeys.length === 0) return null;
-
-  const items = selectedDevice.metrics.items;
-  const elements: ReactElement[] = [];
-
-  pinnedKeys.forEach((key: string) => {
-    const item = items.find((it: any) => it.key === key);
-    if (!item) return;
-
-    const valNum = parseMetricNumber(item.value);
-    const isPercent =
-      (item.units || '').includes('%')
-      || (item.name || '').toLowerCase().includes('%')
-      || (item.key || '').toLowerCase().includes('percent');
-
-    if (valNum !== null && isPercent) {
-      elements.push(
-        <div key={key} className={styles.metricBlock} style={{ marginTop: '8px' }}>
-          <div className={styles.metricHeader}>
-            <span
-              className={styles.metricLabel}
-              style={{ fontSize: '0.65rem', textTransform: 'none' }}
-              title={item.name}
-            >
-              {item.name || key}
-            </span>
-            <span className={styles.metricValue}>{valNum.toFixed(1)}%</span>
-          </div>
-          <div className={styles.progressBar}>
-            <div
-              className={styles.progressFill}
-              style={{
-                width: `${Math.min(100, Math.max(0, valNum))}%`,
-                backgroundColor: getMetricFillColor(valNum),
-              }}
-            />
-          </div>
-        </div>
-      );
-    } else {
-      elements.push(
-        <div key={key} className={styles.metaRow} style={{ marginTop: '4px', fontSize: '0.7rem' }}>
-          <span
-            className={styles.metaLabel}
-            style={{
-              maxWidth: '65%',
-              textOverflow: 'ellipsis',
-              overflow: 'hidden',
-              whiteSpace: 'nowrap',
-            }}
-            title={item.name}
-          >
-            {item.name || key}
-          </span>
-          <span className={styles.metaValue} style={{ color: 'var(--color-neon)', fontWeight: 'bold' }}>
-            {formatMetricDisplay(item.value, item.units)}
-          </span>
-        </div>
-      );
-    }
-  });
-
-  if (elements.length === 0) return null;
-
-  return (
-    <div style={{ marginTop: '10px' }}>
-      <div
-        style={{
-          fontSize: '0.7rem',
-          color: 'var(--text-secondary)',
-          borderBottom: '1px solid rgba(255,255,255,0.05)',
-          paddingBottom: '4px',
-          marginBottom: '6px',
-        }}
-      >
-        {t('customTelemetry')}
-      </div>
-      {elements}
     </div>
   );
 }
