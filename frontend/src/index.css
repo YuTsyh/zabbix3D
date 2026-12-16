@@ -24,6 +24,7 @@
 
   /* Color Palette */
   --bg-primary: #0a0a0f;
+  --room-background: #091321;
   --bg-secondary: #12121e;
   --bg-glass: rgba(18, 18, 30, 0.65);
   --bg-panel: rgba(10, 10, 15, 0.85);
@@ -269,6 +270,7 @@ body::after {
 :root[data-theme="light"] {
   color-scheme: light;
   --bg-primary: #f3f7fb;
+  --room-background: #dae7f2;
   --bg-secondary: #fff;
   --bg-panel: #fff;
   --bg-glass: #ffffffed;
@@ -328,6 +330,8 @@ html[data-theme="light"] :focus-visible { outline: 2px solid #00627a; outline-of
 /* The WebGL surface changes size once. Animate the captured layers instead
    of allocating a new drawing buffer for every intermediate panel width. */
 html[data-admin-motion] { view-transition-name: none; }
+/* Match the WebGL clear color while the panels uncover the room. */
+html[data-admin-motion] [data-editing] { background: var(--room-background); }
 html[data-admin-motion] [data-tour="viewport"] { view-transition-name: room-scene; }
 html[data-admin-motion] :is([data-tour="info-panel"], [data-tour="admin-left"]) { view-transition-name: room-list; }
 html[data-admin-motion] [data-tour="admin-right"] { view-transition-name: room-form; }
@@ -380,13 +384,23 @@ html[data-admin-motion]::view-transition-old(room-form) {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+/* Keep the captured form on the same layout timeline as the scene width.
+   A compositor-only transform can outrun the expanding scene on busy frames. */
 @keyframes room-form-in {
-  from { transform: translateX(100%); }
-  to { transform: none; }
+  from { left: 100%; }
+  to { left: 0; }
 }
 
 @media (min-width: 761px) {
-  /* Center-crop the larger view as the form slides in or out. */
+  /* Center the previous drawing buffer until ResizeObserver delivers the
+     larger size. The transition crops it around the same camera center. */
+  html[data-admin-motion="close"] [data-tour="viewport"] canvas { margin-inline: auto; }
+
+  /* Let the wider view extend under the moving panels, including on frames
+     where Chromium composites the panel and the scene at different times. */
+  html[data-admin-motion]::view-transition-image-pair(room-scene) { overflow: visible; }
+  html[data-admin-motion]::view-transition-group(room-list),
+  html[data-admin-motion]::view-transition-group(room-form) { z-index: 1; }
   html[data-admin-motion]::view-transition-old(room-scene),
   html[data-admin-motion]::view-transition-new(room-scene) {
     width: auto;

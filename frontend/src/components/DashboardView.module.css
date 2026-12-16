@@ -283,7 +283,7 @@
   flex: 1;
   height: 100%;
   position: relative;
-  background-color: #050508;
+  background-color: var(--room-background);
 }
 
 .viewportNormal {
