@@ -370,18 +370,17 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
     }
 
     // ─────────── Disk ───────────
-    if (looksLikeDisk(keyL, nameL) && !keyL.includes('vfs.fs.inode')) {
-      if (keyL.includes('pused') || (!keyL.includes('pfree') && isPercentUnit(units) && (nameL.includes('util') || nameL.includes('used')))) {
-        const isRoot =
-          keyL.includes('[/,pused]')
-          || keyL.includes('["/",pused]')
-          || keyL.includes('[c:,pused]')
-          || nameL.includes('root')
-          || nameL.includes('[/]')
-          || nameL.includes('c:');
-        pushCandidate(diskCandidates, asPercent(val, units), isRoot ? 100 : 50, { key, units, mode: 'percent' });
-      } else if (keyL.includes('pfree') || (isPercentUnit(units) && nameL.includes('free'))) {
-        pushCandidate(diskCandidates, 100 - asPercent(val, units), 40, { key, units, mode: 'inverse' });
+    if ((looksLikeDisk(keyL, nameL) || keyL.startsWith('vmware.hv.datastore.size['))
+        && !keyL.includes('vfs.fs.inode')) {
+      const io = keyL.startsWith('vfs.dev.util[');
+      const volume = /(?:vfs\.fs|datastore)\.size\[/.test(keyL);
+      const root = /[,\[]\s*"?(?:\/|c:)"?,p(?:used|free)\]$/.test(keyL);
+      // A disk's busy time can be the first percentage returned, but is not space usage.
+      const score = io ? 10 : volume ? (root ? 110 : 85) : 50;
+      if (keyL.includes('pfree') || (!keyL.includes('pused') && isPercentUnit(units) && nameL.includes('free'))) {
+        pushCandidate(diskCandidates, 100 - asPercent(val, units), score, { key, units, mode: 'inverse' });
+      } else if (keyL.includes('pused') || (isPercentUnit(units) && (io || nameL.includes('util') || nameL.includes('used')))) {
+        pushCandidate(diskCandidates, asPercent(val, units), score, { key, units, mode: 'percent' });
       }
     }
 
@@ -478,8 +477,12 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
   if (disk) {
     sources.disk = disk.source;
     const key = disk.source.key.replace(/,p(?:used|free)\]$/i, ',total]');
-    const row = key !== disk.source.key && hostItems.find(it => itemKey(it) === key);
-    if (row && isByteUnit(unitsOf(row))) attachCapacity(disk.source, row);
+    if (key !== disk.source.key) {
+      const implicit = key.replace(/,total\]$/, ']');
+      const row = hostItems.find(it => itemKey(it) === key)
+        ?? hostItems.find(it => itemKey(it) === implicit && /total|capacity|總容量/i.test(it.name || ''));
+      if (row && isByteUnit(unitsOf(row))) attachCapacity(disk.source, row);
+    }
   }
   for (const source of [sources.netIn, sources.netOut]) {
     if (!source || !/^(?:bps|Bps|bits?\/s|bytes?\/s)$/.test(source.units ?? '')) continue;

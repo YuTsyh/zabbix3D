@@ -40,8 +40,9 @@ export function Usage({ metrics, zh, compact = false, device, hostId, hostName }
       window.removeEventListener('resize', hide);
     };
   }, [tip]);
+  const busyTime = metrics.sources?.disk?.key.startsWith('vfs.dev.util[');
   const labels = {
-    cpu: 'CPU', memory: zh ? '記憶體' : 'RAM', disk: zh ? '磁碟' : 'Disk',
+    cpu: 'CPU', memory: zh ? '記憶體' : 'RAM', disk: busyTime ? (zh ? '磁碟 I/O' : 'Disk I/O') : (zh ? '磁碟' : 'Disk'),
     netIn: zh ? '接收' : 'Inbound', netOut: zh ? '傳送' : 'Outbound',
   };
   const rows = (Object.keys(labels) as Field[]).flatMap(field => {
@@ -56,7 +57,8 @@ export function Usage({ metrics, zh, compact = false, device, hostId, hostName }
     const pair = (n: number) => capacity(n, source, rate, zh);
     const missing = rate ? (zh ? '未提供頻寬' : 'Link speed unavailable')
       : (zh ? '未提供總容量' : 'Capacity unavailable');
-    const detail = pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
+    const detail = field === 'disk' && busyTime ? reading + ' / 100%'
+      : pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
     return [{ field, name: labels[field], key: source?.key, rate, units, pct, reading, detail, pair, source }];
   });
   const available = rows.filter(row => row.key);
@@ -98,7 +100,7 @@ export function Usage({ metrics, zh, compact = false, device, hostId, hostName }
     </span>
     {tip && hint && !current && createPortal(
       <div className={css.usageTip} role="tooltip" style={{ left: tip.left, top: tip.top }} data-below={tip.below}>
-        <span>{hint.name} · {hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
+        <span>{hint.name} · {hint.field === 'disk' && busyTime ? (zh ? '忙碌率' : 'Busy time') : hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
         <strong>{hint.detail}</strong>
       </div>, document.body)}
     {current?.key && device && hostId && createPortal(

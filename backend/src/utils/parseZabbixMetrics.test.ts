@@ -245,3 +245,19 @@ test('VMs retain raw CPU without capacity and guest memory uses actual configure
   assert.equal(m.memory, 25);
   assert.equal(usageReading(m.sources.memory!, 4000), 50);
 });
+
+test('space beats disk busy time and VMware can omit the total mode', () => {
+  const busy = { key: 'vfs.dev.util[sda]', name: 'Disk utilization', units: '%', value: '2' };
+  const m = parseZabbixItemsToMetrics([busy,
+    { key: 'vfs.fs.size[/data,pused]', units: '%', value: '63' },
+    { key: 'vfs.fs.size[/data,total]', units: 'B', value: '8000' },
+  ]);
+  assert.equal(m.disk, 63);
+  assert.equal(m.sources.disk?.total, 8000);
+  const vm = parseZabbixItemsToMetrics([busy,
+    { key: 'vmware.hv.datastore.size[a,b,pfree]', units: '%', value: '25' },
+    { key: 'vmware.hv.datastore.size[a,b]', name: 'Total size', units: 'B', value: '5000' },
+  ]);
+  assert.equal(vm.disk, 75);
+  assert.equal(vm.sources.disk?.total, 5000);
+});
