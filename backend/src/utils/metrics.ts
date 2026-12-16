@@ -1,3 +1,4 @@
+import { demoMetrics } from '../services/demoTelemetry.js';
 /**
  * Shared metrics utilities for device status enrichment.
  * Consolidates logic previously duplicated across assets.ts and status.ts.
@@ -75,6 +76,7 @@ export function enrichDeviceWithStatus<T extends {
       status = (c.status as StatusSeverity) || 'UNKNOWN';
       try {
         parsed = JSON.parse(c.metrics);
+        if (hId.startsWith('demo:')) parsed = demoMetrics(hId, parsed);
       } catch {
         if (status === 'OK') status = 'UNKNOWN';
         parsed = { ...DEFAULT_UNKNOWN_METRICS };
@@ -103,6 +105,9 @@ export function enrichDeviceWithStatus<T extends {
         if (dDisk != null) disk = dDisk;
       }
 
+      cpu = sanitizeMetricPercent(parsed?.mapped?.cpu) ?? cpu;
+      memory = sanitizeMetricPercent(parsed?.mapped?.memory) ?? memory;
+      disk = sanitizeMetricPercent(parsed?.mapped?.disk) ?? disk;
       parsed = { ...parsed, cpu, memory, disk };
     }
     // Prefer device field (same index as host id), then name embedded in cache by sync

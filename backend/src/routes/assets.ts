@@ -1,3 +1,4 @@
+import { demoTick } from '../services/demoTelemetry.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { validateStoredRacks } from '../utils/rackPlacement.js';
 import { randomUUID } from 'node:crypto';
@@ -245,12 +246,13 @@ export default async function assetRoutes(app: FastifyInstance) {
   // --- ROOMS ENDPOINTS ---
   // data_version changes when another connection commits, including external imports.
   let observer: Database.Database | undefined;
+  let samples = false;
   const instanceId = randomUUID();
   app.addHook('onClose', async () => { observer?.close(); });
   app.get('/api/rooms', { preHandler: requireAuth as any }, async (request, reply) => {
     observer ??= new Database(resolveSqliteDatabaseUrl().slice(5), { readonly: true });
     const revision = observer.pragma('data_version', { simple: true });
-    const etag = `W/"${instanceId}-${revision}"`;
+    const etag = `W/"${instanceId}-${revision}-${samples ? demoTick() : 0}"`;
     reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
     if (request.headers['if-none-match'] === etag) return reply.code(304).send();
 
@@ -289,6 +291,8 @@ export default async function assetRoutes(app: FastifyInstance) {
     const caches = await prisma.zabbixStatusCache.findMany();
     const cacheMap = new Map(caches.map(c => [c.hostId, c]));
 
+    samples = caches.some(cache => cache.hostId.startsWith('demo:'));
+    if (samples) reply.header('ETag', `W/"${instanceId}-${revision}-${demoTick()}"`);
     return rooms.map(room => ({
       ...room,
       devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),

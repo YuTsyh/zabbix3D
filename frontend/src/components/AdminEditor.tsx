@@ -29,7 +29,7 @@ export default function AdminEditor({
   onSelectDeviceId,
   onSelectRoomId,
   selectedRoomId,
-  showAdmin,
+  showAdmin, syncConfigured, onConnection,
   forceTab = null,
   guideRow, previewRack, newRoomRequest,
   children,
@@ -424,7 +424,7 @@ export default function AdminEditor({
           )}
           {activeTab === 'zabbix' && (
             <div data-tour="admin-zabbix-list">
-              <ZabbixLeft
+              <ZabbixLeft rooms={rooms} refresh={onRefresh} hostState={hostState}
                 zabbixHosts={zabbixHosts}
                 zabbixSearch={zabbixSearch}
                 setZabbixSearch={setZabbixSearch}
@@ -519,7 +519,14 @@ export default function AdminEditor({
         )}
         {activeTab === 'zabbix' && (
           <div data-tour="admin-zabbix-form">
-            <ZabbixRight
+            <ZabbixRight syncConfigured={syncConfigured}
+              onConnection={enabled => {
+                setSelectedZabbixHostId(null);
+                setZabbixHosts([]);
+                setZabbixSearch('');
+                onConnection?.(enabled);
+                void fetchZabbixHosts();
+              }}
               rooms={rooms}
               zabbixHosts={zabbixHosts}
               selectedZabbixHostId={selectedZabbixHostId}

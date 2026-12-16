@@ -1,0 +1,69 @@
+// Stateless and deterministic. Live data and user-created hosts never enter this model.
+const roles = ['Switch', 'Compute', 'API', 'Worker', 'Storage'];
+const samples = [...['A','B','C'].flatMap(rack => roles.map(role => role + '-' + rack)),
+  'Demo-Web', 'Demo-Queue', 'Demo-Cache'];
+
+export const demoDirectory = samples.map((name, index) => {
+  const vm = index >= 15;
+  const role = vm ? name.slice(5) : name.split('-')[0];
+  const rack = vm ? 'A' : name.slice(-1);
+  const group = vm ? 'Virtual machines' : role === 'Switch' ? 'Network' : role === 'Storage' ? 'Storage' : 'Servers';
+  return {
+    sample: true, hostid: 'demo:' + name.toLowerCase(), host: name.toLowerCase() + '.example.invalid',
+    name, status: '0', hostgroups: [{ name: 'Demo / ' + group }],
+    tags: [{ tag: 'rack', value: rack }, { tag: 'role', value: role }, { tag: 'env', value: rack === 'C' ? 'test' : 'lab' }],
+    interfaces: [{ ip: '192.0.2.' + (index + 10), dns: name.toLowerCase() + '.example.invalid' }],
+  };
+});
+const hosts = new Map(demoDirectory.map((h, i) => [h.hostid, i]));
+const specs = [
+  ['system.cpu.util', 'CPU utilization', '%'],
+  ['vm.memory.size[pused]', 'Memory utilization', '%'],
+  ['vfs.fs.size[/,pused]', 'Disk utilization', '%'],
+  ['net.if.in[eth0]', 'Network traffic in', 'bps'],
+  ['net.if.out[eth0]', 'Network traffic out', 'bps'],
+  ['sensor.temp', 'Inlet temperature', '°C'],
+];
+
+export const demoTick = () => Math.floor(Date.now() / 30000) * 30;
+function reading(i: number, metric: number, t: number) {
+  const phase = i * 17 + metric * 13;
+  const wave = .59 * Math.sin(t * Math.PI / 43200 + phase / 12) + .2 * Math.cos(t / 2200 - phase)
+    + .14 * Math.sin(t / 490 + phase) + .07 * Math.sin(t / 80 + phase / 2);
+  const value = [
+    24 + i % 6 * 6 + wave * 21,
+    i === 16 ? 89 + wave * 3 : 35 + i % 5 * 8 + wave * 7,
+    i === 9 ? 96 + wave : 28 + i % 6 * 9 + wave * 1.6,
+    (i % 5 + 1) * (26 + 19 * wave) * 1e6,
+    (i % 3 + 1) * (15 + 10 * wave) * 1e6,
+    21 + i % 3 + wave * 2,
+  ][metric];
+  return Math.round(value * 10) / 10;
+}
+
+export function demoMetrics(host: string, cached: { problems?: Record<string, unknown>[] }, now = demoTick()) {
+  const index = hosts.get(host);
+  if (index == null) return cached;
+  const values = specs.map((_, id) => reading(index, id, now));
+  const items = specs.map(([key, name, units], id) => ({
+    name, key, units, numeric: true, value: String(values[id]),
+  }));
+  const problems: Record<string, unknown>[] = (cached.problems ?? []).map(p => ({ ...p, acknowledged: index === 16 }));
+  if (index === 9) problems.push({ name: 'Demo · Scheduled storage check', severity: 1, clock: now - 600,
+    eventid: host + '-maintenance', maintenance: true, suppressed: true, acknowledged: false });
+  return { ...cached, sample: true, cpu: values[0], memory: values[1], disk: values[2],
+    netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps',
+    items, problems, itemsTotal: items.length, itemsUsable: items.length, itemsStored: items.length };
+}
+
+export function demoHistory(host: string, key: string, hours: number, end = demoTick()) {
+  const index = hosts.get(host);
+  const metric = specs.findIndex(([name]) => name === key);
+  if (index == null || metric < 0) return null;
+  const intervals = hours === 1 ? 120 : hours === 24 ? 288 : 336;
+  const points = Array.from({ length: intervals + 1 }, (_, i) => {
+    const clock = end - (intervals - i) * (hours * 3600 / intervals);
+    return [clock, reading(index, metric, clock)];
+  });
+  return { points, sample: true, truncated: false, count: points.length };
+}

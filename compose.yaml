@@ -1,0 +1,34 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      TWIN_EMPTY: "${TWIN_EMPTY:-false}"
+      TWIN_LOGIN_FILE: /keys/first-login.txt
+      TWIN_ENV_FILE: /keys/server.env
+      ZABBIX_ALLOWED_ORIGINS: "${ZABBIX_ALLOWED_ORIGINS:-}"
+      ZABBIX_URL: "${ZABBIX_URL:-}"
+      ZABBIX_API_TOKEN: "${ZABBIX_API_TOKEN:-}"
+    volumes:
+      - inventory:/data
+      - secrets:/keys
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 4s
+      start_period: 30s
+      retries: 6
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${TWIN_PORT:-8080}:80"
+volumes:
+  inventory:
+  secrets:

@@ -7,6 +7,7 @@ import {
   type TopologyHop,
 } from '../utils';
 import { CableIcon, LightningIcon, PowerIcon } from './Icons';
+import ConnectionMap from './ConnectionMap';
 import styles from './DashboardView.module.css';
 
 interface UpstreamTopologyProps {
@@ -104,6 +105,7 @@ export default function UpstreamTopology({
   defaultExpanded = false,
 }: UpstreamTopologyProps) {
   const { language } = useLanguage();
+  const [mapOpen, setMapOpen] = useState(false);
   const [expanded, setExpanded] = useState(defaultExpanded);
 
   const index = useMemo(() => buildDeviceNameIndex(rooms), [rooms]);
@@ -181,6 +183,11 @@ export default function UpstreamTopology({
 
       {expanded && (
         <>
+          <button type="button" data-tour="open-map" className={styles.topoNode} onClick={() => setMapOpen(true)}>
+            {language === 'zh' ? '2D 連接圖與影響預覽' : '2D map & impact preview'} ↗
+          </button>
+          {mapOpen && <ConnectionMap zh={language === 'zh'} id={deviceId} index={index} cables={connections}
+            close={() => setMapOpen(false)} locate={onSelectDeviceId} />}
           <div className={styles.topoSelf} style={{ marginTop: 8 }}>
             <span className={styles.topoSelfLabel}>
               {language === 'zh' ? '這台設備' : 'This device'}

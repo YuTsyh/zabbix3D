@@ -3,10 +3,17 @@ import { useLanguage } from '../context/LanguageContext';
 import styles from './SystemLog.module.css';
 
 const labels: Record<string, [string, string]> = {
-  access: ['登入', 'Access'], assets: ['資產', 'Assets'], import: ['匯入', 'Import'], monitoring: ['監控', 'Monitoring'],
+  access: ['登入與帳號', 'Access'], assets: ['資產', 'Assets'], import: ['匯入', 'Import'], monitoring: ['監控', 'Monitoring'],
+  'account.create': ['新增帳號', 'Created account'], 'account.role': ['變更權限', 'Changed role'],
+  'account.disable': ['停用帳號', 'Disabled account'], 'account.enable': ['啟用帳號', 'Enabled account'],
+  'account.reset': ['重設密碼', 'Reset password'], 'account.password': ['變更密碼', 'Changed password'],
   login: ['登入成功', 'Signed in'], 'delete.room': ['刪除機房', 'Deleted room'], 'delete.rack': ['刪除機櫃', 'Deleted rack'],
   'delete.device': ['刪除設備', 'Deleted device'], 'delete.assetModel': ['刪除型號', 'Deleted model'],
   'import.replace': ['覆蓋匯入', 'Replaced inventory'], 'import.merge': ['合併匯入', 'Merged inventory'],
+  'assets.importHosts': ['批次匯入主機', 'Imported Zabbix hosts'],
+  'sync.mapping': ['更新監控項目對應', 'Updated metric mapping'],
+  'sync.connection': ['更新 Zabbix 連線', 'Updated Zabbix connection'],
+  'sync.disconnect': ['解除 Zabbix 連線', 'Disconnected Zabbix'],
   'sync.settings': ['更新同步設定', 'Updated sync settings'],
   'sync.failed': ['Zabbix 同步中斷', 'Zabbix sync failed'], 'sync.recovered': ['Zabbix 同步恢復', 'Zabbix sync recovered']
 };
@@ -70,7 +77,7 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
     <header><h2 id="system-log-title">{zh ? '系統日誌' : 'System log'}</h2>
       <button type="button" onClick={close}>{zh ? '關閉' : 'Close'} · Esc</button></header>
     {guided && <p className={styles.walkthrough}>{zh
-      ? '點選下方分類即可篩選。試試「登入」，由上往下查看最近登入的台北時間、帳號與來源 IP。按 Esc 回到使用手冊。'
+      ? '點選下方分類即可篩選。試試「登入與帳號」，由上往下查看最近登入的台北時間、帳號與來源 IP。按 Esc 回到使用手冊。'
       : 'Choose a category below. Try Access to see recent sign-ins, newest first, with Taipei time, account and source IP. Press Esc to return to the guide.'}</p>}
     <section>
       <div className={styles.categories} role="group" aria-label={zh ? '日誌分類' : 'Log categories'}>

@@ -576,64 +576,6 @@
   flex-shrink: 0;
 }
 
-/* 3D Viewport Help Overlay HUD */
-.helpOverlay {
-  position: absolute;
-  bottom: 20px;
-  right: 20px;
-  background: var(--surface-overlay);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-glass);
-  border-radius: 6px;
-  padding: 12px;
-  pointer-events: none;
-  max-height: calc(100% - 24px);
-  z-index: 2;
-  width: 240px;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-  font-family: var(--font-mono);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.helpOverlay[data-expanded="false"] { width: auto; padding: 2px; }
-.helpOverlay[data-expanded="false"] .helpRow { display: none; }
-.helpOverlay[data-expanded="false"] .helpTitle { border: 0; margin: 0; padding: 8px 10px; }
-.helpTitle {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  pointer-events: auto;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  letter-spacing: 1px;
-  font-weight: bold;
-  border-bottom: 1px solid var(--border-glass);
-  padding-bottom: 6px;
-  margin-bottom: 2px;
-}
-
-.helpRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.65rem;
-  line-height: 1.4;
-}
-
-.helpLabel {
-  color: var(--text-secondary);
-}
-
-.helpValue {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
 /* Top Control Bar Styles */
 .topControlBar {
   display: flex;
@@ -917,8 +859,6 @@
   .sidebarNormal .emptyState { min-height: 0; height: auto; padding: 0; gap: 4px; }
   .emptyState svg { display: none; }
   .emptyText { margin: 0; }
-  .helpOverlay { max-width: calc(100% - 24px); bottom: 10px; right: 10px; overflow-y: auto; pointer-events: auto; }
-  .helpOverlay[data-expanded="false"] .helpTitle { min-height: 36px; align-items: center; }
 }
 @media (max-height: 540px) {
   .dashboardContainer { overflow-y: auto; }
@@ -949,7 +889,6 @@
   .dashboardBody:has([data-tour="outlet-map"]) { min-height: 488px; }
 }
 
-.helpOverlay[hidden] { display: none; }
 @media (max-width: 760px) {
   /* Make space for both endpoints even when the toolbar would push the
      bottom of the canvas below the fold on a small phone. */

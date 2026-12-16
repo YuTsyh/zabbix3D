@@ -1,3 +1,4 @@
+import { demoDirectory, demoHistory } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { ZabbixClient } from '../services/zabbix.js';
@@ -5,15 +6,108 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { DEFAULT_UNKNOWN_METRICS, enrichDeviceWithStatus, resolveStatusSeverity } from '../utils/metrics.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { getZabbixSyncStatus } from '../plugins/zabbixSync.js';
-import { connectionInfo, defaults, limits, settingsKey, validOptions } from '../services/zabbixSettings.js';
+import { candidate, connectionKey, sealConnection, serverManaged } from '../services/zabbixConnection.js';
+import { metricMap, metricMapKey, validMap, defaults, limits, settingsKey, validOptions } from '../services/zabbixSettings.js';
+
+function probeFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+  return message.includes('timed out') ? 'timeout'
+    : /rejected|status (401|403)/.test(message) ? 'denied' : 'unreachable';
+}
+
 export default async function statusRoutes(app: FastifyInstance) {
 
   const access = { preHandler: requireAdmin };
+  const monitoring = () => new ZabbixClient({ ...app.monitoring.get(), timeoutMs: app.syncOptions().timeoutMs });
+  app.post('/api/admin/zabbix/diagnose', access, async (_, reply) => {
+    if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
+    return monitoring().diagnose();
+  });
+
+  app.get('/api/admin/zabbix/mapping', access, () => metricMap());
+  app.put('/api/admin/zabbix/mapping', access, async (request, reply) => {
+    if (!validMap(request.body)) return reply.code(400).send({ error: 'invalid' });
+    const key = metricMapKey, value = JSON.stringify(request.body);
+    await prisma.$transaction([
+      prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } }),
+      prisma.systemLog.create({ data: { category: 'monitoring', action: 'sync.mapping',
+        userId: request.user.id, username: request.user.username, ip: request.ip } }),
+    ]);
+    return request.body;
+  });
+
+  app.post('/api/devices/:id/history', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { key?: string; hours?: number };
+    const key = body?.key, hours = body?.hours;
+    if (typeof key !== 'string' || !hours || ![1,24,168].includes(hours)) return reply.code(400).send({ error: 'invalid' });
+    const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
+    const host = splitHostIds(device?.zabbixHostId)[0];
+    if (host?.startsWith('demo:')) {
+      const data = demoHistory(host, key, hours);
+      if (!data || !await prisma.zabbixStatusCache.findUnique({ where: { hostId: host }, select: { hostId: true } }))
+        return reply.code(404).send({ error: 'unknown' });
+      return data;
+    }
+    if (!host || !/^\d+$/.test(host) || !app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
+    const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
+    const cached = row && JSON.parse(row.metrics);
+    if (!cached?.items?.some((item: { key: string }) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
+    try {
+      const data = await monitoring().history(host, key, hours);
+      if (!data) return reply.code(404).send({ error: 'unknown' });
+      return data;
+    } catch { return reply.code(502).send({ error: 'unavailable' }); }
+  });
+
   function settings() {
-    return { ...connectionInfo(), options: app.syncOptions(), defaults: defaults(), limits };
+    return { ...app.monitoring.info(), options: app.syncOptions(), defaults: defaults(), limits };
   }
   app.get('/api/admin/zabbix', access, async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
+    return settings();
+  });
+
+  // A new destination always requires a new token. Never send stored credentials to a draft URL.
+  const path = '/api/admin/zabbix/connection';
+  const webAccess = { ...access, bodyLimit: 4096 };
+  for (const method of ['POST', 'PUT'] as const) {
+    app.route({ url: path, method, ...webAccess, async handler(request, reply) {
+      reply.header('Cache-Control', 'no-store');
+      if (serverManaged()) return reply.code(409).send({ error: 'managed' });
+      const body = request.body as { url?: unknown; token?: unknown; options?: unknown };
+      const next = candidate(body?.url, body?.token);
+      const options = body?.options;
+      if (!next || !validOptions(options)) return reply.code(400).send({ error: 'invalid' });
+      const started = Date.now();
+      let visible;
+      try {
+        visible = await new ZabbixClient({ ...next, timeoutMs: options.timeoutMs }).checkAccess();
+      } catch (error) {
+        return reply.code(502).send({ error: probeFailure(error) });
+      }
+      const probe = { visible, durationMs: Date.now() - started };
+      if (method === 'POST') return probe;
+      const encrypted = sealConnection(next);
+      const saved = await app.changeConnection(next, options, () => prisma.$transaction(async tx => {
+        for (const [key, value] of [[connectionKey, encrypted], [settingsKey, JSON.stringify(options)]]) {
+          await tx.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+        }
+        await tx.systemLog.create({ data: { category: 'monitoring', action: 'sync.connection',
+          userId: request.user.id, username: request.user.username, ip: request.ip } });
+      }));
+      if (!saved) return reply.code(409).send({ error: 'busy' });
+      return { ...settings(), ...probe };
+    } });
+  }
+  app.delete(path, access, async (request, reply) => {
+    if (serverManaged()) return reply.code(409).send({ error: 'managed' });
+    const saved = await app.changeConnection(undefined, app.syncOptions(), () => prisma.$transaction(async tx => {
+      await tx.appSetting.deleteMany({ where: { key: connectionKey } });
+      await tx.systemLog.create({ data: { category: 'monitoring', action: 'sync.disconnect',
+        userId: request.user.id, username: request.user.username, ip: request.ip } });
+    }));
+    if (!saved) return reply.code(409).send({ error: 'busy' });
     return settings();
   });
 
@@ -25,16 +119,13 @@ export default async function statusRoutes(app: FastifyInstance) {
       || Object.keys(body).some(k => k !== 'timeoutMs'))) || !validOptions(probe)) {
       return reply.code(400).send({ error: 'Invalid probe settings' });
     }
-    if (!connectionInfo().configured) return reply.code(409).send({ error: 'Not configured' });
+    if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'Not configured' });
     const started = Date.now();
     try {
-      const visible = await new ZabbixClient({ timeoutMs: probe.timeoutMs }).checkAccess();
+      const visible = await new ZabbixClient({ ...app.monitoring.get(), timeoutMs: probe.timeoutMs }).checkAccess();
       return { visible, durationMs: Date.now() - started };
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      const code = message.includes('timed out') ? 'timeout'
-        : /rejected|status (401|403)/.test(message) ? 'denied' : 'unreachable';
-      return reply.code(502).send({ error: code });
+      return reply.code(502).send({ error: probeFailure(error) });
     }
   });
 
@@ -53,11 +144,16 @@ export default async function statusRoutes(app: FastifyInstance) {
   });
 
   // GET /api/zabbix/hosts - Fetches all Zabbix hosts for mapping selection
-  app.get('/api/zabbix/hosts', { preHandler: requireAuth as any }, async (request, reply) => {
+  app.get('/api/zabbix/hosts', access, async (request, reply) => {
     try {
-      if (!connectionInfo().configured) return { hosts: [] };
-      const client = new ZabbixClient({ timeoutMs: app.syncOptions().timeoutMs });
-      const hosts = await client.fetchHosts();
+      if (!app.monitoring.info().configured) {
+        const devices = await prisma.device.findMany({ where: { zabbixHostId: { contains: 'demo:' } },
+          select: { zabbixHostId: true } });
+        const ids = new Set(devices.flatMap(d => splitHostIds(d.zabbixHostId)));
+        return { hosts: demoDirectory.filter(host => ids.has(host.hostid)) };
+      }
+      const client = new ZabbixClient({ ...app.monitoring.get(), timeoutMs: app.syncOptions().timeoutMs });
+      const hosts = await client.directory();
       return { hosts };
     } catch (err: any) {
       request.log.error({ err }, 'Zabbix host lookup failed');
@@ -136,13 +232,13 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/sync/zabbix/status — last sync success / error (ops diagnostics)
   app.get('/api/sync/zabbix/status', { preHandler: requireAuth as any }, async () => {
-    return { ...getZabbixSyncStatus(), intervalSec: app.syncOptions().intervalSec, configured: connectionInfo().configured };
+    return { ...getZabbixSyncStatus(), intervalSec: app.syncOptions().intervalSec, configured: app.monitoring.info().configured };
   });
 
   // POST /api/sync/zabbix - Trigger immediate sync job
   app.post('/api/sync/zabbix', { preHandler: requireAdmin as any }, async (request, reply) => {
     try {
-      if (!connectionInfo().configured) return reply.code(409).send({ error: 'Zabbix is not configured' });
+      if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'Zabbix is not configured' });
       await app.zabbixSync();
       return { status: 'success', sync: getZabbixSyncStatus() };
     } catch (err: any) {

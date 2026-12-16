@@ -109,11 +109,6 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
     step('operations button[data-device]', '打開一台設備', 'Inspect a device', '點設備名稱可定位到所在機房，再用左右箭頭切換上、下一台。', 'Select a device to locate it, then use the arrows to inspect its neighbours.'),
     step('handover', '交班摘要', 'Handover', '按這裡可預覽所有機房的摘要，確認後再複製。', 'Preview the summary for all rooms before copying.'),
   ],
-  nav3d: [
-    step('hint-rotate', '旋轉視角', 'Orbit', '在 3D 空白處按住滑鼠左鍵拖曳，從側面查看機櫃。', 'Drag with the left button on empty space to look around a rack.'),
-    step('hint-pan', '移動畫面', 'Pan', '按住右鍵拖曳，把要看的機櫃移到中央。', 'Drag with the right button to centre a rack.'),
-    step('hint-zoom', '拉近查看', 'Zoom', '滾動滑鼠滾輪，拉近看設備或拉遠看整間機房。', 'Use the scroll wheel to inspect a device or see the whole room.'),
-  ],
   select: [
     step('guide-device', '點選設備', 'Select a device', '點框內的設備面板，查看這台設備的資料。', 'Click the highlighted face to see this device’s details.'),
     step('info-header h4', '核對設備名稱', 'Check the device', '選取後先核對名稱，再看下方的型號與監控資料。', 'Check the name, then the model and monitoring data below.'),
@@ -237,7 +232,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
   zabbixAdmin: [
     step('admin-zabbix-list input', '搜尋主機', 'Find a host', '輸入名稱或 ID，點選結果可在右側查到已綁定的設備。', 'Search by name or ID. Select a result to review linked devices.'),
     step('admin-zabbix-form button', '同步狀態', 'Sync monitoring', '需要最新狀態時按同步。導覽不會觸發同步。', 'Request fresh status here. The tour does not start a sync.'),
-    step('api-settings', '展開 API 設定', 'Open API settings', '在這裡查看伺服器連線狀態並調整同步參數。', 'Review the server connection and adjust sync options.'),
+    step('api-settings', '展開 API 設定', 'Open API settings', '輸入 HTTPS 網址與唯讀權杖，按「驗證並儲存」套用。由伺服器管理時可調整同步參數。', 'Enter an HTTPS URL and read-only token, then verify and save. Server-managed connections allow sync tuning.'),
     step('api-test', '測試連線', 'Test connection', '確認主機讀取權限與回應時間。測試不會改動設備或觸發同步。', 'Check host access and latency without starting a sync.'),
     step('host-refresh', '更新主機清單', 'Refresh hosts', '新增主機後可重新載入清單，再用名稱搜尋。', 'Reload the list after adding a host, then search by name.'),
   ],
@@ -261,7 +256,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
 
 export function hasSpotlightTour(id: string): id is SpotlightTourId {
   // The interactive cable walkthrough uses live ports and a 3D camera, not a static selector.
-  if (id === 'cable3d') return true;
+  if (id === 'cable3d' || id === 'nav3d') return true;
   return Array.isArray(SPOTLIGHT_TOURS[id as SpotlightTourId])
     && (SPOTLIGHT_TOURS[id as SpotlightTourId]?.length ?? 0) > 0;
 }

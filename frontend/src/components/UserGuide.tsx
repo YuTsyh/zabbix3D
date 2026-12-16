@@ -37,7 +37,7 @@ interface UserGuideProps {
   cableNotice?: string | null;
   retryCables?: () => void;
   /** Start in-app spotlight tour for a guide page (parent closes modal + opens UI). */
-  onStartSpotlightTour?: (tourId: string) => void;
+  onStartSpotlightTour?: (tourId: string, replay?: boolean) => void;
 }
 
 const STATUS_LABELS: Record<string, { zh: string; en: string }> = {
@@ -416,6 +416,10 @@ export default function UserGuide({
                         {language === 'zh' ? '開啟日誌導覽' : 'Open log walkthrough'}
                       </button>
                     )}
+                    {onStartSpotlightTour && active.id === 'overview' && <button type="button" data-tour="tour-replay"
+                      className={styles.primaryBtn} onClick={() => onStartSpotlightTour('overview', true)}>
+                      {language === 'zh' ? '重播入門教學' : 'Replay introduction'}
+                    </button>}
                     {onStartSpotlightTour && hasSpotlightTour(active.id) && (
                       <div style={{ marginTop: 14 }}>
                         <button
@@ -429,10 +433,11 @@ export default function UserGuide({
                               : undefined
                           }
                         >
-                          {language === 'zh' ? '在畫面中顯示' : 'Show on screen'}
+                          {active.id === 'nav3d' ? (language === 'zh' ? '開始實際操作' : 'Practice in 3D') : language === 'zh' ? '在畫面中顯示' : 'Show on screen'}
                         </button>
                         <p style={{ margin: '8px 0 0', fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                          {active.id === 'cable3d'
+                          {active.id === 'nav3d' ? (language === 'zh' ? '在目前機房練習三種手勢，按 Esc 還原視角。' : 'Practice three gestures in this room. Esc restores your view.')
+                            : active.id === 'cable3d'
                             ? cableNotice || (language === 'zh' ? '用一條實際接線示範如何選取孔位、辨識兩端與解除固定。'
                               : 'Use a real connection to locate a port, trace both ends and unpin the cable.')
                             : language === 'zh' ? '點亮框或「下一步」跟著示範，按 Esc 結束。導覽不會修改資料。' : 'Click the highlight or Next to follow along. Esc exits. No data is changed.'}

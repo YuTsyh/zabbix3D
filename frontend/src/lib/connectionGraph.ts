@@ -1,0 +1,56 @@
+import { isNetworkPort, isPowerInputPort, isPowerOutletPort } from './cableGeometry';
+
+type Cable = { sourceDeviceId: string; targetDeviceId: string; sourcePort: string; targetPort: string };
+export type Edge = { id: string; kind: 'network' | 'feed' | 'load'; local: string; peer: string };
+type Graph = Map<string, Edge[]>;
+
+export function buildGraph(cables: Cable[]) {
+  const graph: Graph = new Map();
+  function add(from: string, id: string, local: string, peer: string) {
+    const kind = isNetworkPort(local) && isNetworkPort(peer) ? 'network'
+      : isPowerOutletPort(local) && isPowerInputPort(peer) ? 'load'
+      : isPowerInputPort(local) && isPowerOutletPort(peer) ? 'feed' : null;
+    if (!kind || !id || !from || id === from) return;
+    const list = graph.get(from) ?? [];
+    list.push({ id, local, peer, kind });
+    graph.set(from, list);
+  }
+  for (const wire of cables) {
+    const { sourceDeviceId: a, targetDeviceId: b, sourcePort: local, targetPort: peer } = wire;
+    add(a, b, local, peer);
+    add(b, a, peer, local);
+  }
+  return graph;
+}
+
+// Only structural reachability of recorded cables is known. A second input
+// sharing the same upstream source is not an independent path.
+function walk(graph: Graph, starts: string[], kind: Edge['kind'], visited = new Set<string>()) {
+  const queue = starts.slice();
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const edge of graph.get(id) ?? []) if (edge.kind === kind && !visited.has(edge.id)) queue.push(edge.id);
+  }
+  return visited;
+}
+
+export function impact(graph: Graph, id: string) {
+  const downstream = walk(graph, [id], 'load');
+  downstream.delete(id);
+  const sources = [...graph.keys()].filter(key => !graph.get(key)!.some(e => e.kind === 'feed'));
+  const surviving = walk(graph, sources, 'load', new Set([id]));
+  const lost = [...downstream].filter(key => !surviving.has(key));
+  const alternate = [...downstream].filter(key => surviving.has(key));
+  const seen = new Set([id]);
+  const segments: string[][] = [];
+  for (const edge of graph.get(id) ?? []) {
+    if (edge.kind !== 'network' || seen.has(edge.id)) continue;
+    const segment = walk(graph, [edge.id], 'network', new Set([id]));
+    segment.delete(id);
+    for (const key of segment) seen.add(key);
+    segments.push([...segment]);
+  }
+  return { lost, alternate, segments: segments.sort((a,b) => b.length - a.length) };
+}

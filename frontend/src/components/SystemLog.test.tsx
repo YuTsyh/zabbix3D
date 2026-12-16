@@ -22,7 +22,7 @@ it('loads events only when opened, filters by category and closes with the same 
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent(window, new Event('guide:open-system-log'));
   expect(await screen.findByRole('dialog')).toBeVisible();
-  expect(screen.getByText(/Try Access|試試「登入」/)).toBeVisible();
+  expect(screen.getByText(/Try Access|試試「登入與帳號」/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /Access|登入/ }));
   await waitFor(() => expect(fetcher.mock.calls.at(-1)?.[0]).toContain('category=access'));
 });

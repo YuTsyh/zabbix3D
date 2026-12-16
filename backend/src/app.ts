@@ -6,6 +6,7 @@ import authRoutes from './routes/auth.js';
 import { Prisma } from './generated/prisma/client.js';
 import assetRoutes from './routes/assets.js';
 import zabbixSyncPlugin from './plugins/zabbixSync.js';
+import bulkRoutes from './routes/bulk.js';
 import statusRoutes from './routes/status.js';
 import importExportRoutes from './routes/importExport.js';
 import guideRoutes from './routes/guide.js';
@@ -80,6 +81,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
 
   // Register status routes
   await app.register(statusRoutes);
+  await app.register(bulkRoutes);
 
   // Register import/export routes
   await app.register(importExportRoutes);

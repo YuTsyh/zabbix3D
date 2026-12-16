@@ -14,6 +14,8 @@ export interface AdminEditorProps {
   /** Currently viewed room id (for highlight) */
   selectedRoomId?: string | null;
   showAdmin: boolean;
+  syncConfigured?: boolean;
+  onConnection?: (enabled: boolean) => void;
   /** When set (e.g. guide tour), force left-rail tab */
   forceTab?: AdminTab | null;
   guideRow?: OperationRow;

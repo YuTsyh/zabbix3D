@@ -24,7 +24,7 @@ describe('spotlight tours', () => {
 
   test('all ordinary walkthroughs target individual controls or rows in both languages', () => {
     for (const feature of DEFAULT_GUIDE_FEATURES) {
-      if (feature.id === 'systemLog' || feature.id === 'cable3d') continue;
+      if (feature.id === 'systemLog' || feature.id === 'cable3d' || feature.id === 'nav3d') continue;
       const steps = SPOTLIGHT_TOURS[feature.id]!;
       expect(steps?.length, feature.id).toBeGreaterThan(0);
       for (const step of steps) {

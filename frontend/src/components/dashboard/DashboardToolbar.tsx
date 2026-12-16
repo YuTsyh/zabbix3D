@@ -13,6 +13,7 @@ export interface DashboardToolbarProps {
   syncingZabbix: boolean;
   language: 'en' | 'zh';
   canSync: boolean;
+  syncConfigured?: boolean;
   syncComplete: boolean;
   onSyncZabbix: () => void;
   previewSearch?: boolean;
@@ -41,6 +42,7 @@ export default function DashboardToolbar({
   onToggleLabels,
   syncingZabbix,
   canSync,
+  syncConfigured = true,
   language,
   syncComplete,
   onSyncZabbix,
@@ -105,7 +107,8 @@ export default function DashboardToolbar({
       {canSync && <div className={styles.topControlItem} data-tour="toolbar-sync" role="status">
         <button
           onClick={onSyncZabbix}
-          disabled={syncingZabbix}
+          disabled={syncingZabbix || !syncConfigured}
+          title={!syncConfigured ? (language === 'zh' ? '請先設定 Zabbix API' : 'Configure Zabbix API first') : undefined}
           className={`btn-cyber ${styles.syncButton}`}
           type="button"
           style={{
@@ -114,7 +117,7 @@ export default function DashboardToolbar({
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
-            cursor: 'pointer',
+            cursor: syncConfigured ? 'pointer' : 'default',
           }}
         >
           {syncingZabbix ? (
@@ -125,7 +128,7 @@ export default function DashboardToolbar({
           ) : (
             <>
               <RefreshIcon size={12} />
-              {syncComplete ? (language === 'zh' ? '已同步' : 'Synced') : t('syncZabbix')}
+              {!syncConfigured ? (language === 'zh' ? '未設定 Zabbix' : 'Zabbix not set') : syncComplete ? (language === 'zh' ? '已同步' : 'Synced') : t('syncZabbix')}
             </>
           )}
         </button>

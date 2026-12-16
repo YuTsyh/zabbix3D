@@ -1,3 +1,4 @@
+import accountRoutes from './accounts.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { verifyPassword } from '../utils/crypto.js';
@@ -16,6 +17,7 @@ const COOKIE_OPTIONS = {
 };
 
 export default async function authRoutes(app: FastifyInstance) {
+  await app.register(accountRoutes);
   app.get<{ Querystring: { before?: number; category?: string } }>('/api/admin/system-logs', {
     preHandler: requireAdmin,
     schema: { querystring: { type: 'object', properties: {
@@ -60,14 +62,15 @@ export default async function authRoutes(app: FastifyInstance) {
       }
 
       const match = await verifyPassword(password, user.passwordHash);
-      if (!match) {
+      if (!match || user.disabled) {
         return reply.code(401).send({ error: 'Invalid username or password' });
       }
 
       const token = app.jwt.sign({
         id: user.id,
         username: user.username,
-        role: user.role
+        role: user.role,
+        sessionVersion: user.sessionVersion
       }, { expiresIn: '24h' });
 
       try {

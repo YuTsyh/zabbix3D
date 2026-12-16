@@ -19,3 +19,6 @@
 .actions button:disabled { opacity: .5; cursor: default; }
 .box p[role="alert"] { color: var(--tone-error); }
 .box p[role="status"] { color: var(--tone-ok); }
+.box label.credential { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.credential small { overflow-wrap: anywhere; }
+.actions p { flex-basis: 100%; margin: 0; }

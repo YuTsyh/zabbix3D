@@ -39,6 +39,9 @@ export function hostSearchBlob(host: ZabbixHostLike): string {
     host.hostid != null ? String(host.hostid) : '',
     host.host != null ? String(host.host) : '',
     host.name != null ? String(host.name) : '',
+    ...(Array.isArray(host.interfaces) ? host.interfaces.flatMap(i => [i.ip, i.dns]) : []),
+    ...(Array.isArray(host.tags) ? host.tags.flatMap(i => [i.tag, i.value]) : []),
+    ...(Array.isArray(host.hostgroups ?? host.groups) ? ((host.hostgroups ?? host.groups) as {name: string}[]).map(g => g.name) : []),
   ];
   // Also keep a de-punctuated form so "192.0.2.35" matches "1920235" or partials
   const joined = parts.filter(Boolean).join(' ');

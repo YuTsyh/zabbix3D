@@ -42,9 +42,13 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
   preview?: boolean;
   problems: Alarm[]; zh: boolean; vms?: Set<string>; onOpen?: (id: string) => void;
 }) {
-  const [filter, setFilter] = useState<'alerts' | 'critical' | 'warning' | 'info'>('alerts');
+  const [filter, setFilter] = useState<'alerts' | 'critical' | 'warning' | 'info' | 'pending' | 'ack' | 'muted' | 'maintenance'>('alerts');
   const [limit, setLimit] = useState(2);
   const groups = {
+    pending: problems.filter(p => !p.acknowledged && !p.suppressed && p.severity >= 2),
+    ack: problems.filter(p => p.acknowledged),
+    maintenance: problems.filter(p => p.maintenance),
+    muted: problems.filter(p => p.suppressed),
     alerts: problems.filter(p => p.severity >= 2),
     critical: problems.filter(p => p.severity >= 4),
     warning: problems.filter(p => p.severity >= 2 && p.severity < 4),
@@ -65,6 +69,13 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
           {labels[key]} {groups[key].length}
         </button>)}
     </div>
+    {(groups.ack.length > 0 || groups.muted.length > 0 || groups.maintenance.length > 0) && <div className={css.line}>
+      {(['pending', 'ack', 'muted', 'maintenance'] as const).map((key,i) => !!groups[key].length &&
+        <button key={key} type="button" aria-pressed={active === key}
+          onClick={() => { setFilter(active === key ? 'alerts' : key); setLimit(2); }}>
+          {(zh ? ['待處理', '已確認', '已抑制', '維護中'] : ['Pending', 'Acknowledged', 'Suppressed', 'Maintenance'])[i]} {groups[key].length}
+        </button>)}
+    </div>}
     {entries.slice(0, limit).map(p => {
       const host = p._hostName || p._hostId;
       const jump = p._hostId && vms?.has(p._hostId) && onOpen;
@@ -77,6 +88,9 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
           </time>}
         </div>
         <div>{p.name}</div>
+        {p.acknowledged && <small>{zh ? '已確認 ' : 'Acknowledged '}</small>}
+        {p.maintenance && <small>{zh ? '主機維護中 ' : 'Host in maintenance '}</small>}
+        {p.suppressed && <small>{zh ? '已抑制' : 'Suppressed'}</small>}
         {jump ? <button className={css.link} type="button" onClick={() => onOpen(p._hostId!)}>
           {host} ↘
         </button> : host && <small>{host}</small>}

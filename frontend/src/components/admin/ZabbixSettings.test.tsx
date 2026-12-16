@@ -31,3 +31,45 @@ test('unconfigured server never offers a connection test', async () => {
   fireEvent.click(screen.getByText('Zabbix API'));
   expect(await screen.findByText('測試連線')).toBeDisabled();
 });
+
+test('web setup tests a draft, refreshes on save, clears the token and confirms disconnect', async () => {
+  const empty = { ...settings, source: 'none', configured: false, hasToken: false, origin: '' };
+  const endpoint = settings.origin + '/zabbix/api_jsonrpc.php';
+  const request = vi.fn().mockResolvedValueOnce(Response.json(empty))
+    .mockResolvedValueOnce(Response.json({ visible: true, durationMs: 17 }))
+    .mockResolvedValueOnce(Response.json({ ...settings, endpoint, source: 'web', visible: true }))
+    .mockResolvedValueOnce(Response.json(empty));
+  vi.stubGlobal('fetch', request);
+  const changed = vi.fn();
+  render(<ZabbixSettings zh={false} onConnection={changed} />);
+  fireEvent.click(screen.getByText('Zabbix API'));
+  const address = await screen.findByLabelText(/Zabbix URL/);
+  const field = screen.getByLabelText(/Read-only API token/);
+  fireEvent.change(address, { target: { value: settings.origin + '/zabbix/' } });
+  expect(screen.getByText('Verify and save')).toBeDisabled();
+  fireEvent.change(field, { target: { value: 'sample' } });
+  fireEvent.click(screen.getByText('Test connection'));
+  await screen.findByText('Connected · 17 ms');
+  expect(changed).not.toHaveBeenCalled();
+  expect(request.mock.calls[1][0]).toBe('/api/admin/zabbix/connection');
+  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ url: endpoint, token: 'sample', options });
+  fireEvent.click(screen.getByText('Verify and save'));
+  await screen.findByText('Connected and saved');
+  expect(field).toHaveValue('');
+  expect(changed).toHaveBeenCalledWith(true);
+  fireEvent.change(address, { target: { value: 'https://other.example.invalid' } });
+  expect(screen.getByText('Test connection')).toBeDisabled();
+  fireEvent.click(screen.getByText('Disconnect'));
+  expect(request).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByText('Confirm disconnect'));
+  await screen.findByText(/Disconnected/);
+  expect(request.mock.calls[3][1]).toEqual({ method: 'DELETE' });
+  expect(changed).toHaveBeenLastCalledWith(false);
+});
+test('environment-controlled connections never show a token field', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...settings, source: 'environment' })));
+  render(<ZabbixSettings zh={false} />);
+  fireEvent.click(screen.getByText('Zabbix API'));
+  await screen.findByText(/Server managed/);
+  expect(screen.queryByLabelText(/Read-only API token/)).toBeNull();
+});

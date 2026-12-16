@@ -504,5 +504,124 @@ test('Zabbix Client & Background Sync', async (t) => {
     assert.equal((await probe({})).statusCode, 409);
   });
 
-});
+  await t.test('web connection requires admin, checks before saving and keeps secrets out of responses and logs', async t => {
+    const { loadConnection, connectionKey } = await import('./zabbixConnection.js');
+    const { webEndpoint } = await import('./zabbixTransport.js');
+    delete process.env.ZABBIX_URL;
+    delete process.env.ZABBIX_API_TOKEN;
+    delete process.env.ZABBIX_ALLOWED_ORIGINS;
+    process.env.ZABBIX_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    const base = '/api/admin/zabbix';
+    const path = base + '/connection';
+    const cookie = async (username: string) => {
+      const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password: fixturePassword } });
+      return { cookie: login.headers['set-cookie'].toString().split(';')[0] };
+    };
+    const admin = await cookie('admin'), viewer = await cookie('viewer');
+    const url = 'https://monitor.example.invalid/zabbix/api_jsonrpc.php';
+    const token = randomBytes(32).toString('hex');
+    const body = { url, token, options: { intervalSec: 65, timeoutMs: 3000, batchSize: 8 } };
+    const send = (method: string, payload?: unknown) => app.inject({ url: path, method, headers: admin, payload });
+    const get = async () => (await app.inject({ url: base, headers: admin })).json();
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      assert.equal((await app.inject({ method, url: path, headers: viewer })).statusCode, 403);
+      assert.equal((await app.inject({ method, url: path })).statusCode, 401);
+    }
+    assert.equal((await app.inject({ url: '/api/zabbix/hosts', headers: viewer })).statusCode, 403);
+    for (const bad of ['http://example.invalid/api_jsonrpc.php', url + '?bad', url + '#bad',
+      'https://localhost/api_jsonrpc.php', 'https://127.0.0.1/api_jsonrpc.php', 'https://[::1]/api_jsonrpc.php',
+      'https://[::ffff:7f00:1]/api_jsonrpc.php', 'https://user@monitor/api_jsonrpc.php']) {
+      assert.equal(webEndpoint(bad), undefined);
+    }
+    process.env.ZABBIX_ALLOWED_ORIGINS = 'https://other.example.invalid';
+    assert.equal((await send('PUT', body)).statusCode, 400);
+    delete process.env.ZABBIX_ALLOWED_ORIGINS;
+    let failure = false;
+    t.mock.method(ZabbixClient.prototype, 'checkAccess', async function(this: any) {
+      assert.equal(this.web, true);
+      assert.equal(this.url, url);
+      if (failure) throw Error('rejected ' + this.token);
+      assert.equal(this.token, token);
+      return true;
+    });
+    assert.equal((await send('POST', body)).json().visible, true);
+    assert.equal((await get()).configured, false);
+    const result = await send('PUT', body);
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body.includes(token), false);
+    assert.equal((await get()).endpoint, url);
+    assert.deepEqual(app.syncOptions(), body.options);
+    const stored = await prisma.appSetting.findUniqueOrThrow({ where: { key: connectionKey } });
+    assert.ok(!stored.value.includes(token) && !stored.value.includes('monitor.example'));
+    assert.equal((await loadConnection()).get()?.token, token);
+    assert.ok(!JSON.stringify(await prisma.systemLog.findMany()).includes(token));
+    assert.equal((await send('PUT', { ...body, token: '' })).statusCode, 400);
+    failure = true;
+    assert.deepEqual((await send('PUT', { ...body, token: 'bad' })).json(), { error: 'denied' });
+    assert.equal((await loadConnection()).get()?.token, token);
+    assert.equal(app.monitoring.get().token, token);
+    process.env.ZABBIX_URL = url;
+    assert.equal((await get()).source, 'environment');
+    assert.equal((await send('DELETE')).statusCode, 409);
+    delete process.env.ZABBIX_URL;
+    process.env.ZABBIX_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+    assert.equal((await loadConnection()).info().configured, false);
+    assert.equal((await send('DELETE')).json().configured, false);
+    assert.equal((await loadConnection()).get(), undefined);
+  });
+  await t.test('directory, diagnostics, bulk creation, linking and device-scoped history', async () => {
+    process.env.ZABBIX_URL = 'https://monitor.example.invalid/api_jsonrpc.php';
+    process.env.ZABBIX_API_TOKEN = randomBytes(16).toString('hex');
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: fixturePassword } });
+    const headers = { cookie: login.headers['set-cookie'].toString().split(';')[0] };
+    const call = (path: string, payload?: unknown, method = 'POST') =>
+      app.inject({ method, url: '/api/' + path, headers, payload });
+    const now = Math.floor(Date.now() / 1000);
+    const hosts = ['711','712','713'].map((hostid, i) => ({
+      hostid, name: 'Sample ' + i, status: '0', hostgroups: [{ name: 'Lab' }], tags: [{ tag: 'zone', value: 'test' }],
+    }));
+    globalThis.fetch = async (_, init) => {
+      const { method, params } = JSON.parse(String(init?.body));
+      let result: any = [];
+      if (method === 'apiinfo.version') {
+        assert.ok(!('Authorization' in (init?.headers || {})));
+        result = '7.4.0';
+      }
+      if (method === 'host.get') result = hosts;
+      if (method === 'item.get') result = [{ hostid: '711', key_: 'custom.load', itemid: '81', value_type: '0', units: '%', lastvalue: '64', lastclock: String(now), name: 'load' }];
+      if (method === 'history.get') {
+        assert.deepEqual(params.itemids, ['81']);
+        assert.equal(params.time_till - params.time_from, 3600);
+        result = Array.from({ length: 800 }, (_, i) => ({ clock: now - i, value: i === 222 ? 95 : 22 }));
+      }
+      return Response.json({ result });
+    };
+    const base = 'admin/zabbix/';
+    const directory = (await call('zabbix/hosts', undefined, 'GET')).json();
+    assert.equal(directory.hosts[0].hostgroups[0].name, 'Lab');
+    const checks = (await call(base + 'diagnose')).json();
+    assert.deepEqual(checks.map((c: any) => c.state), ['7.4.0', 'ok', 'ok', 'empty', 'empty']);
+    const map = { cpu: 'custom.load', memory: '', disk: '' };
+    assert.equal((await call(base + 'mapping', map, 'PUT')).statusCode, 200);
+    assert.equal((await call(base + 'mapping', { ...map, disk: false }, 'PUT')).statusCode, 400);
+    const rows = hosts.map(h => ({ hostId: h.hostid, name: h.name }));
+    const input = { rows: rows.slice(0,2), room: 'Test room inventory', heightU: 2 };
+    assert.deepEqual((await call(base + 'import', input)).json(), { created: 2, linked: 0 });
+    assert.equal((await call(base + 'import', input)).statusCode, 409);
+    assert.equal((await call(base + 'import', { ...input, rows: [rows[2], rows[0]], room: 'Never made' })).statusCode, 409);
+    assert.equal(await prisma.room.count({ where: { name: 'Never made' } }), 0);
+    const created = await prisma.device.findMany({ where: { zabbixHostId: { in: ['711', '712'] } }, orderBy: { uPosition: 'desc' } });
+    assert.deepEqual(created.map(d => d.uPosition), [41,39]);
+    const third = await prisma.device.create({ data: { name: 'SAMPLE 2', rackId: created[0].rackId, uPosition: 1, assetModelId: created[0].assetModelId } });
+    assert.deepEqual((await call(base + 'import', { rows: [{ ...rows[2], deviceId: third.id }] })).json(), { created: 0, linked: 1 });
+    await performSync();
+    const devicePath = 'devices/' + created[0].id;
+    assert.equal((await call(devicePath + '/status', undefined, 'GET')).json().metrics.cpu, 64);
+    const history = (await call(devicePath + '/history', { key: 'custom.load', hours: 1 })).json();
+    assert.equal(history.count, 800);
+    assert.ok(history.points.length <= 480 && history.points.some((p: number[]) => p[1] === 95));
+    assert.equal((await call(devicePath + '/history', { key: 'unrelated', hours: 1 })).statusCode, 404);
+    assert.equal((await call(devicePath + '/history', { key: 'custom.load', hours: -4 })).statusCode, 400);
+  });
 
+});

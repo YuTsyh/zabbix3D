@@ -114,8 +114,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
   }, [step, notice]);
 
   return <dialog ref={dialog} className={styles.root} aria-labelledby="guide-title" aria-describedby="guide-copy"
-    data-camera-demo={step.selector.includes('hint-')}
-    data-guide-selector={step.selector} data-ready={layout ? 'target' : missing || notice ? 'notice' : 'loading'}
+    data-guide-selector={step?.selector} data-ready={layout ? 'target' : missing || notice ? 'notice' : 'loading'}
     onCancel={e => { e.preventDefault(); onClose(); }}
     onKeyDown={e => {
       e.stopPropagation();
@@ -131,7 +130,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
           <>{index + 1} / {steps.length} · {last ? (zh ? '點亮框完成示範' : 'Click the highlight to finish')
             : (zh ? '點亮框繼續示範' : 'Click the highlight to continue')}</>}
       </div>
-      <h3 className={styles.cardTitle} id="guide-title">{zh ? step.titleZh : step.titleEn}</h3>
+      <h3 className={styles.cardTitle} id="guide-title">{zh ? step?.titleZh ?? '3D 視角操作' : step?.titleEn ?? '3D navigation'}</h3>
       <p className={styles.cardBody} id="guide-copy">{notice || (zh ? step.bodyZh : step.bodyEn)}
         {missing && <strong role="status">{zh ? '目前沒有符合的項目，可略過這一步。' : 'No matching item is visible. You can skip this step.'}</strong>}
       </p>

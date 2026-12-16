@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
-import { connectionInfo, defaults, loadOptions, type Options } from '../services/zabbixSettings.js';
+import { loadConnection, type WebConnection } from '../services/zabbixConnection.js';
+import { metricMap, overrideMetrics, defaults, loadOptions, type Options } from '../services/zabbixSettings.js';
 import fp from 'fastify-plugin';
 import { ZabbixClient } from '../services/zabbix.js';
 import { prisma } from '../prisma.js';
@@ -10,6 +11,8 @@ import { parseZabbixItemsToMetrics } from '../utils/parseZabbixMetrics.js';
 declare module 'fastify' {
   interface FastifyInstance {
     zabbixSync: () => Promise<void>;
+    monitoring: Awaited<ReturnType<typeof loadConnection>>;
+    changeConnection: (next: WebConnection | undefined, opts: Options, persist: () => Promise<void>) => Promise<boolean>;
     syncOptions: () => Options;
     rescheduleSync: (options: Options) => void;
   }
@@ -28,7 +31,7 @@ export type ZabbixSyncStatus = {
 };
 
 let activeSync: Promise<void> | undefined;
-let syncStatus: ZabbixSyncStatus = {
+const emptyStatus: ZabbixSyncStatus = {
   ok: true,
   lastSuccessAt: null,
   lastAttemptAt: null,
@@ -36,6 +39,8 @@ let syncStatus: ZabbixSyncStatus = {
   hostCount: 0,
   durationMs: null,
 };
+
+let syncStatus = { ...emptyStatus };
 
 export function getZabbixSyncStatus(): ZabbixSyncStatus {
   return { ...syncStatus };
@@ -55,12 +60,12 @@ async function recordSyncTransition(healthy: boolean) {
 }
 
 // Both scheduled and manual requests observe the same completion or failure.
-export function performSync(options = defaults()): Promise<void> {
-  activeSync ??= runSync(options).finally(() => { activeSync = undefined; });
+export function performSync(options = defaults(), connection?: WebConnection): Promise<void> {
+  activeSync ??= runSync(options, connection).finally(() => { activeSync = undefined; });
   return activeSync;
 }
 
-async function runSync(options: Options) {
+async function runSync(options: Options, connection?: WebConnection) {
   let hostCount = 0;
   const t0 = Date.now();
   syncStatus = {
@@ -68,7 +73,7 @@ async function runSync(options: Options) {
     lastAttemptAt: new Date().toISOString(),
   };
   try {
-    const client = new ZabbixClient({ timeoutMs: options.timeoutMs });
+    const client = new ZabbixClient({ ...connection, timeoutMs: options.timeoutMs });
 
     const devices = await prisma.device.findMany({
       where: { zabbixHostId: { not: null } },
@@ -76,7 +81,8 @@ async function runSync(options: Options) {
     });
 
     const hostIds = Array.from(
-      new Set(devices.flatMap((d) => splitHostIds(d.zabbixHostId)))
+      // Reserved sample IDs must never enter a live Zabbix request.
+      new Set(devices.flatMap(d => splitHostIds(d.zabbixHostId)).filter(id => !id.startsWith('demo:')))
     );
 
     if (hostIds.length === 0) {
@@ -92,13 +98,16 @@ async function runSync(options: Options) {
     }
 
     hostCount = hostIds.length;
+    const map = await metricMap();
     const problems = await client.fetchProblemsWithHosts(hostIds);
     const items = await client.fetchItems(hostIds, options.batchSize);
     const hostNameById = new Map<string, string>();
     const disabled = new Set<string>();
+    const maintenance = new Set<string>();
     let inventoryAvailable = false;
     try {
       for (const host of await client.fetchHosts(hostIds)) {
+        if (String(host.maintenance_status) === '1') maintenance.add(String(host.hostid));
         if (String(host.status) === '1') disabled.add(String(host.hostid));
         hostNameById.set(String(host.hostid), String(host.name || host.host || host.hostid));
       }
@@ -112,6 +121,8 @@ async function runSync(options: Options) {
     for (const problem of problems) {
       const summary = {
         eventid: problem.eventid,
+        acknowledged: String(problem.acknowledged) === '1',
+        suppressed: String(problem.suppressed) === '1',
         name: problem.name,
         severity: Number(problem.severity || 0),
         clock: Number(problem.clock || 0)
@@ -132,14 +143,15 @@ async function runSync(options: Options) {
     }
 
     const upsertPromises = hostIds.map((hostId) => {
-      const hostProblems = problemsByHost.get(hostId) ?? [];
+      const hostProblems = (problemsByHost.get(hostId) ?? []).map(p => ({ ...p, maintenance: maintenance.has(hostId) }));
       const severity = hostProblems.reduce((highest, problem) => Math.max(highest, problem.severity), 0);
 
       const hostItems = hostItemsMap[hostId] || [];
       // Drop empty / not-supported / disabled / never-collected before parse + store
       const { usable: usableItems, counts: itemFilterCounts } = filterZabbixItems(hostItems);
       // Parse from usable set only (still full usable list, not the capped store list)
-      const { cpu, memory, disk, netIn, netOut, netInUnits, netOutUnits } = parseZabbixItemsToMetrics(usableItems);
+      const mapped = overrideMetrics(map, usableItems);
+      const { cpu, memory, disk, netIn, netOut, netInUnits, netOutUnits } = { ...parseZabbixItemsToMetrics(usableItems), ...mapped };
 
       // Store capped list for UI key browser (only items with real values).
       // Pin telemetry-critical keys first so re-parse from cache can recover bars.
@@ -172,11 +184,12 @@ async function runSync(options: Options) {
         return s;
       };
       const sortedItems = usableItems
-        .map(item => ({ item, score: itemScore(item) }))
+        .map(item => ({ item, score: Object.values(map).includes(item.key_) ? 1000 : itemScore(item) }))
         .sort((a, b) => b.score - a.score);
       const rawItems = sortedItems.slice(0, MAX_STORED_ITEMS_PER_HOST).map(({ item }) => ({
         name: item.name,
         key: item.key_,
+        numeric: ['0', '3'].includes(String(item.value_type)),
         value: item.lastvalue,
         units: item.units,
       }));
@@ -190,7 +203,7 @@ async function runSync(options: Options) {
       const status = severity >= 4 ? 'CRITICAL' : severity >= 2 ? 'WARNING'
         : monitoringIssue ? 'UNKNOWN' : 'OK';
       const metricsPayload = {
-        monitoringIssue,
+        monitoringIssue, mapped,
         cpu,
         memory,
         disk,
@@ -247,19 +260,36 @@ async function runSync(options: Options) {
 }
 
 async function zabbixSyncPlugin(app: FastifyInstance) {
+  const connection = await loadConnection(process.env.NODE_ENV !== 'test');
+  let changing = false;
   let options = defaults();
   let timer: ReturnType<typeof setInterval> | undefined;
   function schedule(next: Options) {
     clearInterval(timer);
     options = { ...next };
-    if (!connectionInfo().configured || process.env.NODE_ENV === 'test') return;
+    if (!connection.info().configured || process.env.NODE_ENV === 'test') return;
     timer = setInterval(() => {
-      void performSync(options).catch(() => app.log.error('Zabbix background sync failed'));
+      if (!changing) void performSync(options, connection.get()).catch(() => app.log.error('Zabbix background sync failed'));
     }, options.intervalSec * 1000);
   }
   app.decorate('syncOptions', () => ({ ...options }));
   app.decorate('rescheduleSync', schedule);
-  app.decorate('zabbixSync', () => performSync(options));
+  app.decorate('monitoring', connection);
+  app.decorate('changeConnection', async (next: WebConnection | undefined, opts: Options, persist: () => Promise<void>) => {
+    if (activeSync || changing) return false;
+    changing = true;
+    try {
+      await persist();
+      connection.set(next);
+      syncStatus = { ...emptyStatus };
+      schedule(opts);
+      return true;
+    } finally { changing = false; }
+  });
+  app.decorate('zabbixSync', async () => {
+    if (changing) throw Error('Updating monitoring settings');
+    await performSync(options, connection.get());
+  });
   if (process.env.NODE_ENV !== 'test') {
     schedule(await loadOptions());
   }

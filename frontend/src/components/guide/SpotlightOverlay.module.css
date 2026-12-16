@@ -36,9 +36,6 @@
   background: transparent;
 }
 
-.root[data-camera-demo="true"] .hole {
-  box-shadow: 0 0 0 9999px rgba(2, 4, 12, 0.35);
-}
 .card {
   position: absolute;
   z-index: 2;

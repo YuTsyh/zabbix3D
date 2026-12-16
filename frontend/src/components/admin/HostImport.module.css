@@ -1,0 +1,14 @@
+.dialog { width: min(92vw, 580px); max-height: 88dvh; margin: auto; padding: 20px; background: var(--bg-primary, #111926); color: var(--text-primary); border: 1px solid var(--border-glass); border-radius: 14px; font-size: .88rem; }
+.dialog::backdrop { background: #020612ab; }
+.dialog p { margin: 10px 0; color: var(--text-secondary); line-height: 1.6; }
+.dialog p[role=alert] { color: var(--tone-error); }
+.dialog button, .dialog input:not([type=checkbox]), .dialog select { min-height: 36px; padding: 6px 10px; background: var(--surface-overlay); border: 1px solid var(--border-glass); border-radius: 6px; color: var(--text-primary); }
+.dialog button { cursor: pointer; }
+.dialog button:disabled { opacity: .5; cursor: default; }
+.actions, .rows label { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+.actions { flex-wrap: wrap; }
+.actions:last-child { justify-content: end; }
+.actions:last-child button:last-child { color: var(--color-neon); border-color: currentColor; }
+.rows { max-height: 36dvh; overflow-y: auto; margin: 10px 0; }
+.rows label { min-height: 38px; cursor: pointer; border-bottom: 1px solid var(--border-glass); overflow-wrap: anywhere; }
+.rows small { margin-left: auto; color: var(--text-secondary); }

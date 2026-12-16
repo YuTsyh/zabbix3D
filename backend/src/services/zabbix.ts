@@ -1,4 +1,7 @@
+import { webPost } from './zabbixTransport.js';
+
 interface ZabbixConfig {
+  web?: boolean;
   url?: string;
   token?: string;
   /** Request timeout ms (default 25000) */
@@ -7,10 +10,12 @@ interface ZabbixConfig {
 
 export class ZabbixClient {
   private url: string;
+  private web: boolean;
   private token: string;
   private timeoutMs: number;
 
   constructor(config: ZabbixConfig = {}) {
+    this.web = config.web === true;
     this.url = config.url || process.env.ZABBIX_URL || '';
     this.token = config.token || process.env.ZABBIX_API_TOKEN || '';
     const timeout = config.timeoutMs ?? Number(process.env.ZABBIX_TIMEOUT_MS);
@@ -27,7 +32,7 @@ export class ZabbixClient {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (this.token) {
+    if (this.token && method !== 'apiinfo.version') {
       headers.Authorization = `Bearer ${this.token}`;
     }
 
@@ -42,7 +47,7 @@ export class ZabbixClient {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
-      response = await fetch(this.url, {
+      response = this.web ? await webPost(this.url, headers, JSON.stringify(body), controller.signal) : await fetch(this.url, {
         method: 'POST',
         redirect: 'error',
         headers,
@@ -55,8 +60,14 @@ export class ZabbixClient {
 
       const data = await response.json() as { error?: unknown; result?: unknown };
       if (data?.error) throw new Error(`Zabbix rejected ${method}`);
+      if (method === 'apiinfo.version' && typeof data?.result === 'string' && /^\d+\.\d+(?:\.\d+)?$/.test(data.result))
+        return [{ version: data.result }];
       if (!Array.isArray(data?.result)) throw new Error(`Invalid result for ${method}`);
       for (const row of data.result) {
+        if (method === 'history.get') {
+          if (!row || !Number.isFinite(Number(row.clock)) || !Number.isFinite(Number(row.value))) throw Error('Invalid history');
+          continue;
+        }
         const id = method === 'problem.get' ? row?.objectid : method === 'trigger.get' ? row?.triggerid : row?.hostid;
         if (typeof id !== 'string' || !id.trim()
           || (method === 'problem.get' && !/^[0-5]$/.test(String(row.severity)))
@@ -77,21 +88,80 @@ export class ZabbixClient {
     }
   }
 
+  async diagnose() {
+    const methods = ['apiinfo.version', 'host.get', 'item.get', 'trigger.get', 'problem.get'] as const;
+    return Promise.all(methods.map(async method => {
+      try {
+        const result = await this.request(method, method === 'apiinfo.version' ? {}
+          : method === 'trigger.get' ? { output: ['triggerid'], selectHosts: ['hostid'], limit: 1 }
+          : method === 'problem.get' ? { output: ['objectid', 'severity'], limit: 1 }
+          : { output: method === 'host.get' ? ['hostid'] : ['hostid', 'key_'], limit: 1 });
+        return { method, state: method === 'apiinfo.version' ? result[0].version : result.length ? 'ok' : 'empty' };
+      } catch (error) {
+        return { method, state: error instanceof Error && /rejected|401|403/.test(error.message) ? 'denied' : 'failed' };
+      }
+    }));
+  }
+
+  async history(hostId: string, key: string, hours: number) {
+    const items = await this.request('item.get', {
+      output: ['itemid', 'hostid', 'key_', 'value_type'], hostids: [hostId], filter: { key_: key }, limit: 1,
+    });
+    const item = items[0];
+    if (!item || String(item.hostid) !== hostId || item.key_ !== key || !['0','3'].includes(String(item.value_type))
+        || !/^\d+$/.test(String(item.itemid))) return null;
+    const end = Math.floor(Date.now() / 1000), start = end - hours * 3600;
+    const history = await this.request('history.get', {
+      history: Number(item.value_type), itemids: [item.itemid], time_from: start, time_till: end,
+      output: ['clock', 'value'], sortfield: 'clock', sortorder: 'DESC', limit: 12001,
+    });
+    const points = history.slice(0, 12000).reverse().map(p => [Number(p.clock), Number(p.value)])
+      .filter(([clock, v]) => clock >= start && clock <= end && Number.isFinite(v));
+    // Keep both extrema per time bucket so short spikes remain visible.
+    const step = Math.ceil(points.length / 240);
+    const samples: number[][] = [];
+    for (let i = 0; i < points.length; i += step) {
+      const bucket = points.slice(i, i + step);
+      const lo = bucket.reduce((a, b) => a[1] <= b[1] ? a : b);
+      const hi = bucket.reduce((a, b) => a[1] >= b[1] ? a : b);
+      samples.push(...(lo === hi ? [lo] : [lo, hi].sort((a, b) => a[0] - b[0])));
+    }
+    return { points: samples, truncated: history.length > 12000, count: points.length };
+  }
+
   async checkAccess() {
     const hosts = await this.request('host.get', { output: ['hostid'], limit: 1 });
     return hosts.length > 0;
   }
 
+  async directory() {
+    const params = {
+      output: ['hostid', 'host', 'name', 'status', 'maintenance_status'],
+      selectTags: ['tag', 'value'], selectInterfaces: ['ip', 'dns'],
+    };
+    try {
+      return await this.request('host.get', { ...params, selectHostGroups: ['name'] });
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes('rejected')) throw error;
+      // Older servers expose groups under the legacy selector.
+      try { return await this.request('host.get', { ...params, selectGroups: ['name'] }); }
+      catch (legacy) {
+        if (!(legacy instanceof Error) || !legacy.message.includes('rejected')) throw legacy;
+        return this.fetchHosts();
+      }
+    }
+  }
+
   async fetchHosts(hostIds?: string[]) {
     return this.request('host.get', {
       ...(hostIds ? { hostids: hostIds } : {}),
-      output: ['hostid', 'host', 'name', 'status'],
+      output: ['hostid', 'host', 'name', 'status', 'maintenance_status'],
     });
   }
 
   async fetchProblems(params: any = {}) {
     return this.request('problem.get', {
-      output: ['eventid', 'objectid', 'severity', 'name', 'clock'],
+      output: ['eventid', 'objectid', 'severity', 'name', 'clock', 'acknowledged', 'suppressed'],
       source: 0,
       object: 0,
       ...params,

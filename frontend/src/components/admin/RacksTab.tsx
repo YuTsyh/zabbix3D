@@ -3,6 +3,26 @@ import { CloseIcon } from '../Icons';
 import styles from '../AdminEditor.module.css';
 import type { RackFormState } from './adminTypes';
 
+export function capacity(rack: { heightU: number; devices?: { uPosition: number; assetModel?: { heightU: number } }[] }) {
+  let used = 0, largest = 0, top = 0;
+  const ranges = (rack.devices || []).map(d => [d.uPosition, d.uPosition + (d.assetModel?.heightU || 1) - 1])
+    .sort((a, b) => a[0] - b[0]);
+  for (const [start, end] of ranges) {
+    if (start < 1 || start > rack.heightU) continue;
+    largest = Math.max(largest, start - top - 1);
+    used += Math.max(0, Math.min(end, rack.heightU) - Math.max(start - 1, top));
+    top = Math.max(top, end);
+  }
+  return { free: rack.heightU - used, largest: Math.max(largest, rack.heightU - top) };
+}
+
+function RackCapacity({ rack, zh }: { rack: Parameters<typeof capacity>[0]; zh: boolean }) {
+  const { free, largest } = capacity(rack);
+  return <div className={styles.listItemMeta}>
+    {zh ? '可用 ' : 'Free '}{free}/{rack.heightU}U · {zh ? '最大連續 ' : 'Largest block '}{largest}U
+  </div>;
+}
+
 export interface RacksLeftProps {
   allRacks: any[];
   editingRackId: string | null;
@@ -44,7 +64,8 @@ export function RacksLeft({
             <div className={styles.listItemName}>
               {rack.name}
             </div>
-            <div className={styles.listItemMeta}>{rack.roomName} | Coordinates: ({rack.x}m, {rack.y}m) | {rack.heightU}U | {(rack.devices || []).length} {language === 'zh' ? '設備' : 'devices'}</div>
+            <div className={styles.listItemMeta}>{rack.roomName} · {(rack.devices || []).length} {language === 'zh' ? '設備' : 'devices'}</div>
+            <RackCapacity rack={rack} zh={language === 'zh'} />
           </div>
           <div className={styles.listActions} style={{ display: 'flex', gap: '4px' }}>
             <button

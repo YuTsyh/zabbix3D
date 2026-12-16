@@ -112,6 +112,7 @@ export interface DeviceData {
     netIn: number | null;
     netOut: number | null;
     problems?: Array<{
+      acknowledged?: boolean; suppressed?: boolean; maintenance?: boolean;
       name: string;
       severity: number;
       clock: number;
@@ -120,6 +121,7 @@ export interface DeviceData {
       _hostId?: string;
     }> | null;
     items?: Array<{
+      numeric?: boolean;
       name: string;
       key: string;
       value: string;

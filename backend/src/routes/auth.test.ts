@@ -165,6 +165,65 @@ test('auth routes', async (t) => {
     assert.equal(second.nextBefore, null);
   });
 
+  await t.test('Account administration, session revocation and access logs', async () => {
+    const path = '/api/admin/accounts';
+    const login = (username: string, password = fixturePassword) =>
+      app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password } });
+    const cookie = (res: any) => res.headers['set-cookie'].split(';')[0];
+    const admin = cookie(await login('admin'));
+    const call = (token: string, method = 'GET', url = path, payload?: object) =>
+      app.inject({ method, url, headers: { cookie: token }, payload });
+    const list = async () => (await call(admin)).json();
+    const me = (await list()).find((u: any) => u.username === 'admin');
+    assert(me.lastLogin && !me.disabled);
+    assert.equal((await app.inject({ url: path })).statusCode, 401);
+    for (const patch of [{ disabled: true }, { role: 'VIEWER' }, { password: fixturePassword }]) {
+      assert.equal((await call(admin, 'PATCH', path + '/' + me.id, { sessionVersion: 0, ...patch })).statusCode, 403);
+    }
+    const create = { username: 'ops-test', password: fixturePassword };
+    for (const bad of [{ role: 'ROOT' }, { username: ' ' }, { password: 'short' }]) {
+      assert.equal((await call(admin, 'POST', path, { ...create, ...bad })).statusCode, 400);
+    }
+    assert.equal((await call(admin, 'POST', path, create)).statusCode, 201);
+    assert.equal((await call(admin, 'POST', path, create)).statusCode, 409);
+    const target = (await list()).find((u: any) => u.username === create.username);
+    assert.equal(target.role, 'VIEWER');
+    assert.equal(target.lastLogin, null);
+    assert(!JSON.stringify(await list()).includes('password'));
+    const url = path + '/' + target.id;
+    const patch = (sessionVersion: number, data: object) => call(admin, 'PATCH', url, { sessionVersion, ...data });
+    const viewer = cookie(await login(create.username));
+    assert.equal((await call(viewer)).statusCode, 403);
+    assert.equal((await call(viewer, 'POST', path, create)).statusCode, 403);
+    assert.equal((await call(viewer, 'PATCH', url, { role: 'ADMIN', sessionVersion: 0 })).statusCode, 403);
+    assert.equal((await patch(0, { role: 'ADMIN', disabled: false })).statusCode, 400);
+    assert.equal((await patch(0, { disabled: true })).statusCode, 200);
+    assert.equal((await login(create.username)).statusCode, 401);
+    assert.equal((await patch(0, { disabled: false })).statusCode, 409);
+    assert.equal((await patch(1, { disabled: false })).statusCode, 200);
+    assert.equal((await call(viewer, 'GET', '/api/auth/me')).statusCode, 401);
+    const fresh = cookie(await login(create.username));
+    assert.equal((await patch(2, { role: 'ADMIN' })).statusCode, 200);
+    assert.equal((await call(fresh)).statusCode, 401);
+    const otherAdmin = cookie(await login(create.username));
+    assert.equal((await call(otherAdmin)).statusCode, 200);
+    const replacement = randomBytes(18).toString('hex');
+    assert.equal((await patch(3, { password: replacement })).statusCode, 200);
+    assert.equal((await call(otherAdmin)).statusCode, 401);
+    assert.equal((await login(create.username)).statusCode, 401);
+    assert.equal((await patch(4, { role: 'VIEWER' })).statusCode, 200);
+    const self = cookie(await login(create.username, replacement));
+    const change = (currentPassword: string) => call(self, 'PUT', '/api/auth/password', { currentPassword, password: fixturePassword });
+    assert.equal((await change('incorrect')).statusCode, 403);
+    assert.equal((await change(replacement)).statusCode, 200);
+    assert.equal((await call(self, 'GET', '/api/auth/me')).statusCode, 401);
+    assert.equal((await login(create.username)).statusCode, 200);
+    const logs = await prisma.systemLog.findMany({ where: { action: { startsWith: 'account.' } }, orderBy: { id: 'asc' } });
+    assert.deepEqual(logs.map(e => e.action), ['create','disable','enable','role','reset','role','password'].map(a => 'account.' + a));
+    assert(logs.every(e => e.detail?.includes(create.username) && e.ip && e.userId));
+    assert(!JSON.stringify(logs).includes(replacement) && !JSON.stringify(logs).includes(fixturePassword));
+  });
+
   await t.test('Role changes invalidate existing cookies for dashboard and admin logs', async () => {
     const user = await prisma.user.findUniqueOrThrow({
       where: { username: 'admin' }, select: { id: true, username: true, role: true }

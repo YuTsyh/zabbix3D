@@ -4,6 +4,8 @@ import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, searchOperations, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Accounts } from './Accounts';
+import accountCss from './Accounts.module.css';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './DashboardView.module.css';
@@ -18,6 +20,7 @@ import DashboardToolbar from './dashboard/DashboardToolbar';
 import KeysSearchModal from './dashboard/KeysSearchModal';
 import { type PairingSource } from './dashboard/DeviceCablingPanel';
 import { LoadErrorBanner, ZabbixSyncBanner } from './DashboardBanners';
+import NavigationPractice, { needsPractice, practiceKey } from './guide/NavigationPractice';
 import UserGuide from './UserGuide';
 import SpotlightOverlay from './guide/SpotlightOverlay';
 import CableWalkthrough, { type CableStage } from './guide/CableWalkthrough';
@@ -28,7 +31,7 @@ import {
   tourAdminTab,
   tourNeedsAdmin,
   tourNeedsDevice,
-  deviceFace, firstFreeSlot, navigationPose, type SpotlightStep,
+  deviceFace, firstFreeSlot, type SpotlightStep,
   type SpotlightTourId,
 } from './guide/spotlightTypes';
 import { isPowerOutletPort } from '../lib/cableGeometry';
@@ -87,6 +90,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const operations = useMemo(() => buildOperations(rooms, day, days, devicesStatus), [rooms, day, days, devicesStatus]);
   const [loading, setLoading] = useState(true);
   const [newRoomRequest, setNewRoomRequest] = useState(0);
+  const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [isFallback, setIsFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,6 +110,15 @@ export default function DashboardView({ user }: DashboardViewProps) {
   pairingSourceRef.current = pairingSource;
   /** Upstream/network peer ids while 連接關係 is expanded */
   const [topologyRelatedIds, setTopologyRelatedIds] = useState<string[]>([]);
+  const [practice, setPractice] = useState<{
+    initial: CameraViewState | null; full: boolean; inspect?: boolean; deviceId?: string;
+  } | null>(null);
+  const [firstVisit, setFirstVisit] = useState(() => needsPractice(user.username));
+  const rememberTour = () => {
+    setFirstVisit(false);
+    try { localStorage.setItem(practiceKey(user.username), 'seen'); } catch { /* Private browsing */ }
+  };
+  const lessonRow = practice?.deviceId ? operations.byId.get(practice.deviceId) : undefined;
   const [showUserGuide, setShowUserGuide] = useState(false);
   const [guide, setGuide] = useState<{
     id: SpotlightTourId; slot?: ReturnType<typeof firstFreeSlot>; index: number; steps: SpotlightStep[]; deviceId?: string; notice?: string;
@@ -119,7 +132,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const previewKeys = (tour === 'panelKeys' || tour === 'panelPinned') && stage > 0;
   const demoPin = tour === 'panelPinned' && stage === 2 ? example?.device.metrics?.items?.[0]?.key : undefined;
   const previewQueue = tour === 'operations' || tour === 'statusBar';
-  const filter = tour === 'operations' ? (stage ? 'all' : 'priority') : tour === 'statusBar' ? 'CRITICAL' : queueFilter;
+  const filter = practice?.full ? (practice.inspect ? 'all' : 'priority') : tour === 'operations' ? (stage ? 'all' : 'priority') : tour === 'statusBar' ? 'CRITICAL' : queueFilter;
   const hoveredDevice = tour === 'hover' && stage ? example?.device : pointerDevice;
   // A guided preview never replaces the user's selection, pin, or inspection queue.
   const [cableTour, setCableTour] = useState<{
@@ -127,8 +140,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
   } | null>(null);
   const preview = cableTour ? operations.byId.get(cableTour.sample.deviceId) : example;
   const pendingSelection = (tour === 'select' && !stage) || tour === 'hover' || previewSearch;
-  const viewDevice = previewQueue ? null : pendingSelection ? selectedDevice : preview?.device ?? selectedDevice;
-  const viewRoom = previewSearch ? selectedRoom : preview?.room ?? selectedRoom;
+  const viewDevice = practice?.full ? lessonRow?.device ?? null : previewQueue ? null : pendingSelection ? selectedDevice : preview?.device ?? selectedDevice;
+  const viewRoom = lessonRow?.room ?? (previewSearch ? selectedRoom : preview?.room ?? selectedRoom);
   const viewPin = cableTour ? (cableTour.stage === 'trace' ? cableTour.sample.id : null) : pinnedCableId;
   const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -140,6 +153,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
   } | null>(null);
 
   const cameraStateRef = useRef<CameraViewState | null>(null);
+  useEffect(() => {
+    if (!firstVisit || loading || loadError || !selectedRoom || practice || isFallback || showAdmin || showUserGuide) return;
+    setFirstVisit(false);
+    setPractice({ full: true, initial: cameraStateRef.current });
+  }, [firstVisit, loading, loadError, selectedRoom, practice, isFallback, showAdmin, showUserGuide]);
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
 
@@ -428,17 +446,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
   }, [rooms, devicesStatus, selectedRoom?.id, isFallback, operations]);
 
   const [syncComplete, setSyncComplete] = useState(false);
-  const [hudExpanded, setHudExpanded] = useState(() => !window.matchMedia?.('(max-width: 760px)').matches);
   // Cancel stale status reads when an administrator starts a manual sync.
   const syncPoll = useRef<AbortController | null>(null);
   const manualSync = useRef(false);
-  useEffect(() => {
-    const narrow = window.matchMedia?.('(max-width: 760px)');
-    if (!narrow) return;
-    const resize = () => setHudExpanded(!narrow.matches);
-    narrow.addEventListener('change', resize);
-    return () => narrow.removeEventListener('change', resize);
-  }, []);
   useEffect(() => {
     if (!syncComplete) return;
     const timer = window.setTimeout(() => setSyncComplete(false), 4000);
@@ -622,7 +632,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const maxAge = Math.max(90, (zabbixSyncStatus?.intervalSec ?? 30) * 3);
   const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
-  const snapshot = isFallback ? (zh ? '示範資料' : 'Demo')
+  const hasSamples = operations.inventory.some(row => row.device.zabbixHostId?.includes('demo:'));
+  const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (zh ? '示範資料' : 'Sample data')
+    : isFallback ? (zh ? '示範資料' : 'Demo')
     : zabbixSyncStatus?.configured === false ? (zh ? '未設定 Zabbix' : 'Zabbix not configured')
     : (stale ? (zh ? '資料待更新' : 'Stale data') : lastSync ? 'Zabbix' : (zh ? '等待同步' : 'Sync pending'))
       + (lastSync ? ' · ' + taipeiTime(lastSync) : '');
@@ -695,22 +707,23 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
   const isAdmin = user?.role === 'ADMIN' && !isFallback;
   const adminForceTab = tour ? tourAdminTab(tour) : null;
-  const adminMode = (tour ? !!adminForceTab : showAdmin) && isAdmin && !cableTour;
-  const showHints = tour === 'nav3d' || hudExpanded;
+  const adminMode = (tour ? !!adminForceTab : showAdmin) && isAdmin && !cableTour && !practice?.full;
   const displayPins = example && example.id !== selectedDevice?.id
     ? parsePinnedMetricKeys(example.device.pinnedMetricKeys) : pinnedKeys;
 
   return (
-    <div className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
+    <div data-dashboard="" className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
       <header className={styles.dashboardHeader} data-tour="header">
         <div>
           <h2 className={`glow-text-neon ${styles.headerTitle}`}>
             {import.meta.env.VITE_APP_TITLE?.trim() || (language === 'zh' ? '機房 3D 監控' : 'Datacenter 3D Monitor')}
           </h2>
           <span className={styles.headerSubtitle}>
-            {isFallback ? (language === 'zh' ? '示範' : 'Demo')
+            {hasSamples ? (zh ? '含示範資料' : 'Includes demo data')
+              : isFallback ? (language === 'zh' ? '示範' : 'Demo')
               : stale ? (zh ? '資料待更新' : 'Stale data')
-              : (language === 'zh' ? '已連線' : 'Connected')} · {user?.username}
+              : (language === 'zh' ? '已連線' : 'Connected')} · <button type="button" className={accountCss.username}
+                title={zh ? '變更密碼' : 'Change password'} onClick={() => setAccounts('personal')}>{user.username}</button>
           </span>
         </div>
         <div className={styles.headerRight} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -749,6 +762,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
           >
             {language === 'en' ? '繁中' : 'EN'}
           </button>
+          {isAdmin && showAdmin && <button type="button" className="btn-cyber" onClick={() => setAccounts('manage')}>
+            {zh ? '帳號管理' : 'Accounts'}
+          </button>}
           {isAdmin && (
             <button
               type="button"
@@ -766,6 +782,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
           </button>
         </div>
       </header>
+      {accounts && (isAdmin || accounts === 'personal') && <Accounts zh={zh} username={user.username}
+        personal={accounts === 'personal'} close={() => setAccounts(null)} />}
 
       {authError && <div role="alert" className={styles.notice}>
         {language === 'zh' ? '登出失敗，請再試一次。' : authError}
@@ -784,6 +802,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
       </div>}
       {!loadError && rooms.length === 0 && <div className={styles.notice} role="status">
         {language === 'zh' ? '目前沒有機房資料' : 'No rooms configured'}
+        {firstVisit && !showAdmin && <>
+          <span>{isAdmin ? (zh ? '先建立機房，或到管理 → Zabbix 匯入主機。建立後會開啟操作教學。' : 'Create a room or import hosts in Admin → Zabbix to start the tour.')
+            : (zh ? '請管理員先建立機房，之後可從說明重播教學。' : 'Ask an admin to create a room, then replay the introduction from Help.')}</span>
+          <button className="btn-cyber" onClick={rememberTour}>{zh ? '跳過教學' : 'Skip tour'}</button>
+        </>}
         {isAdmin && !showAdmin && <button className="btn-cyber" onClick={() => {
           setNewRoomRequest(n => n + 1);
           setShowAdmin(true);
@@ -839,7 +862,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         }}
         showDeviceLabels={showDeviceLabels}
         onToggleLabels={setShowDeviceLabels}
-        canSync={isAdmin}
+        canSync={isAdmin} syncConfigured={zabbixSyncStatus?.configured}
         syncComplete={syncComplete && !zabbixSyncStatus?.lastError}
         language={language}
         syncingZabbix={syncingZabbix}
@@ -860,11 +883,18 @@ export default function DashboardView({ user }: DashboardViewProps) {
             {!viewDevice && rooms.length > 0 && (
               <OperationsPanel zh={zh} data={operations} filter={filter} days={days}
                 onReorder={isAdmin ? fetchDashboardData : undefined}
-                onOpen={row => openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
-                  contracts: queueFilter === 'contracts' || queueFilter === 'priority' })} onFilter={setQueueFilter} snapshot={snapshot} stale={stale} demo={isFallback} />
+                onOpen={row => {
+                  if (practice?.full) {
+                    setPractice({ ...practice, deviceId: row.id });
+                    setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
+                    return;
+                  }
+                  openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
+                  contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
+                }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} stale={stale} demo={isFallback} />
             )}
             {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
-              onBack={() => showQueue(queueFilter, true)}
+              onBack={() => practice?.full ? setPractice({ ...practice, deviceId: undefined, inspect: false }) : showQueue(queueFilter, true)}
               onLocate={() => setCameraRequest({ roomId: selectedRow.room.id, view: deviceView(selectedRow) })}
               onHome={() => setCameraRequest({ roomId: selectedRow.room.id, view: null })}
               cycle={cursor >= 0 && visibleRows.length > 1 && !pairingSource ? {
@@ -889,7 +919,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
               allConnections={allConnections}
               outboundConnections={outboundConnections}
               inboundConnections={inboundConnections}
-              handleSelectDeviceById={handleSelectDeviceById}
+              handleSelectDeviceById={id => {
+                const row = operations.byId.get(id);
+                if (row) openRow(row);
+              }}
               onPickPairingPeer={handleSelectDeviceById}
               onPortsVisible={cableTour || guide ? undefined : setShowPorts}
               expandedVMs={tour === 'panelVm' && stage === 3
@@ -902,7 +935,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               onCreateConnection={handleCreateConnection}
               onDeleteConnection={handleDeleteConnection}
               pinnedCableId={viewPin}
-              onPinnedCableChange={cableTour ? () => {} : setPinnedCableId}
+              onPinnedCableChange={practice || cableTour ? () => {} : setPinnedCableId}
               onNotesSaved={(deviceId, notes) => {
                 // Update selection + rooms cache immediately so refresh does not wipe typing state
                 setSelectedDevice((prev) =>
@@ -970,7 +1003,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
             }
             handleSelectDeviceById(id);
           }}
-          showAdmin={adminMode}
+          showAdmin={adminMode} syncConfigured={zabbixSyncStatus?.configured}
+          onConnection={configured => {
+            syncPoll.current?.abort();
+            setZabbixSyncStatus({ configured, lastSuccessAt: null, lastError: null });
+          }}
           forceTab={adminForceTab} newRoomRequest={newRoomRequest}
           guideRow={tour === 'context' ? example : undefined}
           previewRack={guide?.slot && { rackId: guide.slot.rackId, uPosition: stage === 2 ? String(guide.slot.u) : '' }}
@@ -988,6 +1025,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 room={viewRoom}
                 selectedDevice={viewDevice}
                 onSelectDevice={(dev) => {
+                  if (practice) return;
                   // Floor/miss clear: never drop selection while connect-mode is active
                   // (pairing ends only via banner「取消」or successful「接上」).
                   if (!dev) {
@@ -1009,9 +1047,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 guideTarget={sceneTour && example && stage === (tour === 'drag3d' ? 1 : 0) ? deviceFace(example) : undefined}
                 guideWireId={cableTour && (cableTour.stage === 'trace' || cableTour.stage === 'compare')
                   ? cableTour.sample.id : undefined}
-                allowManipulate={adminMode && !guide}
+                allowManipulate={adminMode && !guide && !practice}
                 pinnedCableId={viewPin}
-                onPinnedCableChange={cableTour ? () => {} : setPinnedCableId}
+                onPinnedCableChange={practice || cableTour ? () => {} : setPinnedCableId}
                 onDeviceTransform={handleDeviceTransform}
                 extraRelatedDeviceIds={topologyRelatedIds}
                 showPorts={!cableTour && (showPorts || !!pairingSource || adminMode)}
@@ -1020,7 +1058,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             )}
 
             {/* Float over canvas — does not push toolbar/body layout */}
-            {pairingSource && !adminMode && !cableTour && (
+            {pairingSource && !adminMode && !cableTour && !practice && (
               <div className={styles.pairingOverlay} data-tour="pairing-banner" role="status">
                 <div>
                   <strong className={styles.pairingOverlayTitle}>
@@ -1045,46 +1083,15 @@ export default function DashboardView({ user }: DashboardViewProps) {
               </div>
             )}
 
-            <div hidden={!!cableTour || sceneTour} className={styles.helpOverlay} data-tour="help-hud" data-expanded={showHints}>
-              <button type="button" className={styles.helpTitle} aria-expanded={showHints}
-                onClick={() => setHudExpanded(open => !open)}>
-                {t('helpNavTitle')} <span aria-hidden="true">{showHints ? '−' : '+'}</span>
-              </button>
-              <div className={styles.helpRow} data-tour="hint-rotate">
-                <span className={styles.helpLabel}>{t('helpRotate')}</span>
-                <span className={styles.helpValue}>{t('helpRotateVal')}</span>
-              </div>
-              <div className={styles.helpRow} data-tour="hint-pan">
-                <span className={styles.helpLabel}>{t('helpPan')}</span>
-                <span className={styles.helpValue}>{t('helpPanVal')}</span>
-              </div>
-              <div className={styles.helpRow} data-tour="hint-zoom">
-                <span className={styles.helpLabel}>{t('helpZoom')}</span>
-                <span className={styles.helpValue}>{t('helpZoomVal')}</span>
-              </div>
-              <div className={styles.helpRow} style={{ borderTop: '1px dashed var(--border-glass)', marginTop: '4px', paddingTop: '4px' }}>
-                <span className={styles.helpLabel}>{t('helpSelect')}</span>
-                <span className={styles.helpValue} style={{ color: 'var(--color-neon)' }}>{t('helpSelectVal')}</span>
-              </div>
-              {adminMode && (
-                <>
-                  <div className={styles.helpRow}>
-                    <span className={styles.helpLabel}>{t('helpDragFloor')}</span>
-                    <span className={styles.helpValue}>{t('helpDragFloorVal')}</span>
-                  </div>
-                  <div className={styles.helpRow}>
-                    <span className={styles.helpLabel}>{t('helpDragRack')}</span>
-                    <span className={styles.helpValue}>{t('helpDragRackVal')}</span>
-                  </div>
-                </>
-              )}
-              <div className={styles.helpRow}>
-                <span className={styles.helpLabel}>{t('helpDeselect')}</span>
-                <span className={styles.helpValue}>{t('helpDeselectVal')}</span>
-              </div>
-            </div>
-
-            {hoveredDevice && (
+            {practice && selectedRoom && <NavigationPractice zh={zh} initial={practice.initial} camera={cameraStateRef} full={practice.full} hasDevices={operations.lists.all.length > 0}
+              preview={view => setCameraRequest({ roomId: selectedRoom.id, view })}
+              close={() => {
+                if (practice.full) rememberTour();
+                setCameraRequest({ roomId: selectedRoom.id, view: practice.initial });
+                setPractice(null);
+                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true }));
+              }} />}
+            {!practice && hoveredDevice && (
               <div data-tour="hover-info" style={{
                 position: tour === 'hover' ? 'absolute' : 'fixed',
                 left: tour === 'hover' ? '50%' : hoverMousePos.x + 15,
@@ -1144,12 +1151,20 @@ export default function DashboardView({ user }: DashboardViewProps) {
         canEdit={isAdmin}
         cableNotice={cableNotice}
         retryCables={connectionError && !isFallback ? refreshAllConnections : undefined}
-        onStartSpotlightTour={(tourId) => {
+        onStartSpotlightTour={(tourId, replay) => {
           if (!hasSpotlightTour(tourId)) return;
           if (tourNeedsAdmin(tourId) && !isAdmin) return;
 
           setShowUserGuide(false);
 
+          if (tourId === 'nav3d' || tourId === 'overview' && replay) {
+            if (selectedRoom && cameraStateRef.current) {
+              setPractice({ initial: cameraStateRef.current, full: !!replay });
+              setHoveredDevice(null);
+            } else setGuide({ id: tourId, index: 0, steps: [], camera: null, scroll: 0,
+              notice: zh ? '請先開啟機房再開始練習。' : 'Open a room before practicing.' });
+            return;
+          }
           if (tourId === 'cable3d') {
             if (!cableExample) return;
             const row = operations.byId.get(cableExample.deviceId)!;
@@ -1203,8 +1218,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
           setGuide({ id: tourId, steps, slot, index: 0, deviceId: row?.id, notice,
             camera: cameraStateRef.current, scroll: sidebar.current?.scrollTop ?? 0 });
           setHoveredDevice(null);
-          if (tourId === 'nav3d' && selectedRoom && cameraStateRef.current)
-            setCameraRequest({ roomId: selectedRoom.id, view: navigationPose(cameraStateRef.current, 0) });
           if (row && tourId !== 'search') setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
         }}
       />
@@ -1226,9 +1239,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
         notice={guide.notice}
         onStep={index => {
           setGuide({ ...guide, index });
-          if (tour === 'nav3d' && selectedRoom && guide.camera) {
-            setCameraRequest({ roomId: selectedRoom.id, view: navigationPose(guide.camera, index) });
-          }
           if (tour === 'search' && example) {
             setCameraRequest({ roomId: example.room.id, view: index === 2 ? deviceView(example) : guide.camera });
           }
@@ -1238,7 +1248,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         }}
         onClose={() => {
           setGuide(null);
-          if ((guide.deviceId || tour === 'nav3d') && selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: guide.camera });
+          if (guide.deviceId && selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: guide.camera });
           requestAnimationFrame(() => {
             if (sidebar.current) sidebar.current.scrollTop = guide.scroll;
             document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true });

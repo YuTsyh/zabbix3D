@@ -1,3 +1,4 @@
+import MetricHistory from './MetricHistory';
 import { useState } from 'react';
 import { OrderDialog } from '../OrderDialog';
 import css from '../OrderDialog.module.css';
@@ -26,9 +27,11 @@ export default function KeysSearchModal({
   onClose,
 }: KeysSearchModalProps) {
   const zh = language === 'zh';
+  const [historyKey, setHistoryKey] = useState('');
   const [limit, setLimit] = useState(50);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const items = selectedDevice.metrics?.items ?? [];
+  const history = items.find(i => i.numeric && i.key === historyKey);
   const term = keysSearchQuery.toLowerCase().trim();
   const results = items.filter(item => (!pinnedOnly || pinnedKeys.includes(item.key))
     && [item.name, item.key, item.value].some(value => String(value ?? '').toLowerCase().includes(term)));
@@ -47,6 +50,7 @@ export default function KeysSearchModal({
         {pinnedOnly ? '★ ' : '☆ '}{zh ? '只看釘選' : 'Pinned only'}
       </button>
     </header>
+    {history && <MetricHistory zh={zh} device={selectedDevice.id} item={history} />}
     {!results.length && <p>{zh ? '沒有符合的監控項目' : 'No matching items'}</p>}
     <ul className={css.list}>
       {results.slice(0, limit).map(item => {
@@ -55,7 +59,10 @@ export default function KeysSearchModal({
           <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(zh ? '釘選 ' : 'Pin ') + (item.name || item.key)}
             onClick={() => togglePinKey(item.key)}>{pinned ? '★' : '☆'}</button>
           <span>{item.name}<small>{item.key}</small></span>
-          <b className={css.value}>{formatMetricDisplay(item.value, item.units)}</b>
+          {item.numeric ? <button type="button" className={css.value} aria-pressed={historyKey === item.key}
+            aria-label={(zh ? '歷史趨勢 ' : 'History ') + item.name}
+            onClick={() => setHistoryKey(historyKey === item.key ? '' : item.key)}>
+            {formatMetricDisplay(item.value, item.units)} ↗</button> : <b className={css.value}>{formatMetricDisplay(item.value, item.units)}</b>}
         </li>;
       })}
       {results.length > limit && <li><button type="button" onClick={() => setLimit(limit + 50)}>
