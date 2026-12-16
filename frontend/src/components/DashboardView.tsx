@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { ThemeToggle } from '../context/ThemeContext';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
@@ -94,6 +95,26 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [newRoomRequest, setNewRoomRequest] = useState(0);
   const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
+  const adminTransition = useRef<ViewTransition | null>(null);
+  const toggleAdmin = () => {
+    const toggle = () => setShowAdmin(current => !current);
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      toggle();
+      return;
+    }
+    adminTransition.current?.skipTransition();
+    const root = document.documentElement;
+    root.dataset.adminMotion = showAdmin ? 'close' : 'open';
+    const transition = document.startViewTransition(() => flushSync(toggle));
+    adminTransition.current = transition;
+    const finish = () => {
+      if (adminTransition.current !== transition) return;
+      adminTransition.current = null;
+      delete root.dataset.adminMotion;
+    };
+    transition.finished.then(finish, finish);
+  };
+
   const [isFallback, setIsFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showPorts, setShowPorts] = useState(false);
@@ -800,7 +821,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
             <button
               type="button"
               data-tour="admin-toggle"
-              onClick={() => setShowAdmin(!showAdmin)}
+              onClick={toggleAdmin}
+              aria-expanded={showAdmin}
               className="btn-cyber"
               aria-label={showAdmin ? t('exitAdmin') : t('adminControl')}
               title={showAdmin ? t('exitAdmin') : t('adminControl')}

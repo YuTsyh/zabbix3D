@@ -324,3 +324,84 @@ html[data-theme="light"] :focus-visible { outline: 2px solid #00627a; outline-of
     animation-iteration-count: 1 !important;
   }
 }
+
+/* The WebGL surface changes size once. Animate the captured layers instead
+   of allocating a new drawing buffer for every intermediate panel width. */
+html[data-admin-motion] { view-transition-name: none; }
+html[data-admin-motion] [data-tour="viewport"] { view-transition-name: room-scene; }
+html[data-admin-motion] :is([data-tour="info-panel"], [data-tour="admin-left"]) { view-transition-name: room-list; }
+html[data-admin-motion] [data-tour="admin-right"] { view-transition-name: room-form; }
+html[data-admin-motion] [data-tour="header-help"] { view-transition-name: room-help; }
+html[data-admin-motion] [data-tour="header-theme"] { view-transition-name: room-theme; }
+html[data-admin-motion] [data-tour="header-font"] { view-transition-name: room-font; }
+html[data-admin-motion] [data-tour="header-lang"] { view-transition-name: room-lang; }
+html[data-admin-motion] [data-tour="admin-toggle"] { view-transition-name: room-toggle; }
+html[data-admin-motion] [data-tour="header-accounts"] { view-transition-name: room-accounts; }
+html[data-admin-motion]::view-transition { pointer-events: none; }
+html[data-admin-motion]::view-transition-group(*) {
+  animation-duration: 230ms;
+  animation-timing-function: cubic-bezier(.22,.75,.24,1);
+}
+html[data-admin-motion]::view-transition-image-pair(*) { overflow: clip; }
+html[data-admin-motion]::view-transition-old(*),
+html[data-admin-motion]::view-transition-new(*) {
+  mix-blend-mode: normal;
+  animation-duration: 160ms;
+  animation-timing-function: ease-out;
+}
+html[data-admin-motion]::view-transition-image-pair(room-list) {
+  background: var(--surface-overlay);
+}
+html[data-admin-motion]::view-transition-old(room-list) {
+  animation: room-list-in 65ms ease-in reverse both;
+}
+html[data-admin-motion]::view-transition-new(room-list) {
+  animation: room-list-in 145ms 65ms ease-out both;
+}
+html[data-admin-motion]::view-transition-old(room-toggle) { display: none; }
+html[data-admin-motion]::view-transition-new(room-toggle) {
+  animation: none;
+  object-fit: none;
+  object-position: right;
+}
+html[data-admin-motion]::view-transition-new(room-accounts) {
+  animation: room-list-in 125ms 105ms ease-out both;
+}
+html[data-admin-motion]::view-transition-old(room-accounts) {
+  animation: room-list-in 65ms ease-in reverse both;
+}
+html[data-admin-motion]::view-transition-new(room-form) {
+  animation: room-form-in 230ms cubic-bezier(.22,.75,.24,1) both;
+}
+html[data-admin-motion]::view-transition-old(room-form) {
+  animation: room-form-in 230ms cubic-bezier(.76,0,.78,.25) reverse both;
+}
+@keyframes room-list-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes room-form-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+@media (min-width: 761px) {
+  /* Center-crop the larger view as the form slides in or out. */
+  html[data-admin-motion]::view-transition-old(room-scene),
+  html[data-admin-motion]::view-transition-new(room-scene) {
+    width: auto;
+    height: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    animation: none;
+  }
+  html[data-admin-motion="open"]::view-transition-new(room-scene),
+  html[data-admin-motion="close"]::view-transition-old(room-scene) {
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  html[data-admin-motion]::view-transition-group(*) { animation-duration: 170ms; }
+  html[data-admin-motion]::view-transition-new(room-form) { animation: room-list-in 170ms ease-out; }
+  html[data-admin-motion]::view-transition-old(room-form) { animation: room-list-in 140ms ease-in reverse; }
+}
