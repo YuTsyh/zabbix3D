@@ -109,6 +109,7 @@ export interface DeviceData {
   pinnedMetricKeys?: string | string[] | null;
   status?: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
   metrics?: {
+    tables?: import('./dashboard/tableReadings').Snapshot[];
     custom?: number | null;
     unavailable?: string[];
     volumes?: (SummarySource & { label: string; value: number })[];

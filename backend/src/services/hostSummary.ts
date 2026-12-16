@@ -3,13 +3,48 @@ import { parseZabbixItemsToMetrics, usageReading, type ParsedHostMetrics, type U
 
 export type Choice = { key: string; name: string; units: string; value: string; numeric: boolean };
 type Rule = { key: string; mode: 'used' | 'free' | 'ratio' | 'available' | 'raw'; totalKey?: string; label?: string };
-export type Rules = Partial<Record<UsageField, Rule>>;
+type Table = {
+  title: string; digits: number; headers: string[];
+  rows: (string | { key: string })[][][];
+};
+export type Rules = Partial<Record<UsageField, Rule>> & { tables?: Table[] };
 export const fields = ['cpu', 'memory', 'disk', 'netIn', 'netOut', 'custom'] as const;
 export const rulesKey = (host: string) => 'zabbix.sources.v1.' + host;
 const validKey = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 2048 && !/[\r\n]/.test(v);
+function validTables(input: unknown): input is Table[] {
+  const text = (value: unknown, length: number) => typeof value === 'string' && value.length <= length;
+  return Array.isArray(input) && input.length <= 8 && input.every((table: Table) =>
+    table && Object.keys(table).every(k => ['title','digits','headers','rows'].includes(k))
+    && text(table.title, 80) && table.title.trim()
+    && Number.isInteger(table.digits) && table.digits >= 0 && table.digits <= 6
+    && Array.isArray(table.headers) && table.headers.length > 0 && table.headers.length <= 16
+    && table.headers.every(h => text(h, 64))
+    && Array.isArray(table.rows) && table.rows.length > 0 && table.rows.length <= 64
+    && table.rows.every(row => Array.isArray(row) && row.length === table.headers.length
+      && row.every(cell => Array.isArray(cell) && cell.length <= 33 && cell.every(part =>
+        text(part, 4096) || (part && typeof part === 'object' && Object.keys(part).length === 1 && validKey(part.key)))))
+    && table.rows.some(row => row.some(cell => cell.some(part => typeof part !== 'string'))));
+}
+
+export function tableKeys(rules: Rules) {
+  return new Set(rules.tables?.flatMap(t => t.rows.flat(2).flatMap(part => typeof part === 'string' ? [] : [part.key])));
+}
+
+// Resolve prevalidated references from this host's numeric snapshot. Keep free and used values in native units.
+function renderTables(rules: Rules, items: Map<string, Choice>) {
+  return (rules.tables ?? []).map(({ title, digits, headers, rows }) => ({
+    title, digits, headers,
+    rows: rows.map(row => row.map(cell => cell.map(part => {
+      if (typeof part === 'string') return part;
+      const item = items.get(part.key);
+      return item ? { value: item.value, units: item.units } : null;
+    }))),
+  }));
+}
+
 export function validRules(input: unknown): input is Rules {
   return !!input && typeof input === 'object' && !Array.isArray(input) &&
-    Object.entries(input).every(([field, rule]) => fields.includes(field as UsageField)
+    Object.entries(input).every(([field, rule]) => field === 'tables' ? validTables(rule) : fields.includes(field as UsageField)
       && rule && typeof rule === 'object' && !Array.isArray(rule)
       && Object.keys(rule).every(k => ['key','mode','totalKey','label'].includes(k))
       && validKey(rule.key) && ['used','free','ratio','available','raw'].includes(rule.mode)
@@ -61,9 +96,9 @@ function resolve(field: UsageField, rule: Rule, items: Map<string, Choice>, defa
 }
 
 export function applyRules(defaults: ParsedHostMetrics, choices: Choice[], rules: Rules) {
-  const result = { ...defaults, sources: { ...defaults.sources }, unavailable: [] as UsageField[] };
-  if (!Object.keys(rules).length) return result;
   const items = new Map(choices.map(i => [i.key, i]));
+  const result = { ...defaults, sources: { ...defaults.sources }, unavailable: [] as UsageField[], tables: renderTables(rules, items) };
+  if (!Object.keys(rules).length) return result;
   for (const field of fields) {
     const rule = rules[field];
     if (!rule) continue;

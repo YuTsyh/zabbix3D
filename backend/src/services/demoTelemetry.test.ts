@@ -22,6 +22,7 @@ test('sample metrics agree with history, preserve severity and never mutate stor
     const history = demoHistory('demo:storage-b', item.key, hours, now)!;
     assert.equal(history.points[0][0], now - hours * 3600);
     assert.deepEqual(history.points.at(-1), [now, Number(item.value)]);
-    assert.ok(history.points.some(p => p[1] !== Number(item.value)));
+    if (item.units === 'B') assert.ok(history.points.every(p => p[1] === Number(item.value)));
+    else assert.ok(history.points.some(p => p[1] !== Number(item.value)));
   }
 });

@@ -1,6 +1,6 @@
 import { parseZabbixItemsToMetrics, usageReading, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
-import { choices, hostSummary, readRules, rulesKey, validRules, type Choice } from '../services/hostSummary.js';
+import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type Choice } from '../services/hostSummary.js';
 import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
@@ -41,7 +41,7 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // The item catalog is loaded only when an administrator opens the source editor.
   for (const method of ['GET', 'PUT'] as const) {
-    app.route({ method, url: '/api/admin/devices/:id/sources/:host', ...access, bodyLimit: 32768,
+    app.route({ method, url: '/api/admin/devices/:id/sources/:host', ...access, bodyLimit: 262144,
       async handler(request, reply) {
         reply.header('Cache-Control', 'no-store');
         const { id, host } = request.params as { id: string; host: string };
@@ -56,12 +56,16 @@ export default async function statusRoutes(app: FastifyInstance) {
         const saved = readRules(setting?.value);
         const rules = method === 'PUT' ? request.body : saved;
         if (!validRules(rules)) return reply.code(400).send({ error: 'invalid' });
+        if (method === 'PUT' && !rules.tables && saved.tables?.length) rules.tables = saved.tables;
+        const aliases = new Set<string>([host]);
         let catalog: Choice[];
         let summary;
         let defaults;
         if (demo) {
           const sample = demoMetrics(host, { sourceRules: rules });
           if (!('items' in sample)) return reply.code(404).send({ error: 'unknown' });
+          const entry = demoDirectory.find(d => d.hostid === host);
+          if (entry) { aliases.add(entry.host); aliases.add(entry.name); }
           catalog = sample.items;
           summary = sample;
           const automatic = demoMetrics(host, {});
@@ -69,7 +73,13 @@ export default async function statusRoutes(app: FastifyInstance) {
         } else {
           if (!/^\d+$/.test(host) || !app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
           const client = monitoring();
-          const rows = await client.fetchItems([host]).catch(() => null);
+          const [rows, inventory] = await Promise.all([
+            client.fetchItems([host]).catch(() => null),
+            method === 'GET' ? client.fetchHosts([host]).catch(() => []) : [],
+          ]);
+          const identity = inventory.find(h => String(h.hostid) === host);
+          if (identity?.host) aliases.add(identity.host);
+          if (identity?.name) aliases.add(identity.name);
           if (!rows) return reply.code(502).send({ error: 'unavailable' });
           const { usable } = filterZabbixItems(rows.filter(item => String(item.hostid) === host));
           catalog = choices(usable);
@@ -77,7 +87,14 @@ export default async function statusRoutes(app: FastifyInstance) {
           summary = hostSummary(usable, map, rules);
           if (method === 'GET') defaults = Object.keys(rules).length ? hostSummary(usable, map, {}).sources : summary.sources;
         }
-        if (method === 'GET') return { rules, items: catalog, sources: defaults, unavailable: summary.unavailable };
+        if (method === 'GET') return { rules, items: catalog, aliases: [...aliases], sources: defaults, unavailable: summary.unavailable };
+        // Older clients editing only the six summary fields must not erase newer tables.
+        if (rules.tables?.length === 0) delete rules.tables;
+        const existing = tableKeys(saved);
+        const allowed = new Set(catalog.map(i => i.key));
+        for (const ref of tableKeys(rules)) {
+          if (!allowed.has(ref) && !existing.has(ref)) return reply.code(400).send({ error: 'unknownItem' });
+        }
         if (summary.unavailable.length) return reply.code(400).send({ error: 'incompatible', fields: summary.unavailable });
         const value = JSON.stringify(rules);
         const selected = new Set(Object.values(summary.sources).map(source => source.key));

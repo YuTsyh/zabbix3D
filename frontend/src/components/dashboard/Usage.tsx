@@ -6,6 +6,7 @@ import MetricHistory, { bitsPerSecond } from './MetricHistory';
 import type { Metrics } from './Telemetry';
 import css from './Telemetry.module.css';
 
+import { ValueTables } from './ValueTables';
 import SourceEditor, { type Field } from './SourceEditor';
 type Props = {
   onSourcesChanged?: () => void;
@@ -28,7 +29,7 @@ function capacity(value: number, source: Source, rate: boolean, zh: boolean) {
 }
 
 export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, hostId, hostName }: Props) {
-  const [editing, edit] = useState(false);
+  const [editing, edit] = useState<'sources' | 'tables'>();
   const [volumeKey, pick] = useState('');
   const [active, select] = useState<Field>();
   const [hours, setHours] = useState(24);
@@ -81,12 +82,12 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const title = current?.field === 'disk' && diskLabel ? diskLabel : current?.name;
   const diskReading = volume ? Number(volume.value.toFixed(1)) + '%' : disk?.reading;
   const configure = onSourcesChanged && device && hostId ? <button type="button" className={css.configure}
-    title={zh ? '指標來源' : 'Metric sources'} aria-label={zh ? '指標來源' : 'Metric sources'} onClick={() => edit(true)}>⋯</button> : null;
+    title={zh ? '指標來源' : 'Metric sources'} aria-label={zh ? '指標來源' : 'Metric sources'} onClick={() => edit('sources')}>⋯</button> : null;
   const hint = rows.find(row => row.field === tip?.field);
   useEffect(() => {
     if (active && !current) select(undefined);
   }, [active, current]);
-  if (!rows.length && !configure) return null;
+  if (!rows.length && !configure && !metrics.tables?.length) return null;
 
   function reveal(el: HTMLElement, field: Field) {
     const rect = el.getBoundingClientRect();
@@ -118,6 +119,8 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </Wrapper>;
       })}
     </span>}
+    {!!metrics.tables?.length && <ValueTables tables={metrics.tables} name={hostName || hostId || ''} zh={zh}
+      tools={configure && <button type="button" onClick={() => edit('tables')}>{zh ? '編輯表格' : 'Edit tables'}</button>} />}
     {tip && hint && !current && createPortal(
       <div className={css.usageTip} role="tooltip" style={{ left: tip.left, top: tip.top }} data-below={tip.below}>
         <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (zh ? '忙碌率' : 'Busy time') : hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
@@ -151,7 +154,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         {current.source?.mode === 'load' && <small>{zh ? 'CPU 使用率由平均負載估算。' : 'CPU is estimated from load average.'}</small>}
       </OrderDialog>, document.body)}
     {editing && device && hostId && onSourcesChanged && createPortal(
-      <SourceEditor device={device} hostId={hostId} name={hostName || hostId} zh={zh} initial={active ?? 'cpu'}
-        close={() => edit(false)} saved={() => { edit(false); select(undefined); onSourcesChanged(); }} />, document.body)}
+      <SourceEditor startTables={editing === 'tables'} device={device} hostId={hostId} name={hostName || hostId} zh={zh} initial={active ?? 'cpu'}
+        close={() => edit(undefined)} saved={() => { edit(undefined); select(undefined); onSourcesChanged(); }} />, document.body)}
   </>;
 }

@@ -26,6 +26,10 @@ const specs = [
   ['sensor.temp', 'Inlet temperature', '°C'],
   ['vfs.fs.size[/data,pused]', 'Data usage', '%'],
   ['vfs.fs.size[/backup,pused]', 'Backup usage', '%'],
+  ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-a]', 'Datastore A: Total capacity', 'B'],
+  ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-a,pfree]', 'Datastore A: Free space', '%'],
+  ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-b]', 'Datastore B: Total capacity', 'B'],
+  ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-b,pfree]', 'Datastore B: Free space', '%'],
 ];
 
 export const demoTick = () => Math.floor(Date.now() / 30000) * 30;
@@ -41,15 +45,16 @@ function reading(i: number, metric: number, t: number) {
     (i % 3 + 1) * (15 + 10 * wave) * 1e6,
     21 + i % 3 + wave * 2,
     63 + wave * 13, 40 + wave * 5,
+    3 * 2 ** 40, 35 + wave * 6, 10 * 2 ** 40, 87 + wave * 3,
   ][metric];
-  return Math.round(value * 10) / 10;
+  return metric >= 8 ? Number(value.toFixed(4)) : Math.round(value * 10) / 10;
 }
 
 export function demoMetrics(host: string, cached: { sourceRules?: Rules; problems?: Record<string, unknown>[] }, now = demoTick()) {
   const index = hosts.get(host);
   if (index == null) return cached;
   const values = specs.map((_, id) => reading(index, id, now));
-  const items = specs.map(([key, name, units], id) => ({
+  const items = specs.slice(0, index % 5 === 4 && index < 15 ? specs.length : 8).map(([key, name, units], id) => ({
     name, key, units, numeric: true, value: String(values[id]),
   }));
   const problems: Record<string, unknown>[] = (cached.problems ?? []).map(p => ({ ...p, acknowledged: index === 16 }));
@@ -77,7 +82,7 @@ export function demoMetrics(host: string, cached: { sourceRules?: Rules; problem
 export function demoHistory(host: string, key: string, hours: number, end = demoTick()) {
   const index = hosts.get(host);
   const metric = specs.findIndex(([name]) => name === key);
-  if (index == null || metric < 0) return null;
+  if (index == null || metric < 0 || (metric >= 8 && (index >= 15 || index % 5 !== 4))) return null;
   const intervals = hours === 1 ? 120 : hours === 24 ? 288 : 336;
   const points = Array.from({ length: intervals + 1 }, (_, i) => {
     const clock = end - (intervals - i) * (hours * 3600 / intervals);

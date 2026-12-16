@@ -621,7 +621,16 @@ test('Zabbix Client & Background Sync', async (t) => {
     assert.equal((await call(sourcePath + '712', undefined, 'GET')).statusCode, 404);
     const catalog = (await call(sourcePath + '711', undefined, 'GET')).json();
     assert.equal(catalog.items[0].key, 'custom.load');
+    assert.ok(catalog.aliases.includes('711'));
     const save = (rules: object) => call(sourcePath + '711', rules, 'PUT');
+    const table = { title: 'Usage', digits: 4, headers: ['Pool'], rows: [[['A ', { key: 'custom.load' }]]] };
+    assert.equal((await save({ tables: [{ ...table, rows: [[[{ key: 'other-host-only' }]]] }] })).statusCode, 400);
+    assert.equal((await save({ tables: [{ ...table, rows: [[null]] }] })).statusCode, 400);
+    assert.equal((await save({ tables: [table] })).statusCode, 200);
+    await performSync();
+    const snapshot = (await call(devicePath + '/status', undefined, 'GET')).json();
+    assert.deepEqual(snapshot.metrics.tables[0].rows[0][0], ['A ', { value: '64', units: '%' }]);
+    assert.equal((await save({ tables: [] })).statusCode, 200);
     assert.equal((await save({ cpu: { key: 'unknown', mode: 'used' } })).statusCode, 400);
     assert.equal((await save({ netOut: { key: 'custom.load', mode: 'raw' } })).statusCode, 400);
     assert.equal((await save({ cpu: { key: 'custom.load', mode: 'free' } })).statusCode, 200);

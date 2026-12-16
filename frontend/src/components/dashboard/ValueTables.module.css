@@ -1,0 +1,37 @@
+.layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; min-height: 0; flex: 1; }
+.builder, .picker { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.builder { overflow: auto; padding: 1px 5px 6px 1px; }
+.builder > * { flex-shrink: 0; }
+.picker { padding-left: 14px; border-left: 1px solid var(--stroke); }
+.choices, .scroll { overflow: auto; overscroll-behavior: contain; max-width: 100%; }
+.layout button[aria-pressed=true] { background: var(--surface-hover); color: var(--accent); border-color: var(--accent-border); }
+.choices button { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 5px; width: 100%; text-align: left; }
+.choices span, .line button, .chosen span { overflow-wrap: anywhere; }
+.choices b, .values strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.line input { flex: 1; min-width: 110px; }
+.builder textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--stroke-control); background: var(--surface-inset); color: inherit; padding: 8px; border-radius: 6px; }
+.grid, .values { border-spacing: 0; width: 100%; }
+.grid th, .grid td { padding: 2px; min-width: 102px; }
+.grid td button, .grid th input { width: 100%; text-align: center; overflow-wrap: anywhere; }
+.grid td button { font-variant-numeric: tabular-nums; }
+.chosen { display: grid; gap: 6px; color: var(--text-secondary); }
+.cards, .full { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin: 8px 0; }
+.cards { font-size: .8rem; }
+.cards section, .full section { min-width: 0; border-radius: 8px; border: 1px solid var(--stroke-control); background: var(--surface-inset); }
+.cards .title, .full h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: inherit; font-weight: 600; color: var(--text-primary); background: transparent; border: 0; padding: 8px 10px; width: 100%; box-sizing: border-box; text-align: left; overflow-wrap: anywhere; }
+.cards .title { cursor: pointer; }
+.cards .title:hover, .title span { color: var(--accent); }
+.cards .scroll { max-height: 200px; }
+.values th, .values td { white-space: pre-wrap; text-align: center; border-top: 1px solid var(--stroke); padding: 7px 9px; min-width: 56px; max-width: 260px; overflow-wrap: anywhere; }
+.values th { background: var(--surface-card); color: var(--text-secondary); font-size: .95em; position: sticky; top: 0; }
+.values strong { color: var(--accent); font-weight: 600; }
+dialog[data-wide=true]:has(> .full) { height: fit-content; }
+.full { font-size: .95rem; }
+.full .values td { padding-block: 12px; }
+.full .scroll { max-height: 65dvh; }
+@media (max-width: 700px) {
+  .layout { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1.2fr) minmax(0,1fr); gap: 10px; min-height: 370px; }
+  .picker { border: 0; padding: 0; }
+  .layout .builder button { min-height: 30px; }
+}
