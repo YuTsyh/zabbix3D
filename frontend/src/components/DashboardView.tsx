@@ -11,7 +11,7 @@ import { useLanguage } from '../context/LanguageContext';
 import styles from './DashboardView.module.css';
 import ThreeCanvas, { type CameraViewState } from './ThreeCanvas';
 import type { DeviceTransformPatch } from './Device3D';
-import { AdminIcon, BookIcon, FontScaleIcon } from './Icons';
+import { AccountsIcon, AdminIcon, BookIcon, FontScaleIcon, LogoutIcon } from './Icons';
 import { DeviceData } from './Device3D';
 import { RackData } from './Rack3D';
 import AdminEditor from './AdminEditor';
@@ -726,22 +726,23 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 title={zh ? '變更密碼' : 'Change password'} onClick={() => setAccounts('personal')}>{user.username}</button>
           </span>
         </div>
-        <div className={styles.headerRight} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className={styles.headerRight} role="group" aria-label={zh ? '工具列' : 'Toolbar'}>
           <button
             type="button"
             data-tour="header-help"
+            aria-label={zh ? '說明' : 'Help'}
             onClick={() => setShowUserGuide(true)}
             className="btn-cyber"
             title={language === 'zh' ? '使用說明' : 'Help guide'}
-            style={{ padding: '8px 12px', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            <BookIcon size={14} />
+            <BookIcon size={16} />
             <span>{language === 'zh' ? '說明' : 'Help'}</span>
           </button>
           <ThemeToggle />
           <button
             type="button"
             data-tour="header-font"
+            aria-label={t('fontSize')}
             onClick={() => {
               const next = (fontScale === 1 ? 2 : fontScale === 2 ? 3 : 1) as 1 | 2 | 3;
               setFontScale(next);
@@ -749,36 +750,41 @@ export default function DashboardView({ user }: DashboardViewProps) {
             }}
             className="btn-cyber"
             title={`${t('fontSize')}: ${fontScale === 1 ? t('fontSizeSm') : fontScale === 2 ? t('fontSizeMd') : t('fontSizeLg')}`}
-            style={{ padding: '6px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
           >
             <FontScaleIcon size={18} active={fontScale} />
           </button>
           <button
             type="button"
             data-tour="header-lang"
+            title={zh ? 'English' : '繁體中文'}
             onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
             className="btn-cyber"
-            style={{ padding: '8px 16px', fontSize: '0.75rem', cursor: 'pointer' }}
           >
             {language === 'en' ? '繁中' : 'EN'}
           </button>
-          {isAdmin && showAdmin && <button type="button" className="btn-cyber" onClick={() => setAccounts('manage')}>
-            {zh ? '帳號管理' : 'Accounts'}
+          {isAdmin && showAdmin && <button type="button" className="btn-cyber" data-tour="header-accounts"
+            aria-label={zh ? '帳號管理' : 'Accounts'} title={zh ? '帳號管理' : 'Accounts'}
+            onClick={() => setAccounts('manage')}>
+            <AccountsIcon />
+            <span>{zh ? '帳號管理' : 'Accounts'}</span>
           </button>}
           {isAdmin && (
             <button
               type="button"
               data-tour="admin-toggle"
               onClick={() => setShowAdmin(!showAdmin)}
-              className={`btn-cyber ${styles.adminToggle}`}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              className="btn-cyber"
+              aria-label={showAdmin ? t('exitAdmin') : t('adminControl')}
+              title={showAdmin ? t('exitAdmin') : t('adminControl')}
             >
-              <AdminIcon size={12} />
+              <AdminIcon size={16} />
               <span>{showAdmin ? t('exitAdmin') : t('adminControl')}</span>
             </button>
           )}
-          <button type="button" onClick={logout} className={`btn-cyber ${styles.logoutButton}`}>
-            {language === 'zh' ? '登出' : 'Log out'}
+          <button type="button" onClick={logout} className="btn-cyber" data-tour="header-logout"
+            title={zh ? '登出' : 'Log out'} aria-label={zh ? '登出' : 'Log out'}>
+            <LogoutIcon />
+            <span>{zh ? '登出' : 'Log out'}</span>
           </button>
         </div>
       </header>
