@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { parseZabbixItemsToMetrics, sanitizeMetricPercent } from './parseZabbixMetrics.js';
+import { usageReading, parseZabbixItemsToMetrics, sanitizeMetricPercent } from './parseZabbixMetrics.js';
 
 test('parses classic Linux keys', () => {
   const m = parseZabbixItemsToMetrics([
@@ -210,4 +210,38 @@ test('network metrics keep the units of the chosen interface and their original 
   ]);
   assert.strictEqual(result.netInUnits, 'bps');
   assert.strictEqual(result.netOutUnits, 'Bps');
+});
+
+test('summary history follows winning items and only matching volumes and interfaces', () => {
+  const { sources } = parseZabbixItemsToMetrics([
+    { key: 'vm.memory.size[pavailable]', value: '25', units: '%' },
+    { key: 'vm.memory.size[total]', value: '8000', units: 'B' },
+    { key: 'vfs.fs.size[/data,pused]', value: '80', units: '%' },
+    { key: 'vfs.fs.size[/,pused]', value: '10', units: '%' },
+    { key: 'vfs.fs.size[/data,total]', value: '800', units: 'B' },
+    { key: 'vfs.fs.size[/,total]', value: '400', units: 'B' },
+    { key: 'net.if.in.errors[eth0]', value: '3' },
+    { key: 'net.if.in[ifHCInOctets.3]', value: '200', units: 'bps' },
+    { key: 'net.if.speed[ifHighSpeed.3]', value: '1000', units: 'bps' },
+    { key: 'net.if.out[eth2]', value: '400', units: 'bps' },
+  ]);
+  assert.equal(sources.memory?.total, 8000);
+  assert.equal(usageReading(sources.memory!, 35), 65);
+  assert.equal(sources.disk?.key, 'vfs.fs.size[/,pused]');
+  assert.equal(sources.disk?.total, 400);
+  assert.equal(sources.netIn?.total, 1000);
+  assert.equal(sources.netOut?.total, undefined);
+});
+
+test('VMs retain raw CPU without capacity and guest memory uses actual configured total', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key: 'vmware.vm.cpu.usage[x]', value: '900000000', units: 'Hz' },
+    { key: 'vmware.vm.memory.size[x]', value: '8000', units: 'B' },
+    { key: 'vmware.vm.memory.size.usage.guest[x]', value: '2000', units: 'B' },
+    { key: 'vmware.vm.memory.size.shared[x]', value: '1500', units: 'B' },
+  ]);
+  assert.equal(m.sources.cpu?.rawValue, 900000000);
+  assert.equal(m.cpu, null);
+  assert.equal(m.memory, 25);
+  assert.equal(usageReading(m.sources.memory!, 4000), 50);
 });

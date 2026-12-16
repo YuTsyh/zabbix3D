@@ -151,7 +151,13 @@ async function runSync(options: Options, connection?: WebConnection) {
       const { usable: usableItems, counts: itemFilterCounts } = filterZabbixItems(hostItems);
       // Parse from usable set only (still full usable list, not the capped store list)
       const mapped = overrideMetrics(map, usableItems);
-      const { cpu, memory, disk, netIn, netOut, netInUnits, netOutUnits } = { ...parseZabbixItemsToMetrics(usableItems), ...mapped };
+      const { cpu, memory, disk, netIn, netOut, netInUnits, netOutUnits, sources } = {
+        ...parseZabbixItemsToMetrics(usableItems), ...mapped,
+      };
+      for (const field of ['cpu', 'memory', 'disk'] as const) {
+        if (mapped[field] != null) sources[field] = { key: map[field], mode: 'raw', units: '%' };
+      }
+      const summaryKeys = new Set(Object.values(sources).map(source => source.key));
 
       // Store capped list for UI key browser (only items with real values).
       // Pin telemetry-critical keys first so re-parse from cache can recover bars.
@@ -184,7 +190,7 @@ async function runSync(options: Options, connection?: WebConnection) {
         return s;
       };
       const sortedItems = usableItems
-        .map(item => ({ item, score: Object.values(map).includes(item.key_) ? 1000 : itemScore(item) }))
+        .map(item => ({ item, score: summaryKeys.has(item.key_) || Object.values(map).includes(item.key_) ? 1000 : itemScore(item) }))
         .sort((a, b) => b.score - a.score);
       const rawItems = sortedItems.slice(0, MAX_STORED_ITEMS_PER_HOST).map(({ item }) => ({
         name: item.name,
@@ -203,7 +209,7 @@ async function runSync(options: Options, connection?: WebConnection) {
       const status = severity >= 4 ? 'CRITICAL' : severity >= 2 ? 'WARNING'
         : monitoringIssue ? 'UNKNOWN' : 'OK';
       const metricsPayload = {
-        monitoringIssue, mapped,
+        monitoringIssue, mapped, sources,
         cpu,
         memory,
         disk,

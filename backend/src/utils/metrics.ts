@@ -86,17 +86,20 @@ export function enrichDeviceWithStatus<T extends {
       let memory = sanitizeMetricPercent(parsed?.memory);
       let disk = sanitizeMetricPercent(parsed?.disk);
 
-      // Prefer re-parse from stored items whenever present — list and bars share the
-      // same keys. Fixes stale cpu:0 when items still show system.cpu.util=1.4%.
-      if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
-        const derived = parseZabbixItemsToMetrics(
-          parsed.items.map((it: any) => ({
-            key_: it.key ?? it.key_,
-            name: it.name,
-            lastvalue: it.value ?? it.lastvalue,
-            units: it.units,
-          }))
-        );
+      // Only legacy caches need a reparse. New snapshots were scored before the item cap.
+      if (!parsed?.sources && Array.isArray(parsed?.items) && parsed.items.length > 0) {
+        const derived = parseZabbixItemsToMetrics(parsed.items);
+        parsed.sources = derived.sources;
+        for (const field of ['cpu', 'memory', 'disk']) {
+          // Legacy snapshots don't record the configured key for an override.
+          if (parsed.mapped?.[field] != null) delete parsed.sources[field];
+        }
+        for (const field of ['netIn', 'netOut'] as const) {
+          if (derived.sources[field]) {
+            parsed[field] = derived[field];
+            parsed[field + 'Units'] = derived.sources[field]?.units;
+          }
+        }
         const dCpu = sanitizeMetricPercent(derived.cpu);
         const dMem = sanitizeMetricPercent(derived.memory);
         const dDisk = sanitizeMetricPercent(derived.disk);

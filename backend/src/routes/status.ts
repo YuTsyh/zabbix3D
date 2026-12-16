@@ -1,3 +1,4 @@
+import { parseZabbixItemsToMetrics, usageReading, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { demoDirectory, demoHistory } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
@@ -38,11 +39,17 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   app.post('/api/devices/:id/history', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as { key?: string; hours?: number };
+    const body = request.body as { key?: string; hours?: number; hostId?: string; metric?: string };
     const key = body?.key, hours = body?.hours;
     if (typeof key !== 'string' || !hours || ![1,24,168].includes(hours)) return reply.code(400).send({ error: 'invalid' });
     const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
-    const host = splitHostIds(device?.zabbixHostId)[0];
+    const hosts = splitHostIds(device?.zabbixHostId);
+    const host = body.hostId === undefined ? hosts[0] : body.hostId;
+    if (typeof host !== 'string' || !hosts.includes(host)) return reply.code(404).send({ error: 'unknown' });
+    const metric = body.metric;
+    if (metric !== undefined && !['cpu', 'memory', 'disk', 'netIn', 'netOut'].includes(metric)) {
+      return reply.code(400).send({ error: 'invalid' });
+    }
     if (host?.startsWith('demo:')) {
       const data = demoHistory(host, key, hours);
       if (!data || !await prisma.zabbixStatusCache.findUnique({ where: { hostId: host }, select: { hostId: true } }))
@@ -53,10 +60,19 @@ export default async function statusRoutes(app: FastifyInstance) {
     const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
     const cached = row && JSON.parse(row.metrics);
     if (!cached?.items?.some((item: { key: string }) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
+    // Legacy cache entries may predate source metadata. Reuse the UI resolver until the next sync.
+    const sources = metric && (cached.sources ?? parseZabbixItemsToMetrics(cached.items).sources);
+    const source: UsageSource | undefined = metric ? sources[metric] : undefined;
+    if (metric && source?.key !== key) return reply.code(404).send({ error: 'unknown' });
     try {
       const data = await monitoring().history(host, key, hours);
       if (!data) return reply.code(404).send({ error: 'unknown' });
-      return data;
+      if (!source || source.mode === 'raw') return data;
+      const points = data.points.flatMap(([time, raw]) => {
+        const value = usageReading(source, raw);
+        return value === null ? [] : [[time, value]];
+      });
+      return { ...data, points };
     } catch { return reply.code(502).send({ error: 'unavailable' }); }
   });
 

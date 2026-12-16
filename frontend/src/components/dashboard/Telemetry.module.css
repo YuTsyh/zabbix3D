@@ -125,3 +125,33 @@
 }
 .note:focus-visible { outline: 2px solid var(--accent-border); }
 .vmList { margin-bottom: 10px; }
+
+.vm > .usage { padding: 0 10px 9px; margin: 0; gap: 2px 7px; }
+.usage small { font-size: .78rem; flex: 1 1 45%; }
+.usage button {
+  width: 100%; background: transparent; color: inherit; border: 0; border-radius: 5px;
+  font: inherit; text-align: left; cursor: pointer; padding: 4px; min-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.usage button:hover, .usage button:focus-visible { background: var(--surface-hover); color: var(--accent); }
+.usage button:is(:hover,:focus-visible) b { color: var(--accent); }
+.usage button:focus-visible { outline: 2px solid var(--accent-border); }
+.panel > [data-tour="info-metrics"] .usage > span button { display: grid; gap: 3px; }
+.usageTip {
+  position: fixed; z-index: 100000; pointer-events: none; transform: translate(-50%, -100%);
+  box-sizing: border-box; max-width: min(282px, 94vw); border-radius: 8px; padding: 9px 13px;
+  border: 1px solid var(--accent-border); background: var(--surface-card); color: var(--text-secondary);
+  font-size: .8rem; box-shadow: 0 5px 20px #0004;
+}
+.usageTip[data-below=true] { transform: translateX(-50%); }
+.usageTip strong { display: block; color: var(--text-primary); margin-top: 3px; font-size: .93rem; }
+dialog[data-wide=true]:has(> .switcher) { width: min(94vw, 864px); height: fit-content; }
+dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
+.switcher { display: flex; flex-wrap: wrap; gap: 5px; }
+@media (max-width: 620px) {
+  .switcher button[data-rate=false] { flex-basis: 29%; }
+  .switcher button[data-rate=true] { flex-basis: 45%; }
+}
+.switcher button { flex: 1 0 auto; font-variant-numeric: tabular-nums; }
+.switcher button b { display: block; font-weight: 600; }
+.switcher button[aria-pressed=true] { border-color: var(--accent-border); color: var(--accent); background: var(--surface-hover); }

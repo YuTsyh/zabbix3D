@@ -5,7 +5,11 @@ import css from './MetricHistory.module.css';
 
 type Point = [number, number];
 type Series = { sample?: boolean; points: Point[]; count: number; truncated: boolean };
-type Props = { device: string; item: { key: string; name: string; units: string }; zh: boolean; close: () => void };
+type Props = {
+  device: string; hostId?: string; metric?: string;
+  item: { key: string; name: string; units: string }; zh: boolean; close?: () => void;
+  initialHours?: number; onHours?: (hours: number) => void; pair?: (reading: number) => string;
+};
 
 export function nearestPoint(points: Point[], time: number) {
   let lo = 0, hi = points.length - 1;
@@ -58,7 +62,7 @@ function makePlot(points: Point[], units: string) {
 
 const stamp = (t: number) => taipeiTime(t * 1000, true).slice(5, 10).replace('-', '/') + ' ' + taipeiTime(t * 1000);
 
-function Plot({ series, units, zh }: { series: Series; units: string; zh: boolean }) {
+function Plot({ series, units, zh, pair }: { series: Series; units: string; zh: boolean; pair?: Props['pair'] }) {
   const { points } = series;
   const { x, y, low, high, value, line, ticks, first, last } = useMemo(() => makePlot(points, units), [points, units]);
   const [index, select] = useState(points.length - 1);
@@ -69,10 +73,12 @@ function Plot({ series, units, zh }: { series: Series; units: string; zh: boolea
     if (rect.width) select(nearestPoint(points, first + (event.clientX - rect.left) / rect.width * (last - first)));
   };
   const timeTicks = first === last ? [.5] : [0, .25, .5, .75, 1];
-  const readout = stamp(clock) + ' UTC+8 · ' + value(reading);
+  const comparison = pair?.(reading);
+  const readout = [stamp(clock) + ' UTC+8', value(reading), comparison].filter(Boolean).join(' · ');
   return <>
     <div className={css.reading}>
       <strong>{value(reading)}</strong>
+      {comparison && <span>{comparison}</span>}
       <span>{stamp(clock)} UTC+8</span>
       <span className={css.jump}>
         {([[low, zh ? '最低' : 'Min'], [high, zh ? '最高' : 'Max'], [points.length - 1, zh ? '末筆' : 'Last']] as const)
@@ -117,33 +123,33 @@ function Plot({ series, units, zh }: { series: Series; units: string; zh: boolea
   </>;
 }
 
-export default function MetricHistory({ device, item, zh, close }: Props) {
-  const [hours, setHours] = useState(24);
+export default function MetricHistory({ device, item, zh, close, hostId, metric, pair, initialHours = 24, onHours }: Props) {
+  const [hours, setHours] = useState(initialHours);
   const [data, setData] = useState<Series | null>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/devices/' + encodeURIComponent(device) + '/history', {
       method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: item.key, hours }),
+      body: JSON.stringify({ key: item.key, hours, hostId, metric }),
     }).then(async r => {
       if (!r.ok) throw Error();
       const series: Series = await r.json();
       if (!controller.signal.aborted) setData(series);
     }).catch(() => { if (!controller.signal.aborted) setData(null); });
     return () => controller.abort();
-  }, [hours, retry, item.key, device]);
+  }, [hours, retry, item.key, device, hostId, metric]);
   return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
     <header><b>{item.name || item.key}</b>
       {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
-        if (hours !== h) { setData(undefined); setHours(h); }
+        if (hours !== h) { setData(undefined); setHours(h); onHours?.(h); }
       }}>{h === 168 ? '7d' : h + 'h'}</button>)}
-      <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>
+      {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
     </header>
     {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
       : !data ? <p role="alert">{zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.'}
         <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
       : !data.points.length ? <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>
-      : <Plot series={data} zh={zh} units={item.units || ''} />}
+      : <Plot series={data} pair={pair} zh={zh} units={item.units || ''} />}
   </section>;
 }

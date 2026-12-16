@@ -51,7 +51,16 @@ export function demoMetrics(host: string, cached: { problems?: Record<string, un
   const problems: Record<string, unknown>[] = (cached.problems ?? []).map(p => ({ ...p, acknowledged: index === 16 }));
   if (index === 9) problems.push({ name: 'Demo · Scheduled storage check', severity: 1, clock: now - 600,
     eventid: host + '-maintenance', maintenance: true, suppressed: true, acknowledged: false });
-  return { ...cached, sample: true, cpu: values[0], memory: values[1], disk: values[2],
+  const vm = index >= 15;
+  const source = (i: number, total: number, capacityUnit: string) => ({
+    key: items[i].key, mode: 'raw', units: items[i].units, total, capacityUnit,
+  });
+  const sources = {
+    cpu: source(0, vm ? 4 : 16, 'cores'), memory: source(1, (vm ? 8 : 64) * 2 ** 30, 'B'),
+    disk: source(2, (vm ? 128 : 512) * 2 ** 30, 'B'),
+    netIn: source(3, 1e9, 'bps'), netOut: source(4, 1e9, 'bps'),
+  };
+  return { ...cached, sample: true, sources, cpu: values[0], memory: values[1], disk: values[2],
     netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps',
     items, problems, itemsTotal: items.length, itemsUsable: items.length, itemsStored: items.length };
 }

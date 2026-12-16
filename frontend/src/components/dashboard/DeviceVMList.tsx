@@ -7,6 +7,7 @@ import css from './Telemetry.module.css';
 
 type VM = NonNullable<Metrics['virtualMachines']>[number];
 export interface DeviceVMListProps {
+  device?: string;
   previewOpen?: boolean;
   virtualMachines: VM[];
   language: 'en' | 'zh';
@@ -40,7 +41,6 @@ function VMDetails({ vm, zh, pinned, toggle }: {
     </div>
   );
   return <div className={css.vmBody}>
-    <Usage metrics={m} zh={zh} />
     {!!m.problems?.length && <AlarmList problems={m.problems} zh={zh} />}
     {!showItems && items.filter(item => pinned.includes(item.key)).map(itemRow)}
     {!items.length ? <small data-tour="vm-detail">{zh ? '尚無監控項目' : 'No items available'}</small> : <div data-section="">
@@ -60,7 +60,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
   </div>;
 }
 
-export default function DeviceVMList({ virtualMachines, language, expandedVMs, setExpandedVMs,
+export default function DeviceVMList({ device, virtualMachines, language, expandedVMs, setExpandedVMs,
   getStatusColor, vmPinnedKeys, onToggleVmPinKey, focus, previewOpen }: DeviceVMListProps) {
   const zh = language === 'zh';
   const [expandedList, setOpen] = useState(false);
@@ -126,10 +126,9 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
               <small style={{ color: getStatusColor(vm.status) }}>{vm.status}</small>
               <b>{expanded ? '−' : '+'}</b>
             </span>
-            <span className="panel-summary" aria-hidden={expanded}>
-              <span><Usage metrics={vm.metrics || {}} compact zh={zh} /></span>
-            </span>
           </button>
+          <Usage metrics={vm.metrics || {}} compact={!expanded} zh={zh} device={device}
+            hostId={id} hostName={vm.hostName || vm.metrics?.hostName} />
           <PanelBody open={expanded}><VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} /></PanelBody>
         </div>;
       })}

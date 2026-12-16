@@ -393,13 +393,13 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlZh: '監控項目',
     controlEn: 'Metrics',
     pointsZh: [
-      '可展開列出項目名稱、監控鍵、同步數值、單位。',
+      '直接點主機或虛擬機的 CPU、記憶體、磁碟或收發流量即可看趨勢。滑鼠停留可查看用量與可取得的總量。',
       '可依名稱、Key 或數值搜尋，也能只顯示釘選項目。',
       '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時、24 小時或 7 天趨勢（最多 12,000 筆）。示範機房使用模擬資料。',
       '滑動或按方向鍵查看取樣值與台北時間。點最高、最低或末筆可定位圖上的取樣點。',
     ],
     pointsEn: [
-      'Expand for name, key, synced value, unit.',
+      'Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.',
       'Search by name, key or value, or show pinned items only.',
       'Select a numeric pin or a value marked ↗ for 1h, 24h or 7d trends (up to 12,000 samples). Demo Lab uses simulated data.',
       'Slide or use arrow keys to see values and Taipei time. Select Min, Max or Last to jump to a plotted sample.',
@@ -415,11 +415,11 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: '“Virtual machines” block',
     pointsZh: [
       '點虛擬機總數展開清單。按「有告警」只看異常，也可搜尋名稱、ID 或事件內容。',
-      '每列列出 CPU、記憶體與磁碟用量。點名稱展開告警、搜尋監控項目或釘選。',
+      '直接點列上的數值看該虛擬機的趨勢。點名稱展開告警、搜尋監控項目或釘選。',
     ],
     pointsEn: [
       'Expand VMs or select Alerts for affected VMs. Search by name, ID or event.',
-      'Rows show CPU, memory and disk. Open one for alerts, metric search and pins.',
+      'Select a reading directly in the row for VM trends. Open one for alerts, metric search and pins.',
     ],
   },
   {

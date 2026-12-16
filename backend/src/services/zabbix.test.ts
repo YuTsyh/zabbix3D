@@ -619,6 +619,15 @@ test('Zabbix Client & Background Sync', async (t) => {
     assert.equal((await call(devicePath + '/status', undefined, 'GET')).json().metrics.cpu, 64);
     const history = (await call(devicePath + '/history', { key: 'custom.load', hours: 1 })).json();
     assert.equal(history.count, 800);
+    await prisma.device.update({ where: { id: created[0].id }, data: { zabbixHostId: '712,711' } });
+    const payload = { key: 'custom.load', hostId: '711', hours: 1, metric: 'cpu' };
+    const trend = (data: object) => call(devicePath + '/history', { ...payload, ...data });
+    assert.equal((await trend({})).json().count, 800);
+    assert.equal((await trend({ hostId: '713' })).statusCode, 404);
+    assert.equal((await trend({ hostId: null })).statusCode, 404);
+    assert.equal((await trend({ metric: 'disk' })).statusCode, 404);
+    assert.equal((await trend({ metric: 'unknown' })).statusCode, 400);
+    await prisma.device.update({ where: { id: created[0].id }, data: { zabbixHostId: '711' } });
     assert.ok(history.points.length <= 480 && history.points.some((p: number[]) => p[1] === 95));
     assert.equal((await call(devicePath + '/history', { key: 'unrelated', hours: 1 })).statusCode, 404);
     assert.equal((await call(devicePath + '/history', { key: 'custom.load', hours: -4 })).statusCode, 400);

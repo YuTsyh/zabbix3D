@@ -104,6 +104,10 @@ export interface DeviceData {
   pinnedMetricKeys?: string | string[] | null;
   status?: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
   metrics?: {
+    sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut', {
+      key: string; mode: 'raw' | 'percent' | 'inverse' | 'load' | 'ratio' | 'available';
+      units?: string; rawValue?: number; total?: number; capacityUnit?: string;
+    }>>;
     cpu: number | null;
     memory: number | null;
     disk: number | null;

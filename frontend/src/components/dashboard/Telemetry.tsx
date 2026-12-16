@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { taipeiTime } from '../../lib/operations';
 import type { DeviceData } from '../Device3D';
-import { displayPercent, formatMetricDisplay, getMetricFillColor } from './deviceMetricUtils';
 import css from './Telemetry.module.css';
 
 export type Metrics = Partial<NonNullable<DeviceData['metrics']>>;
@@ -11,25 +10,7 @@ const severityNames = [
   ['中度', 'Average'], ['嚴重', 'High'], ['災難', 'Disaster'],
 ];
 
-export function Usage({ metrics, zh, compact = false }: { metrics: Metrics; zh: boolean; compact?: boolean }) {
-  const entries = [
-    ['CPU', displayPercent(metrics.cpu)], [zh ? '記憶體' : 'RAM', displayPercent(metrics.memory)],
-    [zh ? '磁碟' : 'Disk', displayPercent(metrics.disk)],
-  ] as const;
-  const rates = [
-    ['↓', metrics.netIn, metrics.netInUnits], ['↑', metrics.netOut, metrics.netOutUnits],
-  ] as const;
-  if (!entries.some(([, value]) => value !== null) &&
-    (compact || !rates.some(([, value, units]) => value != null && units))) return null;
-  return <span className={css.usage} data-compact={compact}>
-    {entries.map(([name, value]) => value !== null && <span key={name}>
-      {name} <b>{Number(value.toFixed(compact ? 0 : 1))}%</b>
-      {!compact && <span className={css.track}><i style={{ width: Math.min(100, value) + '%', background: getMetricFillColor(value) }} /></span>}
-    </span>)}
-    {!compact && rates.map(([direction, value, units]) => value != null && units &&
-      <small key={direction}>{direction} {formatMetricDisplay(value, units)}</small>)}
-  </span>;
-}
+export { Usage } from './Usage';
 
 function elapsed(clock: number, zh: boolean) {
   const minutes = Math.max(0, Math.floor((Date.now() / 1000 - clock) / 60));

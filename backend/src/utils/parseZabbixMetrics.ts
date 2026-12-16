@@ -14,7 +14,18 @@
  * 5. If only VMware usage Hz exists, derive % from cores × frequency when possible.
  */
 
+export type UsageSource = {
+  key: string;
+  mode: 'percent' | 'inverse' | 'ratio' | 'available' | 'load' | 'raw';
+  units?: string;
+  total?: number;
+  capacityUnit?: string;
+  rawValue?: number;
+};
+export type UsageField = 'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut';
+
 export type ParsedHostMetrics = {
+  sources: Partial<Record<UsageField, UsageSource>>;
   cpu: number | null;
   memory: number | null;
   disk: number | null;
@@ -34,7 +45,7 @@ type ItemRow = {
   value_type?: string | number;
 };
 
-type Candidate = { value: number; score: number };
+type Candidate = { value: number; score: number; source: UsageSource };
 
 function itemKey(item: ItemRow): string {
   return String(item.key_ ?? item.key ?? '');
@@ -150,20 +161,20 @@ function isVmwareCpuHzKey(keyL: string): boolean {
   );
 }
 
-function pushCandidate(list: Candidate[], value: number | null, score: number): void {
+function pushCandidate(list: Candidate[], value: number | null, score: number, source: UsageSource): void {
   if (value == null || !Number.isFinite(value) || score <= 0) return;
   const pct = clampPct(value);
   if (pct == null) return;
-  list.push({ value: pct, score });
+  list.push({ value: pct, score, source });
 }
 
-function bestCandidate(list: Candidate[]): number | null {
+function bestCandidate(list: Candidate[]): Candidate | null {
   if (list.length === 0) return null;
   let best = list[0];
   for (let i = 1; i < list.length; i++) {
     if (list[i].score > best.score) best = list[i];
   }
-  return best.value;
+  return best;
 }
 
 export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetrics {
@@ -171,6 +182,9 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
   const memCandidates: Candidate[] = [];
   const diskCandidates: Candidate[] = [];
 
+  const sources: ParsedHostMetrics['sources'] = {};
+  let cpuKey = '', cpuUnits = '', usedKey = '', availableKey = '';
+  let usedUnit = '', availableUnit = '', memoryUnit = '';
   let cpuHzUsage: number | null = null;
   let cpuHzTotal: number | null = null;
   let cpuCoreNum: number | null = null;
@@ -194,7 +208,7 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
     const nameL = name.toLowerCase();
     const units = unitsOf(item);
     const val = parseVal(item);
-    if (val == null) continue;
+    if (val == null || (item.value_type != null && !['0', '3'].includes(String(item.value_type)))) continue;
 
     // ─────────── CPU ───────────
     if (looksLikeCpu(keyL, nameL)) {
@@ -229,13 +243,15 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       if (isHz) {
         // Raw usage Hz — never as %
         if (
-          val > 100
+          val >= 0
           && keyL.includes('usage')
           && !keyL.includes('max')
           && !keyL.includes('freq')
           && !keyL.includes('num')
         ) {
           cpuHzUsage = val;
+          cpuKey = key;
+          cpuUnits = item.units || 'Hz';
         }
       } else {
         // Percent-like CPU — score by confidence
@@ -264,13 +280,16 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
         if (score > 0) {
           // Skip idle / free CPU metrics
           if (nameL.includes('idle') || keyL.includes('idle')) score = 0;
-          else pushCandidate(cpuCandidates, asPercent(val, units), score);
+          else pushCandidate(cpuCandidates, asPercent(val, units), score, { key, units, mode: 'percent' });
         }
       }
     }
 
     // ─────────── Memory ───────────
-    if (looksLikeMemory(keyL, nameL)) {
+    // VMware reports shared, ballooned and host overhead independently of guest usage.
+    const otherVmMemory = /^vmware\.vm\.memory\.size\.(?!usage\.guest\[)/.test(keyL)
+      || /^vmware\.hv\.memory\.size\./.test(keyL);
+    if (!otherVmMemory && looksLikeMemory(keyL, nameL)) {
       const isAvail =
         keyL.includes('pavailable')
         || keyL.includes('[available]')
@@ -297,14 +316,14 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       // Percent memory
       if (isPercentUnit(units) || isPused || keyL.includes('pavailable') || keyL.includes('vm.memory.util')) {
         if (isPused) {
-          pushCandidate(memCandidates, asPercent(val, units), 100 + (isPercentUnit(units) ? 10 : 0));
+          pushCandidate(memCandidates, asPercent(val, units), 100 + (isPercentUnit(units) ? 10 : 0), { key, units, mode: 'percent' });
         } else if (isAvail && (isPercentUnit(units) || keyL.includes('pavailable'))) {
           // Invert free → used for the bar
-          pushCandidate(memCandidates, 100 - asPercent(val, units), 70);
+          pushCandidate(memCandidates, 100 - asPercent(val, units), 70, { key, units, mode: 'inverse' });
         } else if (isUsedName && !isAvail) {
-          pushCandidate(memCandidates, asPercent(val, units), 85 + (isPercentUnit(units) ? 10 : 0));
+          pushCandidate(memCandidates, asPercent(val, units), 85 + (isPercentUnit(units) ? 10 : 0), { key, units, mode: 'percent' });
         } else if (!isAvail && val >= 0 && val <= 100.5 && (nameL.includes('util') || nameL.includes('usage'))) {
-          pushCandidate(memCandidates, asPercent(val, units), 60);
+          pushCandidate(memCandidates, asPercent(val, units), 60, { key, units, mode: 'percent' });
         }
       } else if (
         isByteUnit(units)
@@ -313,12 +332,15 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
         || keyL.includes('vmware.hv.memory')
       ) {
         if (
-          keyL.includes('[used]')
+          keyL.startsWith('vmware.vm.memory.size.usage.guest[')
+          || keyL.includes('[used]')
           || keyL.includes('memory.used')
           || keyL.includes('hv.memory.used')
           || (nameL.includes('used') && !isAvail)
         ) {
           memUsedBytes = val;
+          usedKey = key;
+          usedUnit = item.units || 'B';
         } else if (
           keyL.includes('[available]')
           || keyL.includes('[free]')
@@ -326,29 +348,30 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
           || isAvail
         ) {
           memAvailBytes = val;
+          availableKey = key;
+          availableUnit = item.units || 'B';
         } else if (
           keyL.includes('[total]')
-          || keyL.includes('memory.size')
-          || keyL.includes('hv.memory.size')
-          || keyL.includes('vmware.hv.memory.size')
+          || /^vmware\.(vm|hv)\.memory\.size(\[|$)/.test(keyL)
           || nameL.includes('total memory')
-          || nameL.includes('memory size')
+          || nameL === 'memory size'
         ) {
           memTotalBytes = val;
+          memoryUnit = item.units || 'B';
         }
       } else if (val >= 0 && val <= 100.5) {
         // No units — percent-sized
-        if (isPused) pushCandidate(memCandidates, asPercent(val, units), 90);
-        else if (keyL.includes('pavailable')) pushCandidate(memCandidates, 100 - asPercent(val, units), 65);
+        if (isPused) pushCandidate(memCandidates, asPercent(val, units), 90, { key, units, mode: 'percent' });
+        else if (keyL.includes('pavailable')) pushCandidate(memCandidates, 100 - asPercent(val, units), 65, { key, units, mode: 'inverse' });
         else if (nameL.includes('memory utilization') || nameL.includes('memory usage')) {
-          if (!isAvail) pushCandidate(memCandidates, asPercent(val, units), 55);
+          if (!isAvail) pushCandidate(memCandidates, asPercent(val, units), 55, { key, units, mode: 'percent' });
         }
       }
     }
 
     // ─────────── Disk ───────────
-    if (looksLikeDisk(keyL, nameL)) {
-      if (keyL.includes('pused') || (isPercentUnit(units) && (nameL.includes('util') || nameL.includes('used')))) {
+    if (looksLikeDisk(keyL, nameL) && !keyL.includes('vfs.fs.inode')) {
+      if (keyL.includes('pused') || (!keyL.includes('pfree') && isPercentUnit(units) && (nameL.includes('util') || nameL.includes('used')))) {
         const isRoot =
           keyL.includes('[/,pused]')
           || keyL.includes('["/",pused]')
@@ -356,15 +379,17 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
           || nameL.includes('root')
           || nameL.includes('[/]')
           || nameL.includes('c:');
-        pushCandidate(diskCandidates, asPercent(val, units), isRoot ? 100 : 50);
+        pushCandidate(diskCandidates, asPercent(val, units), isRoot ? 100 : 50, { key, units, mode: 'percent' });
       } else if (keyL.includes('pfree') || (isPercentUnit(units) && nameL.includes('free'))) {
-        pushCandidate(diskCandidates, 100 - asPercent(val, units), 40);
+        pushCandidate(diskCandidates, 100 - asPercent(val, units), 40, { key, units, mode: 'inverse' });
       }
     }
 
-    // ─────────── Network ───────────
+    // Exclude errors, discards and packet counters even when their names mention traffic.
+    if (/net\.if\.(in|out)\.|,(?:packets|pps|errors|dropped|discarded)\]/.test(keyL)
+        || /(?:packets|errors|drops|discards)\b/i.test(name) || val < 0) continue;
     if (
-      keyL.includes('net.if.in')
+      /net\.if\.in(?:\[|$)/.test(keyL)
       || keyL.includes('network.in')
       || nameL.includes('bits received')
       || nameL.includes('incoming network traffic')
@@ -373,13 +398,15 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
       if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
       if (keyL.includes('vmnic')) score = 35;
+      if (/^(?:[kmgt]?bps|bits?\/s|bytes?\/s)$/.test(units)) score += 100;
       if (score > netInScore) {
         netIn = val;
         netInUnits = String(item.units || '').trim() || undefined;
         netInScore = score;
+        sources.netIn = { key, mode: 'raw', units: netInUnits };
       }
     } else if (
-      keyL.includes('net.if.out')
+      /net\.if\.out(?:\[|$)/.test(keyL)
       || keyL.includes('network.out')
       || nameL.includes('bits sent')
       || nameL.includes('outgoing network traffic')
@@ -388,19 +415,21 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
       if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
       if (keyL.includes('vmnic')) score = 35;
+      if (/^(?:[kmgt]?bps|bits?\/s|bytes?\/s)$/.test(units)) score += 100;
       if (score > netOutScore) {
         netOut = val;
         netOutUnits = String(item.units || '').trim() || undefined;
         netOutScore = score;
+        sources.netOut = { key, mode: 'raw', units: netOutUnits };
       }
     }
   }
 
   // Memory from bytes (medium confidence)
-  if (memUsedBytes != null && memTotalBytes != null && memTotalBytes > 0) {
-    pushCandidate(memCandidates, (memUsedBytes / memTotalBytes) * 100, 75);
-  } else if (memAvailBytes != null && memTotalBytes != null && memTotalBytes > 0) {
-    pushCandidate(memCandidates, ((memTotalBytes - memAvailBytes) / memTotalBytes) * 100, 72);
+  if (memUsedBytes != null && memTotalBytes != null && memTotalBytes > 0 && usedUnit === memoryUnit) {
+    pushCandidate(memCandidates, (memUsedBytes / memTotalBytes) * 100, 75, { key: usedKey, mode: 'ratio', total: memTotalBytes, capacityUnit: memoryUnit });
+  } else if (memAvailBytes != null && memTotalBytes != null && memTotalBytes > 0 && availableUnit === memoryUnit) {
+    pushCandidate(memCandidates, ((memTotalBytes - memAvailBytes) / memTotalBytes) * 100, 72, { key: availableKey, mode: 'available', total: memTotalBytes, capacityUnit: memoryUnit });
   }
 
   // CPU from Hz / capacity
@@ -410,7 +439,7 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       total = cpuCoreNum * cpuCoreFreq;
     }
     if (total != null && total > 0) {
-      pushCandidate(cpuCandidates, (cpuHzUsage / total) * 100, 40);
+      pushCandidate(cpuCandidates, (cpuHzUsage / total) * 100, 40, { key: cpuKey, mode: 'ratio', total, capacityUnit: cpuUnits });
     }
   }
 
@@ -421,20 +450,75 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
       if (keyL.includes('system.cpu.load') && keyL.includes('avg1')) {
         const val = parseVal(item);
         if (val != null) {
-          pushCandidate(cpuCandidates, Math.min(100, val * 50), 20);
+          pushCandidate(cpuCandidates, Math.min(100, val * 50), 20, { key: itemKey(item), mode: 'load' });
           break;
         }
       }
     }
   }
 
+  const cpu = bestCandidate(cpuCandidates), memory = bestCandidate(memCandidates), disk = bestCandidate(diskCandidates);
+  if (cpu) {
+    sources.cpu = cpu.source;
+    if (cpu.source.mode === 'percent' && cpuCoreNum) {
+      Object.assign(sources.cpu, { total: cpuCoreNum, capacityUnit: 'cores' });
+    }
+  } else if (cpuHzUsage != null) {
+    // A VM may expose only frequency. Keep the native measurement instead of guessing a %.
+    sources.cpu = { key: cpuKey, mode: 'raw', rawValue: cpuHzUsage, units: cpuUnits };
+  }
+  if (memory) {
+    sources.memory = memory.source;
+    if (memTotalBytes && memTotalBytes > 0) {
+      Object.assign(sources.memory, { total: memTotalBytes, capacityUnit: memoryUnit });
+    }
+  } else if (memUsedBytes != null && memUsedBytes >= 0) {
+    sources.memory = { key: usedKey, mode: 'raw', rawValue: memUsedBytes, units: usedUnit };
+  }
+  if (disk) {
+    sources.disk = disk.source;
+    const key = disk.source.key.replace(/,p(?:used|free)\]$/i, ',total]');
+    const row = key !== disk.source.key && hostItems.find(it => itemKey(it) === key);
+    if (row && isByteUnit(unitsOf(row))) attachCapacity(disk.source, row);
+  }
+  for (const source of [sources.netIn, sources.netOut]) {
+    if (!source || !/^(?:bps|Bps|bits?\/s|bytes?\/s)$/.test(source.units ?? '')) continue;
+    const match = /^net\.if\.(?:in|out)\[([^,\]]+)(?:,bytes)?\]$/.exec(source.key);
+    if (!match) continue;
+    const iface = match[1].replace(/^if(?:HC)?(?:In|Out)Octets\.(\d+)$/, 'ifHighSpeed.$1');
+    const row = hostItems.find(it => itemKey(it) === 'net.if.speed[' + iface + ']' && it.units === 'bps');
+    if (row) attachCapacity(source, row);
+  }
+
   return {
-    cpu: bestCandidate(cpuCandidates),
-    memory: bestCandidate(memCandidates),
-    disk: bestCandidate(diskCandidates),
+    sources,
+    cpu: cpu?.value ?? null,
+    memory: memory?.value ?? null,
+    disk: disk?.value ?? null,
     netIn,
     ...(netInUnits && { netInUnits }),
     netOut,
     ...(netOutUnits && { netOutUnits }),
   };
+}
+
+function attachCapacity(source: UsageSource, item: ItemRow) {
+  const total = parseVal(item);
+  if (total && total > 0) Object.assign(source, { total, capacityUnit: item.units });
+}
+
+// Summary charts use the same conversion as the bar. The item browser stays raw.
+export function usageReading(source: UsageSource, value: number): number | null {
+  switch (source.mode) {
+    case 'raw': return value;
+    case 'percent': return clampPct(asPercent(value, source.units));
+    case 'inverse': return clampPct(100 - asPercent(value, source.units));
+    case 'load': return clampPct(Math.min(100, value * 50));
+    case 'ratio':
+    case 'available': {
+      if (!source.total || source.total <= 0) return null;
+      const pct = value / source.total * 100;
+      return clampPct(source.mode === 'available' ? 100 - pct : pct);
+    }
+  }
 }

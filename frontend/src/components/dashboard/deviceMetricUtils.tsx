@@ -53,6 +53,7 @@ export function byteLikeScale(units: string): ScaleFamily | null {
   if (u === 'B' || /^bytes?$/i.test(u)) {
     return { base: 1024, labels: ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] };
   }
+  if (u === 'Hz') return { base: 1000, labels: ['Hz', 'kHz', 'MHz', 'GHz', 'THz'] };
   // Byte rates
   if (u === 'Bps' || /^bytes?\/s$/i.test(u)) {
     return { base: 1024, labels: ['Bps', 'KBps', 'MBps', 'GBps', 'TBps'] };
