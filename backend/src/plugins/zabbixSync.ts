@@ -1,12 +1,12 @@
 import { FastifyInstance } from 'fastify';
 import { loadConnection, type WebConnection } from '../services/zabbixConnection.js';
-import { metricMap, overrideMetrics, defaults, loadOptions, type Options } from '../services/zabbixSettings.js';
+import { metricMap, defaults, loadOptions, type Options } from '../services/zabbixSettings.js';
 import fp from 'fastify-plugin';
 import { ZabbixClient } from '../services/zabbix.js';
 import { prisma } from '../prisma.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
-import { parseZabbixItemsToMetrics } from '../utils/parseZabbixMetrics.js';
+import { hostSummary, readRules, rulesKey } from '../services/hostSummary.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -142,6 +142,8 @@ async function runSync(options: Options, connection?: WebConnection) {
       hostItemsMap[item.hostid].push(item);
     }
 
+    const settings = await prisma.appSetting.findMany({ where: { key: { in: hostIds.map(rulesKey) } } });
+    const rules = new Map(settings.map(row => [row.key, readRules(row.value)]));
     const upsertPromises = hostIds.map((hostId) => {
       const hostProblems = (problemsByHost.get(hostId) ?? []).map(p => ({ ...p, maintenance: maintenance.has(hostId) }));
       const severity = hostProblems.reduce((highest, problem) => Math.max(highest, problem.severity), 0);
@@ -150,14 +152,8 @@ async function runSync(options: Options, connection?: WebConnection) {
       // Drop empty / not-supported / disabled / never-collected before parse + store
       const { usable: usableItems, counts: itemFilterCounts } = filterZabbixItems(hostItems);
       // Parse from usable set only (still full usable list, not the capped store list)
-      const mapped = overrideMetrics(map, usableItems);
-      const { cpu, memory, disk, netIn, netOut, netInUnits, netOutUnits, sources } = {
-        ...parseZabbixItemsToMetrics(usableItems), ...mapped,
-      };
-      for (const field of ['cpu', 'memory', 'disk'] as const) {
-        if (mapped[field] != null) sources[field] = { key: map[field], mode: 'raw', units: '%' };
-      }
-      const summaryKeys = new Set(Object.values(sources).map(source => source.key));
+      const summary = hostSummary(usableItems, map, rules.get(rulesKey(hostId)) ?? {});
+      const summaryKeys = new Set(Object.values(summary.sources).map(source => source.key));
 
       // Store capped list for UI key browser (only items with real values).
       // Pin telemetry-critical keys first so re-parse from cache can recover bars.
@@ -209,14 +205,7 @@ async function runSync(options: Options, connection?: WebConnection) {
       const status = severity >= 4 ? 'CRITICAL' : severity >= 2 ? 'WARNING'
         : monitoringIssue ? 'UNKNOWN' : 'OK';
       const metricsPayload = {
-        monitoringIssue, mapped, sources,
-        cpu,
-        memory,
-        disk,
-        netIn,
-        netOut,
-        netInUnits,
-        netOutUnits,
+        monitoringIssue, ...summary,
         problems: hostProblems,
         items: rawItems,
         /** All items returned for this host before usability filter */

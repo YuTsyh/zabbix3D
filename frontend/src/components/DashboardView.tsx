@@ -962,7 +962,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             />}
             {viewDevice && <DeviceInfoPanel key={viewDevice.id} previewSection={stage > 0 || tour === 'panelAlerts' ? tour : undefined}
               connectionsUnavailable={connectionError || !connectionsReady}
-              canManageReminder={isAdmin}
+              canManageReminder={isAdmin} onSourcesChanged={isAdmin && !tour && !practice?.full ? fetchDashboardData : undefined}
               readOnly={isFallback}
               canManageCables={isAdmin && connectionsReady && !connectionError}
               selectedDevice={viewDevice}

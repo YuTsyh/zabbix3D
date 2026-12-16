@@ -3,8 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { byLocation, locationLabel, type OperationRow } from '../lib/operations';
 import css from './OrderDialog.module.css';
 
-export function OrderDialog({ title, close, children, wide = false, busy = false }: {
-  title: string; close: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
+export function OrderDialog({ title, tools, close, children, wide = false, busy = false }: {
+  tools?: ReactNode; title: string; close: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
 }) {
   const { dialog, dismiss, onCancel } = usePanelDialog(close, true, busy);
   return <dialog className={css.dialog} data-wide={wide} ref={dialog} aria-label={title}
@@ -16,7 +16,7 @@ export function OrderDialog({ title, close, children, wide = false, busy = false
       }
     }}
     onCancel={onCancel}>
-    <header><h2>{title}</h2><button type="button" disabled={busy} onClick={dismiss} aria-label="Esc">×</button></header>
+    <header><h2>{title}</h2>{tools}<button type="button" disabled={busy} onClick={dismiss} aria-label="Esc">×</button></header>
     {children}
   </dialog>;
 }

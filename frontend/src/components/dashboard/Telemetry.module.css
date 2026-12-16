@@ -155,3 +155,10 @@ dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
 .switcher button { flex: 1 0 auto; font-variant-numeric: tabular-nums; }
 .switcher button b { display: block; font-weight: 600; }
 .switcher button[aria-pressed=true] { border-color: var(--accent-border); color: var(--accent); background: var(--surface-hover); }
+
+.configure { background: transparent; border: 0; color: var(--text-muted); border-radius: 6px; cursor: pointer; min-height: 28px; }
+.configure:hover { color: var(--accent); }
+.volumes { display: flex; gap: 5px; flex-wrap: wrap; overflow: auto; max-height: 110px; flex-shrink: 0; }
+.volumes button, .switcher button, .usage button { overflow-wrap: anywhere; max-width: 100%; }
+.volumes button[aria-pressed=true] { color: var(--accent); border-color: var(--accent-border); background: var(--surface-hover); }
+.usage > span { min-width: 0; max-width: 100%; }

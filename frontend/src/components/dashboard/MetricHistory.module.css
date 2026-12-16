@@ -43,3 +43,9 @@
   .trend { padding: 9px; }
   .axis, .plot { height: 110px; }
 }
+
+.trend [data-direction="1"] { color: var(--tone-warn); }
+.trend .cursor[data-direction="1"] b { background: var(--tone-warn); }
+.trend .reading strong[data-direction] { font-size: .96rem; display: inline-flex; align-items: center; gap: 6px; }
+.reading strong[data-direction]::before { content: ''; width: 18px; border-top: 2px solid; }
+.reading strong[data-direction="1"]::before { border-top-style: dashed; }

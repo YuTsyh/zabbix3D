@@ -1,5 +1,7 @@
 import { parseZabbixItemsToMetrics, usageReading, type UsageSource } from '../utils/parseZabbixMetrics.js';
-import { demoDirectory, demoHistory } from '../services/demoTelemetry.js';
+import { filterZabbixItems } from '../utils/filterZabbixItems.js';
+import { choices, hostSummary, readRules, rulesKey, validRules, type Choice } from '../services/hostSummary.js';
+import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { ZabbixClient } from '../services/zabbix.js';
@@ -37,6 +39,70 @@ export default async function statusRoutes(app: FastifyInstance) {
     return request.body;
   });
 
+  // The item catalog is loaded only when an administrator opens the source editor.
+  for (const method of ['GET', 'PUT'] as const) {
+    app.route({ method, url: '/api/admin/devices/:id/sources/:host', ...access, bodyLimit: 32768,
+      async handler(request, reply) {
+        reply.header('Cache-Control', 'no-store');
+        const { id, host } = request.params as { id: string; host: string };
+        const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
+        if (!splitHostIds(device?.zabbixHostId).includes(host)) return reply.code(404).send({ error: 'unknown' });
+        const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
+        if (!row) return reply.code(404).send({ error: 'unknown' });
+        const cache = JSON.parse(row.metrics);
+        const demo = host.startsWith('demo:');
+        const key = rulesKey(host);
+        const setting = await prisma.appSetting.findUnique({ where: { key } });
+        const saved = readRules(setting?.value);
+        const rules = method === 'PUT' ? request.body : saved;
+        if (!validRules(rules)) return reply.code(400).send({ error: 'invalid' });
+        let catalog: Choice[];
+        let summary;
+        let defaults;
+        if (demo) {
+          const sample = demoMetrics(host, { sourceRules: rules });
+          if (!('items' in sample)) return reply.code(404).send({ error: 'unknown' });
+          catalog = sample.items;
+          summary = sample;
+          const automatic = demoMetrics(host, {});
+          if ('sources' in automatic) defaults = automatic.sources;
+        } else {
+          if (!/^\d+$/.test(host) || !app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
+          const client = monitoring();
+          const rows = await client.fetchItems([host]).catch(() => null);
+          if (!rows) return reply.code(502).send({ error: 'unavailable' });
+          const { usable } = filterZabbixItems(rows.filter(item => String(item.hostid) === host));
+          catalog = choices(usable);
+          const map = await metricMap();
+          summary = hostSummary(usable, map, rules);
+          if (method === 'GET') defaults = Object.keys(rules).length ? hostSummary(usable, map, {}).sources : summary.sources;
+        }
+        if (method === 'GET') return { rules, items: catalog, sources: defaults, unavailable: summary.unavailable };
+        if (summary.unavailable.length) return reply.code(400).send({ error: 'incompatible', fields: summary.unavailable });
+        const value = JSON.stringify(rules);
+        const selected = new Set(Object.values(summary.sources).map(source => source.key));
+        const updates = catalog.filter(item => selected.has(item.key));
+        const items = [...updates, ...(cache.items ?? []).filter((item: Choice) => !selected.has(item.key))].slice(0, 80);
+        const next = demo ? { ...cache, sourceRules: rules } : { ...cache, custom: null, ...summary, items, itemsStored: items.length };
+        const stored = await prisma.$transaction(async tx => {
+          const current = await tx.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
+          if (!splitHostIds(current?.zabbixHostId).includes(host)) return false;
+          const changed = await tx.zabbixStatusCache.updateMany({
+            where: { hostId: host, metrics: row.metrics }, data: { metrics: JSON.stringify(next), updatedAt: row.updatedAt },
+          });
+          if (!changed.count) return false;
+          if (!Object.keys(rules).length) await tx.appSetting.deleteMany({ where: { key } });
+          else await tx.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+          await tx.systemLog.create({ data: { category: 'monitoring', action: 'sync.mapping',
+            userId: request.user.id, username: request.user.username, ip: request.ip } });
+          return true;
+        });
+        if (!stored) return reply.code(409).send({ error: 'changed' });
+        return { rules };
+      },
+    });
+  }
+
   app.post('/api/devices/:id/history', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { key?: string; hours?: number; hostId?: string; metric?: string };
@@ -47,25 +113,22 @@ export default async function statusRoutes(app: FastifyInstance) {
     const host = body.hostId === undefined ? hosts[0] : body.hostId;
     if (typeof host !== 'string' || !hosts.includes(host)) return reply.code(404).send({ error: 'unknown' });
     const metric = body.metric;
-    if (metric !== undefined && !['cpu', 'memory', 'disk', 'netIn', 'netOut'].includes(metric)) {
+    if (metric !== undefined && !['cpu', 'memory', 'disk', 'netIn', 'netOut', 'custom'].includes(metric)) {
       return reply.code(400).send({ error: 'invalid' });
     }
-    if (host?.startsWith('demo:')) {
-      const data = demoHistory(host, key, hours);
-      if (!data || !await prisma.zabbixStatusCache.findUnique({ where: { hostId: host }, select: { hostId: true } }))
-        return reply.code(404).send({ error: 'unknown' });
-      return data;
-    }
-    if (!host || !/^\d+$/.test(host) || !app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
+    const demo = host.startsWith('demo:');
+    if (!demo && (!/^\d+$/.test(host) || !app.monitoring.info().configured)) return reply.code(409).send({ error: 'offline' });
     const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
-    const cached = row && JSON.parse(row.metrics);
-    if (!cached?.items?.some((item: { key: string }) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
-    // Legacy cache entries may predate source metadata. Reuse the UI resolver until the next sync.
-    const sources = metric && (cached.sources ?? parseZabbixItemsToMetrics(cached.items).sources);
-    const source: UsageSource | undefined = metric ? sources[metric] : undefined;
-    if (metric && source?.key !== key) return reply.code(404).send({ error: 'unknown' });
+    if (!row) return reply.code(404).send({ error: 'unknown' });
+    const cache = JSON.parse(row.metrics);
+    const cached = demo ? demoMetrics(host, cache) : cache;
+    const sources = metric && (cached.sources ?? parseZabbixItemsToMetrics(cached.items ?? []).sources);
+    const source: UsageSource | undefined = metric && sources[metric]?.key === key ? sources[metric]
+      : metric === 'disk' ? cached.volumes?.find((v: UsageSource) => v.key === key) : undefined;
+    // Volumes are validated against the full host snapshot, even beyond the item browser cap.
+    if (metric ? !source : !cached.items?.some((item: Choice) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
     try {
-      const data = await monitoring().history(host, key, hours);
+      const data = demo ? demoHistory(host, key, hours) : await monitoring().history(host, key, hours);
       if (!data) return reply.code(404).send({ error: 'unknown' });
       if (!source || source.mode === 'raw') return data;
       const points = data.points.flatMap(([time, raw]) => {

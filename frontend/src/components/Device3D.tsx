@@ -77,6 +77,11 @@ export interface DeviceAssetModel {
   portLayout?: string | null;
 }
 
+type SummarySource = {
+  key: string; mode: 'raw' | 'percent' | 'inverse' | 'load' | 'ratio' | 'available';
+  units?: string; rawValue?: number; total?: number; capacityUnit?: string; label?: string;
+};
+
 export interface DeviceData {
   inspectionRank?: number | null;
   id: string;
@@ -104,10 +109,10 @@ export interface DeviceData {
   pinnedMetricKeys?: string | string[] | null;
   status?: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
   metrics?: {
-    sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut', {
-      key: string; mode: 'raw' | 'percent' | 'inverse' | 'load' | 'ratio' | 'available';
-      units?: string; rawValue?: number; total?: number; capacityUnit?: string;
-    }>>;
+    custom?: number | null;
+    unavailable?: string[];
+    volumes?: (SummarySource & { label: string; value: number })[];
+    sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom', SummarySource>>;
     cpu: number | null;
     memory: number | null;
     disk: number | null;

@@ -1,3 +1,4 @@
+import { applyRules, type Rules } from './hostSummary.js';
 // Stateless and deterministic. Live data and user-created hosts never enter this model.
 const roles = ['Switch', 'Compute', 'API', 'Worker', 'Storage'];
 const samples = [...['A','B','C'].flatMap(rack => roles.map(role => role + '-' + rack)),
@@ -23,6 +24,8 @@ const specs = [
   ['net.if.in[eth0]', 'Network traffic in', 'bps'],
   ['net.if.out[eth0]', 'Network traffic out', 'bps'],
   ['sensor.temp', 'Inlet temperature', '°C'],
+  ['vfs.fs.size[/data,pused]', 'Data usage', '%'],
+  ['vfs.fs.size[/backup,pused]', 'Backup usage', '%'],
 ];
 
 export const demoTick = () => Math.floor(Date.now() / 30000) * 30;
@@ -37,11 +40,12 @@ function reading(i: number, metric: number, t: number) {
     (i % 5 + 1) * (26 + 19 * wave) * 1e6,
     (i % 3 + 1) * (15 + 10 * wave) * 1e6,
     21 + i % 3 + wave * 2,
+    63 + wave * 13, 40 + wave * 5,
   ][metric];
   return Math.round(value * 10) / 10;
 }
 
-export function demoMetrics(host: string, cached: { problems?: Record<string, unknown>[] }, now = demoTick()) {
+export function demoMetrics(host: string, cached: { sourceRules?: Rules; problems?: Record<string, unknown>[] }, now = demoTick()) {
   const index = hosts.get(host);
   if (index == null) return cached;
   const values = specs.map((_, id) => reading(index, id, now));
@@ -53,15 +57,20 @@ export function demoMetrics(host: string, cached: { problems?: Record<string, un
     eventid: host + '-maintenance', maintenance: true, suppressed: true, acknowledged: false });
   const vm = index >= 15;
   const source = (i: number, total: number, capacityUnit: string) => ({
-    key: items[i].key, mode: 'raw', units: items[i].units, total, capacityUnit,
+    key: items[i].key, mode: 'raw' as const, units: items[i].units, total, capacityUnit,
   });
   const sources = {
     cpu: source(0, vm ? 4 : 16, 'cores'), memory: source(1, (vm ? 8 : 64) * 2 ** 30, 'B'),
     disk: source(2, (vm ? 128 : 512) * 2 ** 30, 'B'),
     netIn: source(3, 1e9, 'bps'), netOut: source(4, 1e9, 'bps'),
   };
-  return { ...cached, sample: true, sources, cpu: values[0], memory: values[1], disk: values[2],
-    netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps',
+  const volumes = [2, 6, 7].map((id, index) => ({
+    ...source(id, [vm ? 128 : 512, 1024, 2048][index] * 2 ** 30, 'B'),
+    label: ['/', '/data', '/backup'][index], value: values[id],
+  }));
+  const summary = applyRules({ sources, volumes, cpu: values[0], memory: values[1], disk: values[2],
+    netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps' }, items, cached.sourceRules ?? {});
+  return { ...cached, sample: true, ...summary, disk: summary.disk!,
     items, problems, itemsTotal: items.length, itemsUsable: items.length, itemsStored: items.length };
 }
 

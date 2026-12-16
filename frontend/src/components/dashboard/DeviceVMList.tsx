@@ -8,6 +8,7 @@ import css from './Telemetry.module.css';
 type VM = NonNullable<Metrics['virtualMachines']>[number];
 export interface DeviceVMListProps {
   device?: string;
+  onSourcesChanged?: () => void;
   previewOpen?: boolean;
   virtualMachines: VM[];
   language: 'en' | 'zh';
@@ -60,7 +61,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
   </div>;
 }
 
-export default function DeviceVMList({ device, virtualMachines, language, expandedVMs, setExpandedVMs,
+export default function DeviceVMList({ onSourcesChanged, device, virtualMachines, language, expandedVMs, setExpandedVMs,
   getStatusColor, vmPinnedKeys, onToggleVmPinKey, focus, previewOpen }: DeviceVMListProps) {
   const zh = language === 'zh';
   const [expandedList, setOpen] = useState(false);
@@ -127,7 +128,7 @@ export default function DeviceVMList({ device, virtualMachines, language, expand
               <b>{expanded ? '−' : '+'}</b>
             </span>
           </button>
-          <Usage metrics={vm.metrics || {}} compact={!expanded} zh={zh} device={device}
+          <Usage onSourcesChanged={onSourcesChanged} metrics={vm.metrics || {}} compact={!expanded} zh={zh} device={device}
             hostId={id} hostName={vm.hostName || vm.metrics?.hostName} />
           <PanelBody open={expanded}><VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} /></PanelBody>
         </div>;

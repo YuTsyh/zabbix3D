@@ -617,6 +617,18 @@ test('Zabbix Client & Background Sync', async (t) => {
     await performSync();
     const devicePath = 'devices/' + created[0].id;
     assert.equal((await call(devicePath + '/status', undefined, 'GET')).json().metrics.cpu, 64);
+    const sourcePath = 'admin/' + devicePath + '/sources/';
+    assert.equal((await call(sourcePath + '712', undefined, 'GET')).statusCode, 404);
+    const catalog = (await call(sourcePath + '711', undefined, 'GET')).json();
+    assert.equal(catalog.items[0].key, 'custom.load');
+    const save = (rules: object) => call(sourcePath + '711', rules, 'PUT');
+    assert.equal((await save({ cpu: { key: 'unknown', mode: 'used' } })).statusCode, 400);
+    assert.equal((await save({ netOut: { key: 'custom.load', mode: 'raw' } })).statusCode, 400);
+    assert.equal((await save({ cpu: { key: 'custom.load', mode: 'free' } })).statusCode, 200);
+    await performSync();
+    assert.equal((await call(devicePath + '/status', undefined, 'GET')).json().metrics.cpu, 36);
+    assert.equal((await save({})).statusCode, 200);
+    assert.equal((await call(devicePath + '/status', undefined, 'GET')).json().metrics.cpu, 64);
     const history = (await call(devicePath + '/history', { key: 'custom.load', hours: 1 })).json();
     assert.equal(history.count, 800);
     await prisma.device.update({ where: { id: created[0].id }, data: { zabbixHostId: '712,711' } });

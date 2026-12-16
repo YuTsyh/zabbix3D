@@ -261,3 +261,22 @@ test('space beats disk busy time and VMware can omit the total mode', () => {
   assert.equal(vm.disk, 75);
   assert.equal(vm.sources.disk?.total, 5000);
 });
+
+test('volume selectors isolate drives, raw byte ratios and physical I/O counters', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key: 'vfs.dev.util[sdb]', value: '29', units: '%' },
+    { key: 'vfs.dev.util[sda]', value: '7', units: '%' },
+    { key: 'vfs.fs.size[/data,used]', value: '200', units: 'B' },
+    { key: 'vfs.fs.size[/data,total]', value: '800', units: 'B' },
+    { key: 'vfs.fs.size[/,pfree]', value: '46', units: '%' },
+    { key: 'vfs.fs.size[/,total]', value: '8000', units: 'B' },
+    { key: 'vfs.fs.size[/,used]', value: '4444', units: 'B' },
+    { key: 'vmware.vm.vfs.fs.size[url,vm,C:,pused]', value: '77', units: '%' },
+  ]);
+  assert.equal(m.disk, 54);
+  assert.equal(m.volumes?.length, 5);
+  assert.equal(m.volumes?.find(v => v.label === 'C:')?.value, 77);
+  assert.equal(m.volumes?.find(v => v.label === 'I/O · sda')?.value, 7);
+  assert.equal(m.volumes?.find(v => v.label === '/data')?.value, 25);
+  assert.equal(m.volumes?.find(v => v.label === '/')?.total, 8000);
+});

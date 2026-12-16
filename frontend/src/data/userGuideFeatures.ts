@@ -394,12 +394,14 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: 'Metrics',
     pointsZh: [
       '直接點主機或虛擬機的 CPU、記憶體、磁碟或收發流量即可看趨勢。滑鼠停留可查看用量與可取得的總量。',
+      '收發流量共用一張圖，實線為接收、虛線為傳送。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
       '可依名稱、Key 或數值搜尋，也能只顯示釘選項目。',
       '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時、24 小時或 7 天趨勢（最多 12,000 筆）。示範機房使用模擬資料。',
       '滑動或按方向鍵查看取樣值與台北時間。點最高、最低或末筆可定位圖上的取樣點。',
     ],
     pointsEn: [
       'Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.',
+      'Inbound traffic is solid and outbound is dashed. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
       'Search by name, key or value, or show pinned items only.',
       'Select a numeric pin or a value marked ↗ for 1h, 24h or 7d trends (up to 12,000 samples). Demo Lab uses simulated data.',
       'Slide or use arrow keys to see values and Taipei time. Select Min, Max or Last to jump to a plotted sample.',
@@ -518,6 +520,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: 'Header “Admin”',
     pointsZh: [
       '只有管理員帳號看得到。',
+      '在主機或虛擬機趨勢圖右上角按「⋯」可指定指標來源。搜尋該主機的數值項目，可選已用、剩餘、用量與總量，或加入一個可命名的自訂項目。按「儲存設定」後所有人共用。可恢復單欄或全部預設。',
       '進入管理後，在標題列選「帳號管理」可搜尋、新增、調整權限、重設密碼及停用或啟用帳號。新帳號預設為檢視者。',
       '無法停用自己或變更自己的權限。帳號異動會記錄在系統日誌。',
       '開啟後出現左列表與右表單；中央 3D 不卸載。',
@@ -525,6 +528,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     ],
     pointsEn: [
       'Visible only for ADMIN accounts.',
+      'Open ⋯ in a host or VM trend to select numeric sources, configure used, free or total values, or add one named custom reading. Save to share for this host. Reset one field or all defaults.',
       'Open Accounts in the Admin header to search, add, change roles, reset passwords and disable or enable accounts. New users default to Viewer.',
       'You cannot disable yourself or change your own role. Changes appear in the system log.',
       'Opens left list + right form; center 3D stays mounted.',

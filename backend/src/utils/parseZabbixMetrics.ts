@@ -21,10 +21,13 @@ export type UsageSource = {
   total?: number;
   capacityUnit?: string;
   rawValue?: number;
+  label?: string;
 };
-export type UsageField = 'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut';
+export type UsageField = 'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom';
 
 export type ParsedHostMetrics = {
+  custom?: number | null;
+  volumes?: Volume[];
   sources: Partial<Record<UsageField, UsageSource>>;
   cpu: number | null;
   memory: number | null;
@@ -34,6 +37,8 @@ export type ParsedHostMetrics = {
   netIn: number | null;
   netOut: number | null;
 };
+
+export type Volume = UsageSource & { label: string; value: number };
 
 type ItemRow = {
   key_?: string;
@@ -142,7 +147,8 @@ function looksLikeMemory(keyL: string, nameL: string): boolean {
 
 function looksLikeDisk(keyL: string, nameL: string): boolean {
   return (
-    keyL.includes('vfs.fs')
+    keyL.startsWith('vfs.dev.util[')
+    || keyL.includes('vfs.fs')
     || keyL.includes('disk')
     || nameL.includes('disk')
     || nameL.includes('space utilization')
@@ -474,15 +480,14 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
   } else if (memUsedBytes != null && memUsedBytes >= 0) {
     sources.memory = { key: usedKey, mode: 'raw', rawValue: memUsedBytes, units: usedUnit };
   }
-  if (disk) {
-    sources.disk = disk.source;
-    const key = disk.source.key.replace(/,p(?:used|free)\]$/i, ',total]');
-    if (key !== disk.source.key) {
-      const implicit = key.replace(/,total\]$/, ']');
-      const row = hostItems.find(it => itemKey(it) === key)
-        ?? hostItems.find(it => itemKey(it) === implicit && /total|capacity|總容量/i.test(it.name || ''));
-      if (row && isByteUnit(unitsOf(row))) attachCapacity(disk.source, row);
-    }
+  if (disk) sources.disk = disk.source;
+  const volumes = diskVolumes(hostItems, diskCandidates);
+  // Keep a physical busy-time counter separate from the filesystem's space usage.
+  const match = volumes.find(v => v.key === disk?.source.key);
+  if (match) sources.disk = match;
+  if (!disk || disk.score <= 10) {
+    const space = volumes.find(v => !v.key.startsWith('vfs.dev.util['));
+    if (space) sources.disk = space;
   }
   for (const source of [sources.netIn, sources.netOut]) {
     if (!source || !/^(?:bps|Bps|bits?\/s|bytes?\/s)$/.test(source.units ?? '')) continue;
@@ -497,7 +502,8 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
     sources,
     cpu: cpu?.value ?? null,
     memory: memory?.value ?? null,
-    disk: disk?.value ?? null,
+    volumes,
+    disk: volumes.find(v => v.key === sources.disk?.key)?.value ?? disk?.value ?? null,
     netIn,
     ...(netInUnits && { netInUnits }),
     netOut,
@@ -524,4 +530,40 @@ export function usageReading(source: UsageSource, value: number): number | null 
       return clampPct(source.mode === 'available' ? 100 - pct : pct);
     }
   }
+}
+
+// Group only by full stem, including VM, datastore or mount point. This runs before the browser's item cap.
+function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
+  const rows = new Map(items.map(row => [itemKey(row), row]));
+  const volumes = new Map<string, Volume>();
+  const pattern = /^(.*(?:vfs\.fs|datastore)\.size\[.+),(p?used|p?free)\]$/i;
+  function add(source: UsageSource, value: number) {
+    const parts = pattern.exec(source.key);
+    if (!parts || volumes.has(parts[1])) return;
+    const stem = parts[1];
+    const implicit = rows.get(stem + ']');
+    const total = rows.get(stem + ',total]') ??
+      (implicit && /total|capacity|總容量/i.test(implicit.name || '') ? implicit : undefined);
+    const label = stem.match(/(?:\[|,)("[^"]+"|[^,]+)$/)?.[1].replace(/^"|"$/g, '') || rows.get(source.key)?.name || stem;
+    const volume = { ...source, label, value };
+    if (total && isByteUnit(unitsOf(total))) attachCapacity(volume, total);
+    volumes.set(stem, volume);
+  }
+  for (const c of candidates) {
+    const physical = /^vfs\.dev\.util\[(.+)\]$/i.exec(c.source.key);
+    if (physical) {
+      volumes.set(c.source.key, { ...c.source, label: 'I/O · ' + physical[1], value: c.value });
+    } else add(c.source, c.value);
+  }
+  for (const [key, item] of rows) {
+    const match = pattern.exec(key);
+    if (!match || volumes.has(match[1]) || match[2].startsWith('p')) continue;
+    const total = rows.get(match[1] + ',total]');
+    if (!total || !isByteUnit(unitsOf(item)) || unitsOf(total) !== unitsOf(item)) continue;
+    const raw = parseVal(item), size = parseVal(total);
+    if (raw == null || !size || size <= 0 || raw < 0 || raw > size) continue;
+    const source: UsageSource = { key, mode: match[2] === 'used' ? 'ratio' : 'available', total: size, capacityUnit: total.units };
+    add(source, usageReading(source, raw)!);
+  }
+  return [...volumes.values()].sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 }

@@ -21,6 +21,7 @@ import {
 export interface DeviceInfoPanelProps {
   previewSection?: string;
   canManageReminder?: boolean;
+  onSourcesChanged?: () => void;
   connectionsUnavailable?: boolean;
   readOnly?: boolean;
   canManageCables?: boolean;
@@ -66,7 +67,7 @@ export interface DeviceContractInfo {
 }
 
 export default function DeviceInfoPanel({
-  canManageReminder = false,
+  canManageReminder = false, onSourcesChanged,
   connectionsUnavailable = false,
   canManageCables = false,
   readOnly = false,
@@ -374,7 +375,7 @@ export default function DeviceInfoPanel({
         : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={connectionsForTopo}
             pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
       {metrics && <div data-tour="info-metrics">
-        <Usage key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
+        <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
         {renderUpsMetrics(selectedDevice, t)}
       </div>}
       {metrics && <div data-tour="info-alerts" tabIndex={-1}>
@@ -388,7 +389,7 @@ export default function DeviceInfoPanel({
             onClick={() => openTrend(item.key)}>{body}</button> : <div key={item.key}>{body}</div>;
         })}
       </section>}
-      <DeviceVMList device={selectedDevice.id} previewOpen={previewSection === "panelVm" || undefined} virtualMachines={vms} language={language} expandedVMs={expandedVMs}
+      <DeviceVMList onSourcesChanged={onSourcesChanged} device={selectedDevice.id} previewOpen={previewSection === "panelVm" || undefined} virtualMachines={vms} language={language} expandedVMs={expandedVMs}
         setExpandedVMs={setExpandedVMs} getStatusColor={getStatusColor} focus={vmFocus}
         vmPinnedKeys={vmPinnedKeys} onToggleVmPinKey={onToggleVmPinKey} />
       {!!metrics?.items?.length && <button type="button" data-tour="info-items" className={css.items} aria-haspopup="dialog"

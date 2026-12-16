@@ -43,3 +43,30 @@ it('orients supply by port role even when recorded in reverse and separates netw
   fireEvent.click(feed);
   expect(screen.getByRole('button', { name: /受電設備/ })).toHaveTextContent('本機 Outlet 3 → Power Input 1');
 });
+
+it('overlays receive and send on a shared time axis with bit and byte rates', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({
+    points: [[10, 125000], [20, 250000]], count: 2,
+  }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
+    points: [[12, 0.5], [20, 1]], count: 2,
+  }) });
+  vi.stubGlobal('fetch', fetcher);
+  const { container } = render(<MetricHistory device="d" hostId="vm" metric="netIn" zh
+    item={{ key: 'rx', name: 'LAN', units: 'Bps' }} outbound={{ key: 'tx', units: 'Mbps' }} />);
+  const slider = await screen.findByRole('slider');
+  expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('↓ 接收 2 Mbps · ↑ 傳送 1 Mbps'));
+  expect(container.querySelectorAll('polyline')).toHaveLength(2);
+  expect(container.querySelectorAll('polyline')[1].getAttribute('points')).toMatch(/^20,/);
+  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({ key: 'tx', hostId: 'vm', metric: 'netOut' });
+});
+
+it('preserves inbound history and recovery controls on an outbound failure', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({
+    points: [[10, 125]], count: 1,
+  }) }).mockResolvedValueOnce({ ok: false }));
+  render(<MetricHistory device="d" hostId="vm" metric="netIn" zh
+    item={{ key: 'rx', name: 'LAN', units: 'bps' }} outbound={{ key: 'tx', units: 'bps' }} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('傳送資料讀取失敗');
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', expect.stringContaining('125 bps'));
+  expect(screen.getByRole('button', { name: '重試' })).toBeVisible();
+});
