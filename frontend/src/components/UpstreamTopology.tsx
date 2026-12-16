@@ -1,3 +1,4 @@
+import { PanelBody } from './PanelBody';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -173,16 +174,15 @@ export default function UpstreamTopology({
         </span>
       </button>
 
-      {!expanded && (
-        <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 2 }}>
+      <div className="panel-summary" aria-hidden={expanded}>
+        <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', paddingTop: 2 }}>
           {language === 'zh'
             ? '展開可看供電來源／網路鄰居，並在 3D 一併高亮上游相關設備'
             : 'Expand for power/network path; 3D highlights upstream peers'}
         </div>
-      )}
+      </div>
 
-      {expanded && (
-        <>
+      <PanelBody open={expanded}>
           <button type="button" data-tour="open-map" className={styles.topoNode} onClick={() => setMapOpen(true)}>
             {language === 'zh' ? '2D 連接圖與影響預覽' : '2D map & impact preview'} ↗
           </button>
@@ -241,8 +241,7 @@ export default function UpstreamTopology({
                 : 'Arrow <- toward this device; expanded peers stay solid in 3D'}
             </span>
           </div>
-        </>
-      )}
+      </PanelBody>
     </div>
   );
 }

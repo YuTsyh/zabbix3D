@@ -58,12 +58,6 @@
 .metric button[aria-pressed=true] { color: var(--tone-warn); }
 .metric span { flex: 1; }
 .metric b { max-width: 45%; text-align: right; }
-@media (prefers-reduced-motion: no-preference) {
-  .fold[open] > :not(summary), .vmList, .vmBody, .panel [data-tour=info-contract] > div {
-    animation: reveal .2s ease-out;
-  }
-}
-@keyframes reveal { from { opacity: .4; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) {
   .track i, .disclosure::before { transition: none; }
 }

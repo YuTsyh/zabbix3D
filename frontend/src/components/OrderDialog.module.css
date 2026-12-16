@@ -6,7 +6,7 @@
 }
 .dialog[open] { display: flex; flex-direction: column; gap: 12px; }
 .dialog[data-wide=true] { width: min(96vw, 960px); height: min(90dvh, 730px); }
-.dialog::backdrop { background: #010914b8; backdrop-filter: blur(4px); }
+.dialog::backdrop { background: #010914b8; }
 .dialog header, .dialog footer, .list li, .list label { display: flex; align-items: center; gap: 6px; }
 .dialog header, .dialog footer { justify-content: space-between; flex-wrap: wrap; }
 .dialog h2, .dialog h3, .dialog p { margin: 0; font-size: 1em; }

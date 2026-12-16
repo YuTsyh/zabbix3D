@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePanelDialog } from './usePanelDialog';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import {
   DEFAULT_GUIDE_FEATURES,
@@ -270,17 +271,7 @@ export default function UserGuide({
     }
   };
 
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (!open || !dialog.current) return;
-    const element = dialog.current;
-    const previous = document.activeElement;
-    element.showModal();
-    return () => {
-      element.close();
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-    };
-  }, [open]);
+  const { dialog, dismiss, onCancel } = usePanelDialog(onClose, open);
 
   if (!open) return null;
 
@@ -295,9 +286,9 @@ export default function UserGuide({
     (AREA_LABELS[a] || { zh: a, en: a })[language === 'zh' ? 'zh' : 'en'];
 
   return (
-    <dialog ref={dialog} className={styles.overlay} aria-label={language === 'zh' ? '使用說明' : 'Help guide'}
-      onCancel={event => { event.preventDefault(); onClose(); }}>
-      <div className={styles.modal}>
+    <dialog data-fullscreen="" ref={dialog} className={styles.overlay} aria-label={language === 'zh' ? '使用說明' : 'Help guide'}
+      onCancel={onCancel}>
+      <div data-panel-sheet="" className={styles.modal}>
         <header className={styles.header}>
           <div>
             <h2 className={styles.title}>
@@ -323,7 +314,7 @@ export default function UserGuide({
                 </button>
               </>
             )}
-            <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={language === 'zh' ? '關閉說明' : 'Close guide'}>
+            <button type="button" className={styles.closeBtn} onClick={dismiss} aria-label={language === 'zh' ? '關閉說明' : 'Close guide'}>
               <CloseIcon size={16} />
             </button>
           </div>
@@ -363,12 +354,12 @@ export default function UserGuide({
             {releaseNotes.map(({ date, guide, ...copy }, index) => (
               <article key={date + copy.en.title}>
                 <div className={styles.when}>
-                  <time dateTime={date}>{date}</time>
+                  <time dateTime={date}>{date.slice(5).replace('-', '/')}</time>
                   {index === 0 && <strong>{language === 'zh' ? '最新' : 'Latest'}</strong>}
                 </div>
                 <div>
                   <h3>{copy[language].title}</h3>
-                  <ul>{copy[language].changes.map(item => <li key={item}>{item}</li>)}</ul>
+                  {copy[language].changes.length > 0 && <ul>{copy[language].changes.map(item => <li key={item}>{item}</li>)}</ul>}
                   {guide && <button className={styles.readGuide} type="button" onClick={() => {
                     setFeatureId(guide);
                     setTopTab('view');

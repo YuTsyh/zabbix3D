@@ -1,3 +1,4 @@
+import { usePanelDialog } from '../usePanelDialog';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CableExample } from './cableExample';
 import styles from './CableWalkthrough.module.css';
@@ -19,7 +20,7 @@ interface Props {
 type Layout = { card: CSSProperties; spot?: CSSProperties };
 
 export default function CableWalkthrough({ zh, sample, device, peer, room, stage, available, onStage, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog, dismiss, onCancel } = usePanelDialog(onClose);
   const card = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -30,12 +31,9 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
   const { socket, port, peerPort } = sample;
 
   useLayoutEffect(() => {
-    const modal = dialog.current!;
     const ports = document.querySelector<HTMLDetailsElement>('[data-tour="info-cabling"]');
     const wasOpen = ports?.open;
-    modal.showModal();
     return () => {
-      modal.close();
       if (ports?.isConnected) ports.open = !!wasOpen;
     };
   }, []);
@@ -96,7 +94,7 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
     };
   }, [stage, sample, socket, first, choosing, fullPath, available]);
 
-  const next = () => failed || fullPath ? onClose() : onStage(first ? 'port' : 'trace');
+  const next = () => failed || fullPath ? dismiss() : onStage(first ? 'port' : 'trace');
   const nextLabel = failed || fullPath ? (zh ? '完成' : 'Done')
     : first ? (zh ? '找接線' : 'Find a cable') : (zh ? '固定高亮' : 'Pin cable');
   const title = failed ? (zh ? '接線資料已變更' : 'Connection unavailable')
@@ -116,16 +114,16 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
       ? (zh ? 'A 是選取的孔位，B 是對端。試按「解除固定」比較差異。平常也可以再點一次線路或空白地板。' : 'Both ends are now in view. Click the same cable or empty floor to unpin it.')
       : (zh ? '線路已恢復一般顯示。試試重新固定，比較前後的差異。' : 'All connections are back to normal. Pin the cable again to compare.');
 
-  return <dialog ref={dialog} className={styles.overlay} data-tour="cable-walkthrough"
+  return <dialog data-fullscreen="" ref={dialog} className={styles.overlay} data-tour="cable-walkthrough"
     aria-labelledby="trace-title" aria-describedby="trace-body"
-    onCancel={e => { e.preventDefault(); onClose(); }}>
+    onCancel={onCancel}>
     {!failed && layout?.spot && <button className={styles.spot} type="button" style={layout.spot}
       aria-label={zh ? '點選框選位置' : 'Use highlighted control'} onClick={next} />}
     {(!layout?.spot || failed) && <div className={styles.shade} />}
     <section ref={card} className={styles.card} style={layout?.card} data-stage={stage}>
       <div className={styles.top}>
         <span>3D {zh ? '線路' : 'cables'}　{first ? 1 : choosing ? 2 : 3} / 3</span>
-        <button type="button" onClick={onClose}>{zh ? '結束導覽' : 'Exit tour'}</button>
+        <button type="button" onClick={dismiss}>{zh ? '結束導覽' : 'Exit tour'}</button>
       </div>
       <div aria-live="polite" aria-atomic="true">
         <h3 id="trace-title">{title}</h3>

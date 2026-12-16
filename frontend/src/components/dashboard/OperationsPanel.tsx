@@ -1,5 +1,6 @@
+import { usePanelDialog } from '../usePanelDialog';
 import { InspectionOrder } from '../OrderDialog';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   contractLabel, gapLabel, handoverText, locationLabel, taipeiTime,
   type Health, type OperationRow, type Operations, type QueueFilter,
@@ -26,14 +27,9 @@ const statusNames: Record<Health, [string, string]> = {
 };
 
 function Handover({ text, zh, close }: { text: string; zh: boolean; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog, dismiss, onCancel } = usePanelDialog(close);
   const output = useRef<HTMLTextAreaElement>(null);
   const [result, setResult] = useState<'copied' | 'manual'>();
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
   const copy = async () => {
     const field = output.current!;
     field.focus();
@@ -46,10 +42,10 @@ function Handover({ text, zh, close }: { text: string; zh: boolean; close: () =>
       setResult('manual');
     }
   };
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="handover-title" onCancel={close}>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="handover-title" onCancel={onCancel}>
     <div className={styles.heading}>
       <h2 id="handover-title">{zh ? '交班摘要' : 'Handover'}</h2>
-      <button type="button" onClick={close}>{zh ? '關閉' : 'Close'} · Esc</button>
+      <button type="button" onClick={dismiss}>{zh ? '關閉' : 'Close'} · Esc</button>
     </div>
     <p>{zh ? '全部機房的定格資料，包含設備與主機名稱。僅供內部使用。' : 'Snapshot across all rooms. Includes device and host names. Internal use only.'}</p>
     <textarea readOnly ref={output} value={text} aria-labelledby="handover-title" />

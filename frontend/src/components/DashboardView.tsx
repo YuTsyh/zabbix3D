@@ -1293,7 +1293,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             requestAnimationFrame(() => { if (sidebar.current) sidebar.current.scrollTop = cableTour.scroll; });
           }} />
       )}
-      {guide && <SpotlightOverlay key={guide.index} steps={guide.steps} index={guide.index}
+      {guide && <SpotlightOverlay key={previewKeys ? 'metrics' : 'dashboard'} steps={guide.steps} index={guide.index}
         notice={guide.notice}
         onStep={index => {
           setGuide({ ...guide, index });

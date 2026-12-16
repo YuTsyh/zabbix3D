@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { usePanelDialog } from '../usePanelDialog';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import type { SpotlightStep } from './spotlightTypes';
 import styles from './SpotlightOverlay.module.css';
@@ -38,26 +39,26 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
 }) {
   const zh = useLanguage().language === 'zh';
   const step = steps[index];
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog, dismiss, onCancel } = usePanelDialog(onClose);
   const card = useRef<HTMLDivElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const [layout, setLayout] = useState<{ rect: Rect; style: CSSProperties }>();
   const [missing, setMissing] = useState(false);
   const last = !!notice || index === steps.length - 1;
-  const next = () => last ? onClose() : onStep(index + 1);
+  const next = () => last ? dismiss() : onStep(index + 1);
   const action = last ? (zh ? '完成' : 'Done') : (zh ? '下一步' : 'Next');
 
   const ready = !!layout || missing;
   useEffect(() => {
     if (ready) primary.current?.focus({ preventScroll: true });
-  }, [ready]);
+  }, [ready, index]);
 
-  useEffect(() => {
-    // Open after the metrics dialog so only the preview controls are interactive.
-    const root = dialog.current!;
-    root.showModal();
-    if (notice) primary.current?.focus({ preventScroll: true });
-    if (notice) return () => root.close();
+  // Keep the same overlay between steps so the dimmed room never flashes.
+  useLayoutEffect(() => {
+    if (notice) {
+      primary.current?.focus({ preventScroll: true });
+      return;
+    }
     let previous = '';
     let frame = 0, timer = 0;
     let opened: HTMLDetailsElement | undefined;
@@ -100,7 +101,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(track);
     };
-    schedule();
+    track();
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, true);
     return () => {
@@ -109,13 +110,12 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       if (opened) opened.open = false;
-      root.close();
     };
   }, [step, notice]);
 
-  return <dialog ref={dialog} className={styles.root} aria-labelledby="guide-title" aria-describedby="guide-copy"
+  return <dialog data-fullscreen="" ref={dialog} className={styles.root} aria-labelledby="guide-title" aria-describedby="guide-copy"
     data-guide-selector={step?.selector} data-ready={layout ? 'target' : missing || notice ? 'notice' : 'loading'}
-    onCancel={e => { e.preventDefault(); onClose(); }}
+    onCancel={onCancel}
     onKeyDown={e => {
       e.stopPropagation();
       if (e.repeat) return;
@@ -135,7 +135,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
         {missing && <strong role="status">{zh ? '目前沒有符合的項目，可略過這一步。' : 'No matching item is visible. You can skip this step.'}</strong>}
       </p>
       <div className={styles.cardActions}>
-        <button type="button" className={styles.btnGhost} onClick={onClose}>{zh ? '結束' : 'Exit'} · Esc</button>
+        <button type="button" className={styles.btnGhost} onClick={dismiss}>{zh ? '結束' : 'Exit'} · Esc</button>
         <div className={styles.cardActionsRight}>
           {index > 0 && <button type="button" className={styles.btnGhost} onClick={() => onStep(index - 1)}>
             {zh ? '上一步' : 'Back'}

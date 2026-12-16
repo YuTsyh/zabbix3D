@@ -27,7 +27,7 @@ describe('user guide content', () => {
       expect(new Date(note.date).toISOString().slice(0, 10)).toBe(note.date);
       for (const lang of ['zh', 'en'] as const) {
         expect(note[lang].title.trim()).toBeTruthy();
-        expect(note[lang].changes.length).toBeGreaterThan(0);
+        for (const item of note[lang].changes) expect(item.trim()).toBeTruthy();
       }
       if (note.guide) {
         expect(DEFAULT_GUIDE_FEATURES.some(f => f.id === note.guide && f.mode === 'view' && !f.adminOnly)).toBe(true);

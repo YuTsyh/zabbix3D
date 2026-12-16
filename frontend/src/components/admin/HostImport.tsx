@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePanelDialog } from '../usePanelDialog';
+import { useEffect, useMemo, useState } from 'react';
 import { planHosts, type DirectoryHost } from '../../utils/hostPlan';
 import css from './HostImport.module.css';
 import styles from '../AdminEditor.module.css';
@@ -6,11 +7,12 @@ import styles from '../AdminEditor.module.css';
 export default function HostImport({ hosts, visible, rooms, refresh, zh }: {
   hosts: DirectoryHost[]; visible: DirectoryHost[]; rooms: any[]; refresh: () => void; zh: boolean;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const [name, setName] = useState('Zabbix Lab');
   const [height, setHeight] = useState(1);
   const [busy, setBusy] = useState(false);
+  const { dialog, dismiss, onCancel } = usePanelDialog(() => setOpen(false), open, busy);
   const [message, setMessage] = useState('');
   const [result, setResult] = useState('');
   const t = (a: string, b: string) => zh ? a : b;
@@ -35,16 +37,16 @@ export default function HostImport({ hosts, visible, rooms, refresh, zh }: {
         return;
       }
       setResult(t('新增 ', 'Created ') + body.created + t(' 台，綁定 ', ' · Linked ') + body.linked);
-      setIds([]); dialog.current?.close(); refresh();
+      setIds([]); setOpen(false); refresh();
     } catch { setMessage(t('無法確認結果，請重新整理。', 'Refresh to verify the result.')); }
     finally { setBusy(false); }
   }
   return <>
     <button type="button" data-tour="host-import" className={styles.btnSmall} onClick={() => {
-      setIds([]); setMessage(''); setResult(''); dialog.current?.showModal();
+      setIds([]); setMessage(''); setResult(''); setOpen(true);
     }}>{t('批次匯入', 'Bulk import')}</button>
     {result && <p role="status">{result}</p>}
-    <dialog ref={dialog} className={css.dialog} aria-labelledby="import-title" onCancel={e => { if (busy) e.preventDefault(); }}>
+    <dialog ref={dialog} className={css.dialog} aria-labelledby="import-title" onCancel={onCancel}>
       <h3 id="import-title">{t('匯入篩選結果', 'Import filtered hosts')}</h3>
       <p>{t('同名設備只綁定，其他主機排入新機房。略過已綁定、停用、插座及名稱有衝突的項目。每次最多 100 台。', 'Link exact matches and rack new hosts in a new room. Linked, disabled, outlet and ambiguous matches are skipped. Up to 100 hosts.')}</p>
       <div className={css.actions}>
@@ -72,7 +74,7 @@ export default function HostImport({ hosts, visible, rooms, refresh, zh }: {
       <p>{t('新增 ', 'Create ') + count + t(' 台伺服器，綁定 ', ' servers · Link ') + (picked.length - count)}</p>
       {message && <p role="alert">{message}</p>}
       <div className={css.actions}>
-        <button disabled={busy} onClick={() => dialog.current?.close()}>{t('取消', 'Cancel')}</button>
+        <button disabled={busy} onClick={dismiss}>{t('取消', 'Cancel')}</button>
         <button disabled={busy || !picked.length || (count > 0 && !name.trim())} onClick={save}>{busy ? '…' : t('確認匯入', 'Confirm import')}</button>
       </div>
     </dialog>

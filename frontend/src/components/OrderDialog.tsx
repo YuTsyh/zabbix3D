@@ -1,26 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePanelDialog } from './usePanelDialog';
+import { useState, type ReactNode } from 'react';
 import { byLocation, locationLabel, type OperationRow } from '../lib/operations';
 import css from './OrderDialog.module.css';
 
 export function OrderDialog({ title, close, children, wide = false, busy = false }: {
   title: string; close: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = ref.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return <dialog className={css.dialog} data-wide={wide} ref={ref} aria-label={title}
+  const { dialog, dismiss, onCancel } = usePanelDialog(close, true, busy);
+  return <dialog className={css.dialog} data-wide={wide} ref={dialog} aria-label={title}
     onKeyDown={event => {
       if (event.key === 'Escape' && event.target instanceof HTMLInputElement && event.target.type === 'search') {
         event.preventDefault();
         event.stopPropagation();
-        if (!busy) close();
+        dismiss();
       }
     }}
-    onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
-    <header><h2>{title}</h2><button type="button" disabled={busy} onClick={close} aria-label="Esc">×</button></header>
+    onCancel={onCancel}>
+    <header><h2>{title}</h2><button type="button" disabled={busy} onClick={dismiss} aria-label="Esc">×</button></header>
     {children}
   </dialog>;
 }

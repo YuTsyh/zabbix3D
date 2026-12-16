@@ -1,9 +1,11 @@
-.window { width: min(60rem, 90vw); max-height: 80vh; margin: auto; padding: 1.25rem; background: var(--surface-card); color: var(--text-primary); border: 1px solid var(--stroke-control); border-radius: .6rem; color-scheme: inherit; }
+.window { width: min(60rem, 90vw); height: min(80dvh, 42rem); margin: auto; padding: 1.25rem; background: var(--surface-card); color: var(--text-primary); border: 1px solid var(--stroke-control); border-radius: .6rem; color-scheme: inherit; }
 .window::backdrop { background: #050910b8; }
 .window header, .window section { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
 .window h2 { margin: 0; font-size: 1.2rem; }
 .window button, .window select { background: var(--surface-control); color: inherit; border: 1px solid var(--stroke-control); border-radius: .3rem; padding: .35rem .65rem; cursor: pointer; }
-.scroll { overflow: auto; max-height: 55vh; }
+.window[open] { display: flex; flex-direction: column; }
+.scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.window > button { align-self: flex-start; }
 .window table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .window th, .window td { text-align: start; vertical-align: top; padding: .6rem; border-bottom: 1px solid var(--stroke); }
 .window th { position: sticky; top: 0; background: var(--surface-control); }

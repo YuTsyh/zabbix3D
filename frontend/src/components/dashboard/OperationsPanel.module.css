@@ -55,7 +55,7 @@
 .empty { display: grid; gap: 14px; color: var(--text-secondary); padding: 24px 10px; text-align: center; line-height: 1.7; }
 .dialog { width: min(640px,94vw); margin: auto; padding: 20px; color: var(--text-primary);
   background: var(--surface-card); border: 1px solid var(--stroke-control); border-radius: 12px; max-height: 94dvh; }
-.dialog::backdrop { background: rgb(3 6 12 / 78%); backdrop-filter: blur(5px); }
+.dialog::backdrop { background: rgb(3 6 12 / 78%); }
 .dialog p { margin: 12px 0; }
 .dialog textarea { width: 100%; height: min(46dvh,410px); font: .85rem/1.75 var(--font-sans);
   resize: vertical; background: var(--surface-inset); color: var(--text-primary); padding: 14px; border: 1px solid var(--stroke-control);

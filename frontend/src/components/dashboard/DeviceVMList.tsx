@@ -1,3 +1,4 @@
+import { PanelBody, usePanelBody } from '../PanelBody';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatMetricDisplay } from './deviceMetricUtils';
 import { AlarmList, Usage, type Metrics } from './Telemetry';
@@ -24,7 +25,8 @@ function VMDetails({ vm, zh, pinned, toggle }: {
   const [limit, setLimit] = useState(30);
   const m: Metrics = vm.metrics ?? {};
   const items = m.items || [];
-  const results = showItems ? items.filter(item =>
+  const itemList = usePanelBody(showItems);
+  const results = itemList.present ? items.filter(item =>
     (item.name + ' ' + item.key).toLowerCase().includes(query.trim().toLowerCase())) : [];
   const itemRow = (item: typeof items[number]) => (
     <div key={item.key} className={css.metric}>
@@ -44,7 +46,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
       <button type="button" className={css.link} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
         {showItems ? '− ' : '+ '}{zh ? '監控項目' : 'Items'} · {items.length}
       </button>
-      {showItems && <>
+      {itemList.present && <div {...itemList.props}><div className={css.vmList}>
         <input type="search" aria-label={zh ? '搜尋監控項目' : 'Search items'} placeholder={zh ? '搜尋名稱或 Key' : 'Name or key'}
           value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }} />
         {!results.length && <small>{zh ? '查無項目' : 'No items found'}</small>}
@@ -52,7 +54,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
         {results.length > limit && <button className={css.link} type="button" onClick={() => setLimit(limit + 30)}>
           {zh ? '更多' : 'More'} · +{results.length - limit}
         </button>}
-      </>}
+      </div></div>}
     </>}
   </div>;
 }
@@ -62,6 +64,7 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
   const zh = language === 'zh';
   const [expandedList, setOpen] = useState(false);
   const open = previewOpen ?? expandedList;
+  const list = usePanelBody(open);
   const [query, setQuery] = useState('');
   const [issues, setIssues] = useState(false);
   const [source, setSource] = useState<string>();
@@ -84,7 +87,7 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
   const alarmed = (vm: VM) => vm.status === 'WARNING' || vm.status === 'CRITICAL';
   const affected = virtualMachines.filter(alarmed).length;
   const words = query.toLowerCase().trim().split(/\s+/);
-  const rows = open ? virtualMachines.filter(vm => {
+  const rows = list.present ? virtualMachines.filter(vm => {
     if (previewOpen) return true;
     if (source) return vm.hostId === source;
     if (issues && !alarmed(vm)) return false;
@@ -103,7 +106,7 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
         {zh ? '有告警' : 'Alerts'} {affected}
       </button>}
     </div>
-    {open && <div className={css.vmList}>
+    {list.present && <div {...list.props}><div className={css.vmList}>
       {source && <button type="button" className={css.link} onClick={() => setSource(undefined)}>
         {zh ? '← 顯示全部虛擬機' : '← Show all VMs'}
       </button>}
@@ -122,11 +125,13 @@ export default function DeviceVMList({ virtualMachines, language, expandedVMs, s
               <small style={{ color: getStatusColor(vm.status) }}>{vm.status}</small>
               <b>{expanded ? '−' : '+'}</b>
             </span>
-            {!expanded && <Usage metrics={vm.metrics || {}} compact zh={zh} />}
+            <span className="panel-summary" aria-hidden={expanded}>
+              <span><Usage metrics={vm.metrics || {}} compact zh={zh} /></span>
+            </span>
           </button>
-          {expanded && <VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} />}
+          <PanelBody open={expanded}><VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} /></PanelBody>
         </div>;
       })}
-    </div>}
+    </div></div>}
   </div>;
 }

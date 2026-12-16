@@ -327,6 +327,60 @@ html[data-theme="light"] :focus-visible { outline: 2px solid #00627a; outline-of
   }
 }
 
+/* Animate only the local disclosure. Its contents can have any height. */
+.panel-body, .panel-summary {
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+}
+.panel-body > div, .panel-summary > :only-child { display: flow-root; min-height: 0; overflow: clip; }
+.panel-summary[aria-hidden="true"] { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel-body, .panel-summary {
+    transition: grid-template-rows 180ms cubic-bezier(.2,0,0,1), opacity 140ms ease-out;
+  }
+  .panel-body[inert] { grid-template-rows: 0fr; opacity: 0; transition-duration: 125ms; }
+  .panel-summary[aria-hidden="false"] { transition-duration: 125ms; }
+  @starting-style {
+    .panel-body { grid-template-rows: 0fr; opacity: 0; }
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition: block-size 160ms cubic-bezier(.2,0,0,1), opacity 120ms ease-out,
+                  content-visibility 160ms allow-discrete;
+    }
+    details[open]::details-content { block-size: auto; opacity: 1; }
+    /* Walkthroughs measure the final target before scrolling it into view. */
+    body:has(dialog[data-fullscreen][open]) details::details-content { transition: none; }
+  }
+}
+
+/* The backdrop fades in place. Only the inner sheet moves in full-screen dialogs. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog[data-panel-motion][open],
+  dialog[data-panel-motion][open]::backdrop,
+  dialog[data-panel-motion][open] > [data-panel-sheet] {
+    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,0,0,1);
+  }
+  dialog[data-panel-motion="closing"][open],
+  dialog[data-panel-motion="closing"][open]::backdrop,
+  dialog[data-panel-motion="closing"][open] > [data-panel-sheet] {
+    transition-duration: 110ms;
+    transition-timing-function: ease-in;
+    opacity: 0;
+  }
+  dialog[data-panel-motion="closing"]:not([data-fullscreen]),
+  dialog[data-panel-motion="closing"] > [data-panel-sheet] { translate: 0 5px; }
+  @starting-style {
+    dialog[data-panel-motion][open], dialog[data-panel-motion][open]::backdrop { opacity: 0; }
+    dialog[data-panel-motion][open]:not([data-fullscreen]),
+    dialog[data-panel-motion][open] > [data-panel-sheet] { translate: 0 8px; }
+  }
+}
+
 /* The WebGL surface changes size once. Animate the captured layers instead
    of allocating a new drawing buffer for every intermediate panel width. */
 html[data-admin-motion] { view-transition-name: none; }

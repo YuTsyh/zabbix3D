@@ -10,16 +10,18 @@
   inset: 0;
   z-index: 12000;
   background: rgba(5, 5, 10, 0.82);
-  backdrop-filter: blur(10px);
+
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
 }
 
+.overlay::backdrop { background: transparent; }
+
 .modal {
   width: min(980px, 100%);
-  max-height: min(92vh, 820px);
+  height: min(88dvh, 820px);
   display: flex;
   flex-direction: column;
   background: var(--surface-overlay);

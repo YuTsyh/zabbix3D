@@ -1,3 +1,4 @@
+import { PanelBody } from '../PanelBody';
 import outletStyles from '../scene/OutletView.module.css';
 import { hasDuplexFace, socketPairs } from '../../lib/devicePorts';
 import { splitHostIds, splitHostNames } from '../../utils/hostIds';
@@ -395,14 +396,14 @@ export default function DeviceInfoPanel({
             {remaining !== null && <strong className={styles.contractCountdown}>{language === 'zh'
               ? (remaining < 0 ? `已到期 ${-remaining} 天` : remaining === 0 ? '今天到期' : `剩 ${remaining} 天到期`)
               : (remaining < 0 ? `Expired ${-remaining} days ago` : remaining === 0 ? 'Expires today' : `Expires in ${remaining} days`)}</strong>}
-            {!contractExpanded && remaining === null && (
+            {remaining === null && (
               <span className={styles.contractSummary}>
                 {language === 'zh' ? '合約到期：' : 'Expires: '}
                 {contractDraft.contractEndDate || (language === 'zh' ? '未設定' : 'Not set')}
               </span>
             )}
           </button>
-          {contractExpanded && (
+          <PanelBody open={contractExpanded}>
             <div className={styles.contractForm}>
               {canManageReminder ? <label className={styles.contractField}>
                 {language === 'zh' ? '全站合約提醒天數' : 'Site-wide reminder window'}
@@ -473,7 +474,7 @@ export default function DeviceInfoPanel({
                 </button>
               </div>
             </div>
-          )}
+          </PanelBody>
         </div>
 
         <details className={css.fold} data-tour="info-notes">

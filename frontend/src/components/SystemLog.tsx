@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { usePanelDialog } from './usePanelDialog';
+import { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './SystemLog.module.css';
 
@@ -24,7 +25,7 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
   const { language } = useLanguage();
   const zh = language === 'zh';
   const label = (key: string) => labels[key]?.[zh ? 0 : 1] ?? key;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { dialog, dismiss, onCancel } = usePanelDialog(close);
   const [category, setCategory] = useState('');
   const [before, setBefore] = useState<number | null>(null);
   const [next, setNext] = useState<number | null>(null);
@@ -33,11 +34,6 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
@@ -73,9 +69,9 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
         : `After import: ${n.rooms} rooms, ${n.racks} racks, ${n.devices} devices, ${n.connections} connections`;
     } catch { return row.detail; }
   };
-  return <dialog ref={dialog} className={styles.window} aria-labelledby="system-log-title" onCancel={close}>
+  return <dialog id="system-log" ref={dialog} className={styles.window} aria-labelledby="system-log-title" onCancel={onCancel}>
     <header><h2 id="system-log-title">{zh ? '系統日誌' : 'System log'}</h2>
-      <button type="button" onClick={close}>{zh ? '關閉' : 'Close'} · Esc</button></header>
+      <button type="button" onClick={dismiss}>{zh ? '關閉' : 'Close'} · Esc</button></header>
     {guided && <p className={styles.walkthrough}>{zh
       ? '點選下方分類即可篩選。試試「登入與帳號」，由上往下查看最近登入的台北時間、帳號與來源 IP。按 Esc 回到使用手冊。'
       : 'Choose a category below. Try Access to see recent sign-ins, newest first, with Taipei time, account and source IP. Press Esc to return to the guide.'}</p>}
@@ -109,8 +105,13 @@ export default function SystemLog() {
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.key !== 'F8' || event.repeat) return;
       event.preventDefault();
+      const active = document.getElementById('system-log');
+      if (active) {
+        active.dispatchEvent(new Event('cancel', { cancelable: true }));
+        return;
+      }
       setGuided(false);
-      setOpen(value => !value);
+      setOpen(true);
     };
     const guide = () => { setGuided(true); setOpen(true); };
     window.addEventListener('guide:open-system-log', guide);
