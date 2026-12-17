@@ -1,8 +1,22 @@
-# Security and publication checks
+# Security
 
-- Treat environment files, signing keys, database files, device exports, logs, captures, host names, IP addresses and screenshots as private. Inventory exports can contain notes and network topology.
-- Never put secrets in client variables. Grant the monitoring account only the read permissions it needs. Confirm the endpoint before supplying an API token. Keep TLS verification enabled.
-- Web configuration lets administrators connect the backend to internal HTTPS services. Set `ZABBIX_ALLOWED_ORIGINS` to trusted origins, restrict outbound traffic, and limit access to Admin. Prefer environment-managed credentials when only server operators should select the endpoint. Never log API request bodies. Protect the encryption key separately from SQLite backups.
-- Use HTTPS and restrict access at a trusted reverse proxy. Set appropriate authentication request limits there. Restrict filesystem access to server configuration and backups.
-- Run `node scripts/check-public.mjs` before publishing. Review the Git diff and history as well. Pattern checks can miss identifying data and unusual secrets.
-- Report suspected vulnerabilities privately to the repository owner. Remove identifying details and rotate any exposed credentials.
+## Report a problem privately
+
+Please keep potential vulnerabilities out of public issues and pull requests. Use **Security → Report a vulnerability** on GitHub if private reporting is available, or contact the maintainer privately. Send the affected version, deployment method, impact and minimal reproduction with fictional data.
+
+## Protect a deployment
+
+- Keep the dashboard on a trusted network. Use HTTPS, restrict access and rate-limit authentication requests at a trusted reverse proxy. Trust forwarded IP headers only from that proxy.
+- Use unique, long account passwords. The application requires a nonempty password and does not enforce a minimum length beyond that. Restrict administrator access. Administrators can replace inventory and configure monitoring.
+- Give Zabbix tokens only the host and read permissions needed. Web configuration lets administrators contact internal HTTPS services from the backend. Restrict outbound connections and set `ZABBIX_ALLOWED_ORIGINS`. Use server-managed credentials when only server operators should control the endpoint.
+- Keep TLS verification enabled. Never expose tokens through browser variables or request logs. Restrict file permissions for the database, signing keys, encryption keys and initial password file. Keep backup keys separate from the database.
+
+## Keep private data out of Git
+
+Treat databases, environment files, API responses, inventory exports, logs and real screenshots as private. A v3.0 export omits connection credentials but can disclose host names, IDs, wiring, contracts, custom item keys and notes. Never store credentials in these fields.
+
+Only use the disconnected Demo Lab for public images. Run `node scripts/check-public.mjs` and review the staged diff and repository history before publishing. Inspect GitHub issues, pull requests, Actions artifacts, logs and release attachments separately. If a credential was exposed, revoke or rotate it promptly.
+
+## 安全回報
+
+請透過 GitHub 的私人漏洞回報功能或私下聯繫維護者。請勿在公開議題貼上正式環境截圖、日誌、備份、IP、權杖或密碼。即使 JSON 備份未包含連線憑證，設備名稱、備註、合約與接線仍可能揭露內部資訊。

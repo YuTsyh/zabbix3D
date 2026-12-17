@@ -1,0 +1,88 @@
+# zabbix3D 機房 3D 監控
+
+**從一則 Zabbix 告警，找到實體機櫃、設備和接線。** 點選主機或虛擬機就能查看資源趨勢，再沿電源線或網路線追查相鄰設備。機房配置與接線由使用者維護，監控數據透過 Zabbix 唯讀 API 取得。
+
+[English](README.md) · [快速啟動](#快速啟動) · [體驗示範機房](#體驗示範機房) · [部署與維護](docs/operations.md) · [參與開發](CONTRIBUTING.md) · [MIT 授權](LICENSE)
+
+![亮色模式的示範機房，左側是維運總覽，右側顯示三座機櫃、告警與合約提醒](docs/images/overview-zh.png)
+
+自行部署 · **v0.1.0 測試版** · 繁體中文與英文 · 未連接 Zabbix 也能管理資產
+
+## 快速啟動
+
+請使用支援 WebGL 的瀏覽器。下載專案後，在專案根目錄選擇一種方式啟動。
+
+```sh
+git clone https://github.com/YuTsyh/zabbix3D.git
+cd zabbix3D
+```
+
+### Docker Compose
+
+```sh
+docker compose up -d --build --wait
+docker compose exec api cat /keys/first-login.txt
+```
+
+開啟 [localhost:8080](http://127.0.0.1:8080/)，使用 `admin` 和剛取得的初始密碼登入。點選帳號變更密碼，確認新密碼已妥善保存，再移除金鑰磁碟區內的初始密碼檔。網頁預設只開放本機存取。
+
+若要從空白機房開始，第一次啟動前在根目錄 `.env` 加入 `TWIN_EMPTY=true`。升級時請保留 `inventory` 和 `secrets` 兩個磁碟區。
+
+### Node.js
+
+使用 Node.js 24 和 npm。資料庫採用 SQLite。首次執行 setup 時，請保存終端機顯示的初始管理員密碼。
+
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run setup --prefix backend
+npm run dev --prefix backend
+```
+
+另開終端機，在專案根目錄執行 `npm run dev --prefix frontend`，開啟 [localhost:5173](http://127.0.0.1:5173/) 並以 `admin` 登入。若要略過示範資料，將首次 setup 指令改為 `npm run setup --prefix backend -- --empty`。
+
+## 體驗示範機房
+
+全新安裝且未設定 Zabbix 時，系統會建立 **Demo Lab**，含 3 座機櫃、17 台設備、29 條線路與 18 個模擬主機。模擬數據每 30 秒更新。以下畫面均來自內建範例。
+
+1. 在「維運總覽」點選 **Demo Storage-B**，定位到 B 櫃第 5 至 8 U，查看磁碟空間不足的告警。
+2. 點開 **Demo Compute-A → 虛擬機**，找到記憶體用量偏高的 **Demo-Queue**。直接點選 CPU、記憶體、磁碟或網路數值查看趨勢。
+3. 搜尋 **Demo Switch-B**，開啟「2D 線路圖」，查看連接埠、相鄰設備與中斷影響預覽。
+4. 點選 **Demo API-C** 查看即將到期的合約。拉動頁面上方的吊燈可切換[暗色模式](docs/images/overview.png)。
+
+| 切換網卡，對照收發流量 | 追查電源與網路接線 |
+| --- | --- |
+| [![兩張網卡與 24 小時雙向流量圖](docs/images/traffic.png)](docs/images/traffic.png) | [![交換器的六條網路線與一條電源線](docs/images/topology.png)](docs/images/topology.png) |
+
+電源箭頭由供電端指向受電端。網路連線表示兩個連接埠相接，流量方向請看趨勢圖。影響預覽依已登錄的接線推算，實際路由、備援切換與服務狀態仍須另行確認。
+
+<details>
+<summary>查看虛擬機告警與實體主機的對應畫面</summary>
+
+![機櫃 A 的 Compute-A 主機與三台虛擬機，Demo-Queue 顯示記憶體警告](docs/images/virtual-machines.png)
+
+</details>
+
+## 接上自己的 Zabbix
+
+1. 正式使用前請從空白庫開始，或移除示範機房。到「管理」建立機房、機櫃、型號和設備。
+2. 在本機或 HTTPS 網頁開啟「管理 → Zabbix → Zabbix API」，輸入 HTTPS 網址與唯讀 API 權杖，先「測試連線」，再「驗證並儲存」。
+3. 在設備編輯頁綁定主機，或用群組、標籤及 CSV 選取主機後預覽批次匯入。請依實際情況核對 U 位和接線。
+4. 管理員可從趨勢圖的「⋯」自訂數值來源與表格，統一設定合約提醒天數、調整巡檢順序。按 **Ctrl + Shift + F8** 可開啟系統日誌，macOS 使用 **⌘ + Shift + F8**。
+
+[部署、API 權限與疑難排解](docs/operations.md) · [安全注意事項](SECURITY.md)
+
+## 備份與還原
+
+在「管理 → 匯出」取得 **JSON v3.0**，可保存機房、設備、型號、線路、合約、乖乖位置、主機綁定、巡檢順序、自訂監控與使用說明等設定。匯入前先備份目標環境。
+
+- **覆蓋還原** 會取代現有資產及可移轉設定。系統會核對檔案與寫入結果，失敗時整筆回復。
+- **合併資產** 會更新相符的資產，保留目標端的系統設定。
+
+帳號、連線憑證、系統日誌、問題回報、監控快取與外部模型檔不在 JSON 內。跨環境還原時，請另備模型檔並確認 Zabbix 主機 ID 對應。備份含設備名稱、備註與網路拓撲，請勿上傳到公開儲存庫。
+
+## 專案資訊
+
+前端採用 React、TypeScript 與 Three.js，後端使用 Fastify、Prisma 和 SQLite。這是支援 Zabbix 整合的獨立專案。
+
+[參與開發](CONTRIBUTING.md) · [MIT 授權](LICENSE) · [安全問題回報](SECURITY.md)

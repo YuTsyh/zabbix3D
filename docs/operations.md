@@ -1,0 +1,100 @@
+# Operations guide
+
+[Home](../README.md) · [繁體中文](../README.zh-TW.md) · [Security](../SECURITY.md)
+
+## First start
+
+Choose [Docker Compose or Node.js](../README.md#quick-start). A clean setup creates the first administrator, independent JWT and cookie secrets, and a monitoring encryption key. Keep terminal output and the first-login file private. Routine restarts preserve inventory.
+
+| | Compose | Native |
+| --- | --- | --- |
+| UI | [Loopback port 8080](http://127.0.0.1:8080/) | [Vite port 5173](http://127.0.0.1:5173/) |
+| API | Internal service `api:3000` | Loopback port 3000 |
+| SQLite | `inventory` volume, `/data/twin.db` | `backend/prisma/dev.db` by default |
+| Keys | `secrets` volume, `/keys/server.env` | `backend/.env` |
+| Empty first start | `TWIN_EMPTY=true` in the root `.env` | `npm run setup --prefix backend -- --empty` |
+
+The prerequisites for Demo Lab are a fresh inventory and first account with both Zabbix environment credentials empty. Running setup again will not seed a populated installation. The `demo:` host IDs are reserved. The sample directory is available while disconnected. For demo experiments, use a separate directory and Compose project name or a separate SQLite database.
+
+For native automation, supply `INITIAL_ADMIN_NAME` and `INITIAL_ADMIN_PASSWORD` only to the initial setup process. Use a unique passphrase and keep it out of shell history. To add another account interactively, run `npm run account --prefix backend`. In the UI, administrators can search accounts, change roles, reset passwords and disable accounts. A password change revokes existing sessions for that account.
+
+## Zabbix access
+
+The backend needs to reach the Zabbix frontend. Use **Admin → Zabbix → Zabbix API** with an HTTPS address such as `https://monitor.example.invalid/zabbix/api_jsonrpc.php`. Provide a read-only token restricted to the hosts you want users to see. Test access, then verify and save. The test looks for a visible host. Check the remaining permissions separately under diagnostics.
+
+| Feature | API methods to check |
+| --- | --- |
+| Version and host visibility | `apiinfo.version`, `host.get` |
+| Current values and metric choices | `item.get` |
+| Alert details and host association | `problem.get`, `trigger.get` |
+| On-demand charts | `history.get` |
+
+The API endpoint must respond directly with a trusted TLS certificate. Web configuration rejects loopback and link-local destinations and does not follow redirects. For a private certificate authority, make the trusted PEM available to Node and set `NODE_EXTRA_CA_CERTS` before starting it. For Compose, mount the PEM read-only and pass the variable to the API service.
+
+Web settings store encrypted credentials in SQLite. **Disconnect** removes the web credentials and stops polling. Device bindings and the last cached values remain. Review host IDs before switching Zabbix instances.
+
+### Server-managed credentials
+
+Set both `ZABBIX_URL` and `ZABBIX_API_TOKEN` in the API process environment, or run `npm run configure --prefix backend` after native setup and restart the backend. On Compose, the corresponding root `.env` values are passed to the API container. Setting either variable locks the web credential editor. Clearing both and restarting can reactivate a previously saved web connection. Disconnect it before switching modes if needed.
+
+### Sync and metric mapping
+
+| Option | Default | Accepted range |
+| --- | --- | --- |
+| Interval | 30 seconds | 10–3,600 seconds |
+| Request timeout | 25,000 ms | 1,000–120,000 ms |
+| Hosts per item batch | 25 | 1–100 |
+
+Saving these options updates SQLite and the schedule. **Defaults** loads a draft until you save it. Configure the global CPU, memory and disk item keys under diagnostics. Percent readings must be within 0–100. When a key cannot provide a usable value the app falls back to automatic detection.
+
+For a single host or VM, open a trend and use the source editor to search for metrics, select a volume or interface, build a custom readings table or restore automatic selection. The 1h, 24h and 7d charts use up to 12,000 recent history samples. Demo charts use simulated data. Summary and log times use Taipei time (UTC+8).
+
+## Import hosts
+
+- Filter by host group, tag, name, DNS or IP. **Select by CSV** accepts UTF-8 files up to 1 MB with one host per row. Include one or more headers named `hostid`, `host` (technical name), `name` (display name) or `ip`. Identifiers on a row must agree. Matching runs in the browser.
+- **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
+- Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
+
+## Backup and restore
+
+Export the destination before importing. Use the administrator export to get a v3.0 snapshot. The file contains operational data and must stay private.
+
+| Stored in JSON v3.0 | Kept separately |
+| --- | --- |
+| Rooms, racks, models, asset IDs, timestamps, placement, port layout and connections | External GLB files. The backup stores their paths. |
+| Device notes, contracts, reminder days, inspection order, snack positions and orientations | Users, password hashes, system logs and bug reports |
+| Zabbix bindings, pinned metrics, sync options, mappings, per-host rules, tables and guide edits | API credentials, encryption and signing keys, monitoring cache and browser preferences |
+
+**Replace** writes the complete inventory and portable settings in one transaction. The server checks a SHA-256 checksum on input and reads back the stored inventory before commit. Differences cause a rollback. A checksum detects changes, but cannot establish who created a file. Import only backups from trusted sources.
+
+**Merge** uses the existing ID and name matching rules and keeps destination settings. Check the result for skipped devices and links. Legacy v1 and v2 files remain importable without v3 verification or the new settings. Export again after reviewing an older restore.
+
+For full recovery, stop writes and take a consistent SQLite backup, preserve custom models and keep the corresponding keys separately. In Compose, retain both named volumes and use the same project name on restart. Avoid `docker compose down -v` on an installation you want to keep. Test recovery in isolation before switching servers.
+
+## Configuration and upgrades
+
+Process environment variables take precedence over the backend file. Review the [server template](../backend/.env.example) and [browser template](../frontend/.env.example). Keep secrets out of the frontend.
+
+| Setting | Purpose |
+| --- | --- |
+| `TWIN_PORT` | Compose host port, defaults to 8080 |
+| `HOST`, `PORT`, `DATABASE_URL` | Native API listener and SQLite file URL |
+| `JWT_SECRET`, `COOKIE_SECRET` | Distinct signing keys of at least 32 characters |
+| `ZABBIX_ENCRYPTION_KEY` | Protects saved credentials. Older installations may derive the key from `COOKIE_SECRET`. Changing the active key requires re-entering credentials. |
+| `ZABBIX_ALLOWED_ORIGINS` | Comma-separated HTTPS origins, including non-default ports, without paths or trailing slashes |
+| `ZABBIX_TIMEOUT_MS` | Initial timeout if no sync settings have been saved |
+| `TRUSTED_PROXY_IPS`, `COOKIE_SECURE` | Trust only specific forwarding proxies. Use secure cookies behind HTTPS. |
+| `VITE_APP_TITLE`, `VITE_DEFAULT_LANGUAGE` | Browser title and initial language (`en` or `zh`). Saved language preferences take precedence. |
+| `API_PROXY_TARGET` | Vite's API target during local development |
+
+Keep development servers private. For production, use HTTPS and one backend process per database. After backing up, rebuild Compose with `docker compose up -d --build --wait`. To upgrade a native installation, install both locked dependency sets with `npm ci`, run setup to apply the schema, then build both packages. Serve `frontend/dist` as static files and route `/api/` and `/health` to the backend on the same origin. Start the API with `NODE_ENV=production` and `npm start --prefix backend`. If the schema tool warns of data loss, stop and review the change against a copy of the database.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No demo room | Setup only seeds the first eligible installation. Use a separate empty deployment to try it. |
+| Sign-in fails on plain HTTP | Use the documented loopback setup for testing. A secure cookie needs HTTPS. |
+| Connection works but charts are empty | Check the bound host ID, numeric items, history permissions and retention window. |
+| Import returns HTTP 413 | The API accepts 32 MiB. The bundled Nginx configuration limits requests to 16 MiB. Check each proxy before restoring a large file. |
+| Need to investigate an administrative change | Use **Ctrl + Shift + F8** (macOS **⌘ + Shift + F8**) as an administrator. Filter the log by account, asset, import or monitoring events. |
