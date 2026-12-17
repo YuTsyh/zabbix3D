@@ -310,10 +310,21 @@ try {
   const sections = impacts.getByRole('button', { name: /移除此節點後的網路分區/ });
   await expect(sections).toContainText('6');
   await sections.press('Enter');
-  const group = impacts.getByRole('button', { name: /分區 1 · 5 台設備/ });
-  await group.press('Enter');
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  // The A and C partitions both have five devices. Their ordinal can differ
+  // on a fresh seed, so anchor the check to members rather than row order.
+  const candidates = impacts.getByRole('button', { name: /^分區 \d+ · 5 台設備$/ });
+  await expect(candidates).toHaveCount(2);
   const firstMember = impacts.getByRole('button', { name: 'Demo Switch-A', exact: true });
+  let groupName;
+  for (const button of await candidates.all()) {
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    if (await firstMember.count()) { groupName = (await button.textContent()).match(/分區 \d+ · 5 台設備/)?.[0]; break; }
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  }
+  assert(groupName, 'No five-device partition containing Demo Switch-A');
+  const group = impacts.getByRole('button', { name: groupName, exact: true });
   for (const name of ['Demo Switch-A', 'Demo Compute-A', 'Demo API-A', 'Demo Worker-A', 'Demo Storage-A']) {
     await expect(impacts.getByRole('button', { name, exact: true })).toBeVisible();
   }
@@ -325,7 +336,7 @@ try {
   await expect(group).toHaveAttribute('aria-expanded', 'true');
   await expect(firstMember).toBeFocused();
   await expect(listMode).toHaveAttribute('aria-pressed', 'true');
-  await capture(page, '08-desktop-topology-impact-group', '以鍵盤進入第一分區的 Demo Switch-A，再回上一台。', '回到 Demo Switch-B，保留網路篩選、清單、展開的分區，焦點回到原設備按鈕。', true);
+  await capture(page, '08-desktop-topology-impact-group', '以鍵盤進入含 Demo Switch-A 的分區，再回上一台。', '回到 Demo Switch-B，保留網路篩選、清單、展開的分區，焦點回到原設備按鈕。', true);
   await page.keyboard.press('Escape');
   await expect(wires).not.toBeVisible();
   await page.getByRole('button', { name: '2D 線路圖' }).click();
