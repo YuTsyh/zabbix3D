@@ -38,13 +38,36 @@ export async function recordWire(tx:Tx,req:FastifyRequest,wire:Cable,connected:b
 }
 export function registerHistory(app:FastifyInstance){
   app.get<{Params:{id:string}}>('/api/admin/devices/:id/history',{preHandler:requireAdmin},async req=>{
-    const rows=await prisma.systemLog.findMany({
-      where:{category:'assets',action:{startsWith:'device.'},detail:{contains:JSON.stringify(req.params.id)}},
-      select:{occurredAt:true,action:true,detail:true,username:true,id:true},
-      orderBy:[{occurredAt:'desc'},{id:'desc'}],take:50});
-    return rows.flatMap(row=>{
-      const data=JSON.parse(row.detail!);
-      return data.ids.includes(req.params.id)?[{...row,detail:data.text}]:[];
-    });
+    // Use the cheap text filter only to narrow candidates. A device ID can also
+    // occur in an unrelated entry's text. Count exact matches, not candidates.
+    const limit = 50;
+    const select = {occurredAt:true,action:true,detail:true,username:true,id:true} as const;
+    const entries: Array<{occurredAt:Date;action:string;detail:string;username:string|null;id:number}> = [];
+    let after: {occurredAt:Date;id:number} | undefined;
+    while (entries.length < limit) {
+      const page = await prisma.systemLog.findMany({
+        where: {
+          category:'assets', action:{startsWith:'device.'},
+          detail:{contains:JSON.stringify(req.params.id)},
+          ...(after ? { OR: [
+            { occurredAt: { lt: after.occurredAt } },
+            { occurredAt: after.occurredAt, id: { lt: after.id } },
+          ] } : {}),
+        },
+        select,
+        orderBy:[{occurredAt:'desc'},{id:'desc'}], take:limit,
+      });
+      for (const row of page) {
+        let data: { ids?: unknown; text?: unknown } | null;
+        try { data = JSON.parse(row.detail ?? 'null'); } catch { continue; }
+        if (Array.isArray(data?.ids) && data.ids.includes(req.params.id) && typeof data.text === 'string') {
+          entries.push({...row, detail:data.text});
+          if (entries.length === limit) break;
+        }
+      }
+      if (page.length < limit) break;
+      after = page.at(-1);
+    }
+    return entries;
   });
 }

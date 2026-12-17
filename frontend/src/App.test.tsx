@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from './App';
 
@@ -18,6 +18,7 @@ vi.mock('./components/DashboardView', () => ({
 
 describe('App Component', () => {
   beforeEach(() => {
+    localStorage.clear();
     mockFetch.mockReset();
     vi.stubGlobal('fetch', mockFetch);
   });
@@ -26,27 +27,57 @@ describe('App Component', () => {
     vi.unstubAllGlobals();
   });
 
-  test('renders the login page when not authenticated', async () => {
-    // Mock checkAuth (/api/auth/me) returning 401 (Not logged in)
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 401,
-      json: async () => ({ error: 'Unauthorized' }),
-    });
+  test('localizes the login form and persists the selected language', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 401 });
+    const first = render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /zabbix 3d twin/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('帳號')).toBeRequired();
+    expect(screen.getByLabelText('密碼')).toBeRequired();
+    expect(screen.getByRole('button', { name: '登入' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }));
+    expect(screen.getByLabelText('Username')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    first.unmount();
 
     render(<App />);
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
 
-    // Wait for the loading screen to disappear and verify login elements
-    const headingElement = await screen.findByRole('heading', { name: /zabbix 3d twin/i });
-    expect(headingElement).toBeInTheDocument();
+  test('focuses and describes the first missing credential without sending a login request', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 });
+    render(<App />);
 
-    const usernameInput = screen.getByLabelText(/username/i);
-    const passwordInput = screen.getByLabelText(/password/i);
-    expect(usernameInput).toBeInTheDocument();
-    expect(passwordInput).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '登入' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('請輸入帳號。');
+    expect(screen.getByLabelText('帳號')).toHaveFocus();
+    expect(screen.getByLabelText('帳號')).toHaveAccessibleDescription('請輸入帳號。');
 
-    const loginButton = screen.getByRole('button', { name: /sign in/i });
-    expect(loginButton).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('帳號'), { target: { value: 'admin' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '登入' }));
+    expect(screen.getByLabelText('密碼')).toHaveFocus();
+    expect(screen.getByLabelText('密碼')).toHaveAccessibleDescription('請輸入密碼。');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not duplicate an in-flight sign-in when the form is submitted twice', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    render(<App />);
+
+    const button = await screen.findByRole('button', { name: '登入' });
+    fireEvent.change(screen.getByLabelText('帳號'), { target: { value: ' admin ' } });
+    fireEvent.change(screen.getByLabelText('密碼'), { target: { value: ' example secret ' } });
+    fireEvent.submit(button.closest('form')!);
+    fireEvent.submit(button.closest('form')!);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenLastCalledWith('/api/auth/login', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ username: 'admin', password: ' example secret ' }),
+    }));
+    expect(screen.getByRole('button', { name: '登入中…' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByLabelText('密碼')).toHaveAttribute('readonly');
   });
 
   test('renders the dashboard when authenticated', async () => {

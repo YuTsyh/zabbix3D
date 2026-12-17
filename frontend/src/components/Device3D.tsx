@@ -1,3 +1,4 @@
+import { createModelInstance } from './scene/modelInstance';
 import { useNameplate } from './scene/NameplateLayout';
 import { useHardware } from './scene/hardware';
 import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
@@ -17,36 +18,8 @@ const U_HEIGHT = 0.05; // 5cm per U slot
 const LABEL_FRONT_GAP_RACK = 0.02;
 const LABEL_FRONT_GAP_FLOOR = 0.018;
 // Pre-allocate temporary ThreeJS objects to avoid garbage collection overhead
-const _box = new THREE.Box3();
-const _size = new THREE.Vector3();
 const _dragHit = new THREE.Vector3();
 const _planeNormal = new THREE.Vector3();
-/** Light glass tint — dark gray looked "black", not transparent */
-const _ghostGlass = new THREE.Color('#b8c5d4');
-
-/** Deep-clone materials so per-device opacity/color never mutates useGLTF cache or siblings */
-function cloneSceneWithUniqueMaterials(source: THREE.Object3D): THREE.Object3D {
-  const root = source.clone(true);
-  root.traverse((obj: any) => {
-    if (!obj.isMesh || !obj.material) return;
-    if (Array.isArray(obj.material)) {
-      obj.material = obj.material.map((m: THREE.Material) => {
-        const c = m.clone();
-        if ((c as any).color) (c as any).userData._baseColor = (c as any).color.clone();
-        if ((c as any).emissive) (c as any).userData._baseEmissive = (c as any).emissive.clone();
-        return c;
-      });
-    } else {
-      const c = obj.material.clone();
-      if ((c as any).color) (c as any).userData._baseColor = (c as any).color.clone();
-      if ((c as any).emissive) (c as any).userData._baseEmissive = (c as any).emissive.clone();
-      obj.material = c;
-    }
-  });
-  return root;
-}
-
-
 export type DeviceTransformPatch = {
   x?: number;
   y?: number;
@@ -185,85 +158,16 @@ interface GLBModelProps {
   width: number;
   height: number;
   depth: number;
-  opacity?: number;
 }
 
-function GLBModel({ path, width, height, depth, opacity = 1 }: GLBModelProps) {
-  // Hook usage will be caught by Suspense & ErrorBoundary if failing
+function GLBModel({ path, width, height, depth }: GLBModelProps) {
   const { scene } = useGLTF(path);
-  // Unique materials per instance — shared mats caused "everything black" when one device ghosted
-  const clonedScene = React.useMemo(() => cloneSceneWithUniqueMaterials(scene), [scene]);
-  
-  React.useLayoutEffect(() => {
-    // Measure bounding box to normalize model dimensions to our grid
-    _box.setFromObject(clonedScene);
-    _box.getSize(_size);
-    
-    const scaleX = _size.x > 0 ? width / _size.x : 1;
-    const scaleY = _size.y > 0 ? height / _size.y : 1;
-    const scaleZ = _size.z > 0 ? depth / _size.z : 1;
-    
-    clonedScene.scale.set(scaleX, scaleY, scaleZ);
-    // Align to center-bottom of geometry
-    clonedScene.position.set(0, -height / 2, 0);
-
-    // Ghost: force unlit-style transparency. Standard lit materials still look solid gray.
-    const ghost = opacity < 0.75;
-    clonedScene.traverse((obj: any) => {
-      if (obj.isMesh) {
-        // Visual only — picks use the exact U chassis hit box on Device3D (stacked GLBs
-        // often extend past heightU and steal clicks from neighbors).
-        obj.raycast = () => undefined;
-      }
-      if (obj.isMesh && obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((mat: any) => {
-          if (mat.userData._baseMetalness == null && mat.metalness != null) {
-            mat.userData._baseMetalness = mat.metalness;
-          }
-          if (mat.userData._baseRoughness == null && mat.roughness != null) {
-            mat.userData._baseRoughness = mat.roughness;
-          }
-          if (mat.userData._baseEnvMapIntensity == null && mat.envMapIntensity != null) {
-            mat.userData._baseEnvMapIntensity = mat.envMapIntensity;
-          }
-          mat.transparent = ghost;
-          // Cap low so stacked ghosts don't accumulate into solid gray
-          mat.opacity = ghost ? Math.min(opacity, 0.12) : 1;
-          mat.depthWrite = !ghost;
-          mat.depthTest = true;
-          if (mat.color && mat.userData._baseColor) {
-            if (ghost) {
-              mat.color.copy(_ghostGlass);
-            } else {
-              mat.color.copy(mat.userData._baseColor);
-            }
-          }
-          if (mat.emissive && mat.userData._baseEmissive) {
-            if (ghost) mat.emissive.setRGB(0, 0, 0);
-            else mat.emissive.copy(mat.userData._baseEmissive);
-          }
-          if (mat.metalness != null) {
-            mat.metalness = ghost ? 0 : (mat.userData._baseMetalness ?? mat.metalness);
-          }
-          if (mat.roughness != null) {
-            mat.roughness = ghost ? 1 : (mat.userData._baseRoughness ?? mat.roughness);
-          }
-          if (mat.envMapIntensity != null) {
-            mat.envMapIntensity = ghost ? 0 : (mat.userData._baseEnvMapIntensity ?? 1);
-          }
-          // Unlit path: Basic materials honour alpha; Standard often still looks opaque
-          if (ghost && mat.isMeshStandardMaterial) {
-            mat.lightMap = null;
-            mat.aoMap = null;
-          }
-          mat.needsUpdate = true;
-        });
-      }
-    });
-  }, [clonedScene, width, height, depth, opacity]);
-
-  return <primitive object={clonedScene} />;
+  const instance = useMemo(() => createModelInstance(scene), [scene]);
+  const { scale, position } = useMemo(
+    () => instance.transform(width, height, depth),
+    [instance, width, height, depth],
+  );
+  return <group scale={scale} position={position}><primitive object={instance.object} /></group>;
 }
 
 // Both themes use the same glyph metrics and plane dimensions. Only the ink
@@ -441,7 +345,7 @@ export default function Device3D({
   const groupRef = useRef<THREE.Group>(null);
   const hoverRef = useRef(false);
   hoverRef.current = hover;
-  const { camera } = useThree();
+  const camera = useThree(state => state.camera);
 
   const isFloor = device.uPosition === null || device.uPosition === undefined;
   const heightU = device.assetModel.heightU || 1;
@@ -675,7 +579,6 @@ export default function Device3D({
                   width={width}
                   height={height}
                   depth={depth}
-                  opacity={1}
                 />
                 <mesh position={[0, 0, depth / 2 + 0.005]} renderOrder={ghostRenderOrder + 1} raycast={() => null}>
                   <boxGeometry args={[width * 0.8, 0.01, 0.01]} />

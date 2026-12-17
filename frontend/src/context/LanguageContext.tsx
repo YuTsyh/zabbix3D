@@ -1,4 +1,6 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, ReactNode } from 'react';
+
+import { readPreference, writePreference } from '../lib/preferences';
 
 type Language = 'en' | 'zh';
 
@@ -106,14 +108,18 @@ const LanguageContext = createContext<LanguageContextType | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() => {
-    const saved = localStorage.getItem('app_language');
+    const saved = readPreference('app_language');
     return saved === 'zh' || saved === 'en' ? saved :
       import.meta.env.VITE_DEFAULT_LANGUAGE === 'en' ? 'en' : 'zh';
   });
 
+  useLayoutEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-Hant' : 'en';
+  }, [language]);
+
   const handleSetLanguage = (lang: Language) => {
     setLanguage(lang);
-    localStorage.setItem('app_language', lang);
+    writePreference('app_language', lang);
   };
 
   const t = (key: string): string => {

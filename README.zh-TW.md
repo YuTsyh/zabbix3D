@@ -50,6 +50,8 @@ npm run dev --prefix backend
 3. 搜尋 **Demo Switch-B**，開啟「2D 線路圖」，查看連接埠、相鄰設備與中斷影響預覽。
 4. 點選 **Demo API-C** 查看即將到期的合約。拉動頁面上方的吊燈可切換[暗色模式](docs/images/overview.png)。
 
+**共用釘選：** 設備或虛擬機的釘選清單由所有登入使用者共用。點擊星號就會更新該清單，每份清單最多 40 項，每個鍵值上限 256 字元。單純查看設備不會上傳瀏覽器裡的舊釘選。若畫面顯示無法確認變更，請先確認最新清單再重試。斷線後載入的備援示範機房只能瀏覽。
+
 | 切換網卡，對照收發流量 | 追查電源與網路接線 |
 | --- | --- |
 | [![兩張網卡與 24 小時雙向流量圖](docs/images/traffic.png)](docs/images/traffic.png) | [![交換器的六條網路線與一條電源線](docs/images/topology.png)](docs/images/topology.png) |

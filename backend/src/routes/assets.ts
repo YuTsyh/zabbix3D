@@ -1,5 +1,5 @@
 import { registerHistory, recordAsset, recordWire, record } from '../services/deviceHistory.js';
-import { registerVmPins, vmPinsForRooms } from '../services/vmPins.js';
+import { registerVmPins, validPins, vmPinsForRooms } from '../services/vmPins.js';
 import { reconcileBags,snackLayout } from '../services/snackLayout.js';
 import { bagBox, supported, sceneBoxes, isPose, roomSolids, readSnacks, snackPrefix,settleBags } from '../utils/kuai.js';
 import { demoTick } from '../services/demoTelemetry.js';
@@ -19,6 +19,22 @@ import {
 } from '../utils/contractValidation.js';
 
 // --- JSON SCHEMA DEFINITIONS FOR VALIDATION ---
+
+// Only read caches referenced by the devices in this response. Prior bindings may
+// leave cached metrics in SQLite for a long time; they don't belong on this path.
+async function linkedStatusCache(devices: readonly { zabbixHostId: string | null }[]) {
+  const ids = [...new Set(devices.flatMap(device => splitHostIds(device.zabbixHostId)))];
+  const cacheMap = new Map<string, { hostId: string; status: string; metrics: string }>();
+  // Keep comfortably below SQLite's bound-variable limit for large inventories.
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    const rows = await prisma.zabbixStatusCache.findMany({
+      where: { hostId: { in: ids.slice(offset, offset + 500) } },
+      select: { hostId: true, status: true, metrics: true },
+    });
+    for (const row of rows) cacheMap.set(row.hostId, row);
+  }
+  return cacheMap;
+}
 
 const roomPostSchema = {
   body: {
@@ -297,10 +313,10 @@ export default async function assetRoutes(app: FastifyInstance) {
     const pinsFor = await vmPinsForRooms();
     const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
     const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
-    const caches = await prisma.zabbixStatusCache.findMany();
-    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+    const cacheMap = await linkedStatusCache(rooms.flatMap(room =>
+      [...room.devices, ...room.racks.flatMap(rack => rack.devices)]));
 
-    samples = caches.some(cache => cache.hostId.startsWith('demo:'));
+    samples = [...cacheMap.keys()].some(hostId => hostId.startsWith('demo:'));
     if (samples) reply.header('ETag', `W/"${instanceId}-${revision}-${demoTick()}"`);
     return rooms.map(room => ({
       ...room,
@@ -384,8 +400,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         }
       }
     });
-    const caches = await prisma.zabbixStatusCache.findMany();
-    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+    const cacheMap = await linkedStatusCache(racks.flatMap(rack => rack.devices));
 
     return racks.map(rack => ({
       ...rack,
@@ -476,8 +491,7 @@ export default async function assetRoutes(app: FastifyInstance) {
   // --- DEVICES ENDPOINTS ---
   app.get('/api/devices', { preHandler: requireAuth as any }, async (request, reply) => {
     const devices = await prisma.device.findMany();
-    const caches = await prisma.zabbixStatusCache.findMany();
-    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
+    const cacheMap = await linkedStatusCache(devices);
 
     return devices.map(d => enrichDeviceWithStatus(d, cacheMap));
   });
@@ -958,6 +972,8 @@ export default async function assetRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = request.params as { id: string };
       const { keys } = request.body as { keys: string[] };
+      // Never acknowledge a silently truncated selection; same contract as VM pins.
+      if (!validPins(keys)) return reply.code(400).send({ error: 'Invalid pins' });
       const existing = await prisma.device.findUnique({ where: { id }, select: { id: true } });
       if (!existing) {
         return reply.code(404).send({ error: 'Device not found' });

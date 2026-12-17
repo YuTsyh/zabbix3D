@@ -50,6 +50,11 @@ A fresh installation with no Zabbix credentials includes **3 racks, 17 devices, 
 3. Search for **Demo Switch-B** and select **2D map**. Follow a port to its peer, preview the effect of disconnecting the switch, or locate a device in 3D.
 4. Open **Demo API-C** to inspect its contract. Pull the lamp cord to switch to the [light theme](docs/images/overview-zh.png).
 
+**Shared pins:** Item stars are shared by all signed-in users for a device or VM host.
+Changing a star updates the shared list (up to 40 keys per target, 256 characters each).
+Viewing a device does not upload old browser-only pins. If a change cannot be confirmed,
+check the current selection before retrying. The offline fallback is read-only.
+
 | Network history | Power and network connections |
 | --- | --- |
 | [![Compute-A traffic with separate inbound and outbound lines and two network interfaces](docs/images/traffic.png)](docs/images/traffic.png) | [![Switch-B and seven links, including an outlet and six network peers](docs/images/topology.png)](docs/images/topology.png) |

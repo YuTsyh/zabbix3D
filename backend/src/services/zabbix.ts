@@ -22,6 +22,13 @@ function silentDay(times: number[], start: number, end: number) {
     && gaps[gaps.length - 1] <= tolerance;
 }
 
+// A nonzero reading must always keep the interface visible, even when an
+// earlier idle check for the same host is still cached.
+export function idleCandidatePairs(ports: NetworkPort[]) {
+  return ports.flatMap(p => p.netIn?.value === 0 && p.netOut?.value === 0 && p.netIn.key !== p.netOut.key
+    ? [[p.netIn.key, p.netOut.key]] : []);
+}
+
 export class ZabbixClient {
   private url: string;
   private web: boolean;
@@ -150,8 +157,7 @@ export class ZabbixClient {
   }
 
   async idleInterfaces(hostId: string, ports: NetworkPort[]) {
-    const pairs = ports.flatMap(p => p.netIn?.value === 0 && p.netOut?.value === 0 && p.netIn.key !== p.netOut.key
-      ? [[p.netIn.key, p.netOut.key]] : []);
+    const pairs = idleCandidatePairs(ports);
     if (!pairs.length) return [];
     const keys = new Set(pairs.flat());
     const clock = { end: 0 };

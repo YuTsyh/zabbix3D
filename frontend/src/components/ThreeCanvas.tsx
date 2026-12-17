@@ -7,7 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import { hasDuplexFace, occupiedPorts, worldPort } from '../lib/devicePorts';
 import { PortOccupancy } from './scene/SocketPanel';
 import * as THREE from 'three';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomWalls, TileMaterial } from './scene/RoomSurfaces';
@@ -25,6 +25,7 @@ import { OrbitCameraBridge } from './scene/OrbitCameraBridge';
 import { FloorDeviceGroup } from './scene/FloorDeviceGroup';
 import type { DeviceData } from './Device3D';
 import type { ThreeCanvasProps } from './scene/roomTypes';
+import { watchWebglLoss } from './scene/webglRecovery';
 import { acceptGestureDevicePick } from '../lib/selectionGesture';
 export type { CameraViewState } from './scene/cameraTypes';
 export type { RoomData } from './scene/roomTypes';
@@ -77,6 +78,26 @@ function RoomLighting({ light }: { light: boolean }) {
     <hemisphereLight ref={sky} args={['#daeeff', '#697d95']} />
     <directionalLight ref={key} position={[4, 9, 5]} />
   </>;
+}
+
+function CanvasLifecycle({ sceneRef, recover }: {
+  sceneRef: RefObject<SnackScene | null>;
+  recover: () => void;
+}) {
+  const canvas = useThree(state => state.gl.domElement);
+  const camera = useThree(state => state.camera);
+  const invalidate = useThree(state => state.invalidate);
+  useLayoutEffect(() => {
+    canvas.dataset.roomScene = '';
+    const attachment = { camera, invalidate };
+    sceneRef.current = attachment;
+    const dispose = watchWebglLoss(canvas, recover);
+    return () => {
+      dispose();
+      if (sceneRef.current === attachment) sceneRef.current = null;
+    };
+  }, [canvas,camera,invalidate,sceneRef,recover]);
+  return null;
 }
 
 export default function ThreeCanvas({
@@ -347,6 +368,7 @@ export default function ThreeCanvas({
 
   /** Remount Canvas after WebGL context loss so the scene can recover. */
   const [webglEpoch, setWebglEpoch] = useState(0);
+  const recoverWebgl = useCallback(() => setWebglEpoch(n => n + 1), []);
 
   return (
     <div
@@ -367,8 +389,7 @@ export default function ThreeCanvas({
           powerPreference: 'high-performance',
           failIfMajorPerformanceCaveat: false,
         }}
-        onCreated={({ gl, raycaster, setEvents, camera, invalidate }) => {
-          snackScene.current = { camera, invalidate };
+        onCreated={({ raycaster, setEvents }) => {
           // Keep fine lines easy to pick without changing the painted width.
           raycaster.params.Line2 = { threshold: 8 };
           // Several hit areas may overlap. Prefer the stroke closest to the
@@ -387,19 +408,13 @@ export default function ThreeCanvas({
             }
             return [best, ...hits.slice(i)];
           } });
-          const el = gl.domElement;
-          el.dataset.roomScene = '';
-          const onLost = (ev: Event) => {
-            ev.preventDefault();
-            // Defer remount so the browser finishes tearing down the old context
-            window.setTimeout(() => setWebglEpoch((n) => n + 1), 250);
-          };
-          el.addEventListener('webglcontextlost', onLost, false);
+
         }}
         onPointerMissed={() => {
           clearSelectionIfClick();
         }}
       >
+        <CanvasLifecycle sceneRef={snackScene} recover={recoverWebgl} />
         <color attach="background" args={[light ? '#dae7f2' : '#091321']} />
         <RoomLighting light={light} />
         {(bags.length>0 || editBag!==null || !!room.snacks?.items.length) &&

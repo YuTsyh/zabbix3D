@@ -98,22 +98,29 @@ async function runSync(options: Options, connection?: WebConnection) {
     }
 
     hostCount = hostIds.length;
-    const map = await metricMap();
-    const problems = await client.fetchProblemsWithHosts(hostIds);
-    const items = await client.fetchItems(hostIds, options.batchSize);
+    // Independent lookups can overlap; item batches still run serially. Wait for
+    // them all to settle so a failing call cannot release the single-flight lock
+    // while another lookup from the same sync is still running.
+    const [mapResult, problemsResult, itemsResult, hostsResult] = await Promise.allSettled([
+      metricMap(), client.fetchProblemsWithHosts(hostIds),
+      client.fetchItems(hostIds, options.batchSize), client.fetchHosts(hostIds),
+    ] as const);
+    if (mapResult.status === 'rejected') throw mapResult.reason;
+    if (problemsResult.status === 'rejected') throw problemsResult.reason;
+    if (itemsResult.status === 'rejected') throw itemsResult.reason;
+    const map = mapResult.value, problems = problemsResult.value, items = itemsResult.value;
+    const pinnedKeys = new Set(Object.values(map));
     const hostNameById = new Map<string, string>();
     const disabled = new Set<string>();
     const maintenance = new Set<string>();
-    let inventoryAvailable = false;
-    try {
-      for (const host of await client.fetchHosts(hostIds)) {
+    const inventoryAvailable = hostsResult.status === 'fulfilled';
+    // A missing display name must not discard valid metrics.
+    if (hostsResult.status === 'fulfilled') {
+      for (const host of hostsResult.value) {
         if (String(host.maintenance_status) === '1') maintenance.add(String(host.hostid));
         if (String(host.status) === '1') disabled.add(String(host.hostid));
         hostNameById.set(String(host.hostid), String(host.name || host.host || host.hostid));
       }
-      inventoryAvailable = true;
-    } catch {
-      // A missing display name must not discard valid metrics.
     }
 
     type Problem = { eventid?: string; name: string; severity: number; clock: number };
@@ -186,7 +193,7 @@ async function runSync(options: Options, connection?: WebConnection) {
         return s;
       };
       const sortedItems = usableItems
-        .map(item => ({ item, score: summaryKeys.has(item.key_) || Object.values(map).includes(item.key_) ? 1000 : itemScore(item) }))
+        .map(item => ({ item, score: summaryKeys.has(item.key_) || pinnedKeys.has(item.key_) ? 1000 : itemScore(item) }))
         .sort((a, b) => b.score - a.score);
       const rawItems = sortedItems.slice(0, MAX_STORED_ITEMS_PER_HOST).map(({ item }) => ({
         name: item.name,

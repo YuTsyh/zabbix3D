@@ -5,7 +5,7 @@ import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type 
 import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
-import { ZabbixClient } from '../services/zabbix.js';
+import { idleCandidatePairs, ZabbixClient } from '../services/zabbix.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { DEFAULT_UNKNOWN_METRICS, enrichDeviceWithStatus, resolveStatusSeverity } from '../utils/metrics.js';
 import { splitHostIds } from '../utils/hostIds.js';
@@ -135,7 +135,12 @@ export default async function statusRoutes(app: FastifyInstance) {
   }
 
   // Only check a linked host on demand. Coalesce simultaneous viewers and bound the cache lifetime.
-  const idleChecks = new Map<string, { until: number; task: Promise<string[][]> }>();
+  const idleChecks = new Map<string, { candidates: string; until: number; task: Promise<string[][]> }>();
+  let idleConnectionRevision = 0;
+  function clearIdleChecks() {
+    idleConnectionRevision++;
+    idleChecks.clear();
+  }
   app.post('/api/devices/:id/idle-interfaces', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const host = (request.body as { hostId?: string })?.hostId;
@@ -145,15 +150,35 @@ export default async function statusRoutes(app: FastifyInstance) {
     if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
     const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
     const ports: NetworkPort[] = row ? JSON.parse(row.metrics).interfaces ?? [] : [];
-    if (ports.length < 2) return { idle: [] };
+    const pairs = ports.length < 2 ? [] : idleCandidatePairs(ports);
+    if (!pairs.length) {
+      idleChecks.delete(host);
+      return { idle: [] };
+    }
+    const candidates = JSON.stringify(pairs);
+    const connectionRevision = idleConnectionRevision;
     const now = performance.now();
     for (const [id, job] of idleChecks) if (job.until <= now) idleChecks.delete(id);
     let job = idleChecks.get(host);
-    if (!job) {
-      job = { task: monitoring().idleInterfaces(host, ports), until: now + 60000 };
-      idleChecks.set(host,job);
+    if (job?.candidates !== candidates) {
+      const pending = { candidates, until: Infinity, task: monitoring().idleInterfaces(host, ports) };
+      pending.task = pending.task.then(result => {
+        pending.until = performance.now() + 60000;
+        return result;
+      }, error => {
+        if (idleChecks.get(host) === pending) idleChecks.delete(host);
+        throw error;
+      });
+      job = pending;
+      idleChecks.set(host, pending);
     }
-    try { return { idle: await job.task }; }
+    try {
+      const idle = await job.task;
+      if (connectionRevision !== idleConnectionRevision) return reply.code(409).send({ error: 'changed' });
+      // A refreshed inventory may change the candidates during the request.
+      if (idleChecks.get(host) !== job) return reply.code(409).send({ error: 'changed' });
+      return { idle };
+    }
     catch { return reply.code(502).send({ error: 'unavailable' }); }
   });
 
@@ -233,7 +258,7 @@ export default async function statusRoutes(app: FastifyInstance) {
           userId: request.user.id, username: request.user.username, ip: request.ip } });
       }));
       if (!saved) return reply.code(409).send({ error: 'busy' });
-      idleChecks.clear();
+      clearIdleChecks();
       return { ...settings(), ...probe };
     } });
   }
@@ -245,7 +270,7 @@ export default async function statusRoutes(app: FastifyInstance) {
         userId: request.user.id, username: request.user.username, ip: request.ip } });
     }));
     if (!saved) return reply.code(409).send({ error: 'busy' });
-    idleChecks.clear();
+    clearIdleChecks();
     return settings();
   });
 

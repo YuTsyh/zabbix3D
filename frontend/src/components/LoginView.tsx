@@ -1,97 +1,104 @@
 import { PendantLamp } from './PendantLamp';
-import { useState, FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import styles from './LoginView.module.css';
 
 export default function LoginView() {
   const { login, error, clearError } = useAuth();
+  const { language, setLanguage } = useLanguage();
+  const zh = language === 'zh';
+  const usernameField = useRef<HTMLInputElement>(null);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const attempt = useRef(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<'username' | 'password' | null>(null);
+  const message = invalid === 'username' ? (zh ? '請輸入帳號。' : 'Enter your username.')
+    : invalid === 'password' ? (zh ? '請輸入密碼。' : 'Enter your password.') : error;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setLocalError(null);
+    if (attempt.current) return;
     clearError();
-    if (!username.trim() || !password.trim()) {
-      setLocalError('All credentials must be supplied');
+    const missing = !username.trim() ? 'username' : !password ? 'password' : null;
+    setInvalid(missing);
+    if (missing) {
+      (missing === 'username' ? usernameField : passwordField).current?.focus();
       return;
     }
 
+    attempt.current = true;
     setSubmitting(true);
     try {
-      await login(username, password);
-    } catch (err: any) {
-      setLocalError(err.message || 'Login failed');
+      await login(username.trim(), password);
+    } catch {
+      // AuthContext owns the safe, localized error presented below.
     } finally {
+      attempt.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className={styles.loginContainer}>
+    <main className={styles.loginContainer}>
       <PendantLamp login />
       <div className={`glass-panel ${styles.loginCard}`}>
-        {/* Futuristic Corner Accents */}
         <div className={styles.cornerTopLeft} />
         <div className={styles.cornerBottomRight} />
+
+        <button type="button" className={styles.languageButton} lang={zh ? 'en' : 'zh-Hant'}
+          aria-label={zh ? 'Switch to English' : '切換為繁體中文'}
+          onClick={() => setLanguage(zh ? 'en' : 'zh')}>
+          {zh ? 'EN' : '繁中'}
+        </button>
 
         <div className={styles.loginHeader}>
           <h1 className={`glow-text-neon ${styles.loginTitle}`}>
             {import.meta.env.VITE_APP_TITLE?.trim() || 'Zabbix 3D Twin'}
           </h1>
           <p className={styles.loginSubtitle}>
-            Datacenter Operations Portal
+            {zh ? '機房維運入口' : 'Datacenter Operations Portal'}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className={styles.loginForm}>
+        <form onSubmit={handleSubmit} className={styles.loginForm} noValidate aria-busy={submitting}>
           <div className="glass-input-group">
             <label htmlFor="username" className="glass-label">
-              Username
+              {zh ? '帳號' : 'Username'}
             </label>
-            <input
-              id="username"
-              type="text" autoComplete="username"
+            <input ref={usernameField} id="username" name="username"
+              type="text" autoComplete="username" required
               className="glass-input"
-              placeholder="Enter system username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={submitting}
+              value={username} readOnly={submitting}
+              aria-invalid={invalid === 'username' || undefined}
+              aria-describedby={invalid === 'username' ? 'login-error' : undefined}
+              onChange={(e) => { setUsername(e.target.value); if (invalid === 'username') setInvalid(null); }}
             />
           </div>
 
           <div className={`glass-input-group ${styles.passwordGroup}`}>
             <label htmlFor="password" className="glass-label">
-              Password
+              {zh ? '密碼' : 'Password'}
             </label>
-            <input
-              id="password"
-              type="password" autoComplete="current-password"
+            <input ref={passwordField} id="password" name="password"
+              type="password" autoComplete="current-password" required
               className="glass-input"
-              placeholder="Enter secure key"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={submitting}
+              value={password} readOnly={submitting}
+              aria-invalid={invalid === 'password' || undefined}
+              aria-describedby={invalid === 'password' ? 'login-error' : undefined}
+              onChange={(e) => { setPassword(e.target.value); if (invalid === 'password') setInvalid(null); }}
             />
           </div>
 
-          {(localError || error) && (
-            <div role="alert" className={styles.errorMessage}>
-              {localError || error}
-            </div>
-          )}
+          {message && <div id="login-error" role="alert" className={styles.errorMessage}>{message}</div>}
 
-          <button
-            type="submit"
-            className={`btn-cyber ${styles.submitButton}`}
-            disabled={submitting}
-          >
-            {submitting ? 'VALIDATING...' : 'SIGN IN'}
+          <button type="submit" className={`btn-cyber ${styles.submitButton}`} aria-disabled={submitting}>
+            {submitting ? (zh ? '登入中…' : 'Signing in…') : (zh ? '登入' : 'Sign in')}
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

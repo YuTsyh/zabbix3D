@@ -42,3 +42,7 @@
 
 .value { max-width: 42%; overflow-wrap: anywhere; text-align: right; }
 .dialog button[aria-pressed=true] { color: var(--tone-warn); border-color: #b0935f; }
+
+@media (pointer: coarse) {
+  .dialog .closeButton { min-block-size: 44px; min-inline-size: 44px; }
+}

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import { usePanelDialog } from './usePanelDialog';
 import { useState, type ReactNode } from 'react';
 import { byLocation, locationLabel, type OperationRow } from '../lib/operations';
@@ -6,6 +7,8 @@ import css from './OrderDialog.module.css';
 export function OrderDialog({ title, tools, close, children, wide = false, busy = false }: {
   tools?: ReactNode; title: string; close: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
 }) {
+  const { language } = useLanguage();
+  const closeLabel = language === 'zh' ? '關閉' : 'Close';
   const { dialog, dismiss, onCancel } = usePanelDialog(close, true, busy);
   return <dialog className={css.dialog} data-wide={wide} ref={dialog} aria-label={title}
     onKeyDown={event => {
@@ -16,7 +19,8 @@ export function OrderDialog({ title, tools, close, children, wide = false, busy 
       }
     }}
     onCancel={onCancel}>
-    <header><h2>{title}</h2>{tools}<button type="button" disabled={busy} onClick={dismiss} aria-label="Esc">×</button></header>
+    <header><h2>{title}</h2>{tools}<button type="button" className={css.closeButton} disabled={busy} onClick={dismiss}
+      aria-label={closeLabel} aria-keyshortcuts="Escape" title={closeLabel + ' · Esc'}>×</button></header>
     {children}
   </dialog>;
 }

@@ -134,6 +134,85 @@ test('Asset REST APIs', async (t) => {
     await prisma.assetModel.delete({where:{id:one.id}});
   });
 
+  await t.test('Inventory joins only current host bindings, preserving demo refresh and batched hosts', async () => {
+    const room = await prisma.room.create({data:{name:'Cache fixture',width:6,depth:4,height:3}});
+    const model = await prisma.assetModel.findFirstOrThrow();
+    const rack = await prisma.rack.create({data:{roomId:room.id,name:'Cache rack',x:2,y:2}});
+    const ids = Array.from({length:504}, (_, i) => String(71000 + i));
+    const last = ids.at(-1)!;
+    const asset = await prisma.device.create({
+      data:{name:'Cache fixture server',rackId:rack.id,assetModelId:model.id,uPosition:1,
+        zabbixHostId:ids[0]+'，'+ids.slice(1).join(',')},
+    });
+    const demoId = 'demo:cache-fixture';
+    const cacheIds = [ids[0], last, demoId];
+    const originalNow = Date.now;
+    let now = originalNow();
+    try {
+      await prisma.zabbixStatusCache.createMany({ data: [
+        {hostId:ids[0],status:'OK',metrics:'{"cpu":12}'},
+        {hostId:last,status:'WARNING',metrics:'{"cpu":42}'},
+        {hostId:demoId,status:'OK',metrics:'{}'},
+      ] });
+      const get = (url:string, etag?:string) => app.inject({url,headers:{
+        cookie:viewerCookie, ...(etag ? {'if-none-match':etag} : {}),
+      }});
+      for (const [url, devices] of [
+        ['/api/rooms', (rows:any[]) => rows.flatMap(r => r.racks.flatMap((k:any) => k.devices))],
+        ['/api/racks', (rows:any[]) => rows.flatMap(r => r.devices)],
+        ['/api/devices', (rows:any[]) => rows],
+      ] as const) {
+        const response = await get(url);
+        assert.equal(response.statusCode,200,response.body);
+        const row=devices(response.json()).find((d:any)=>d.id===asset.id);
+        assert.equal(row.status,'WARNING');
+        assert.deepEqual(row.metrics.linkedHosts.map((h:any)=>h.hostId),ids);
+        assert.equal(row.metrics.linkedHosts[1].status,'UNKNOWN');
+        assert.equal(row.metrics.linkedHosts.at(-1).metrics.cpu,42);
+      }
+      Date.now = () => now;
+      const cached = await get('/api/rooms');
+      now += 31000;
+      assert.equal((await get('/api/rooms',cached.headers.etag)).statusCode,304,
+        'an unbound demo cache should not invalidate the room every 30 seconds');
+      await prisma.device.update({where:{id:asset.id},data:{zabbixHostId:demoId}});
+      const withDemo = await get('/api/rooms',cached.headers.etag);
+      assert.equal(withDemo.statusCode,200);
+      assert.equal((await get('/api/rooms',withDemo.headers.etag)).statusCode,304);
+      now += 31000;
+      assert.equal((await get('/api/rooms',withDemo.headers.etag)).statusCode,200,
+        'a current demo binding must keep refreshing');
+    } finally {
+      Date.now = originalNow;
+      await prisma.zabbixStatusCache.deleteMany({where:{hostId:{in:cacheIds}}});
+      await prisma.room.delete({where:{id:room.id}});
+    }
+  });
+
+  await t.test('History returns 50 exact matches over candidate pages and skips legacy entries', async () => {
+    const id='audit-fixture-a';
+    const occurredAt=new Date('2030-01-01T12:00:00Z');
+    const prefix={category:'assets',action:'device.update',occurredAt};
+    const valid=Array.from({length:55}, (_,i)=>({...prefix,detail:JSON.stringify({
+      ids:[id], text:'Change '+i,
+    })}));
+    const unrelated=Array.from({length:72}, ()=>({...prefix,detail:JSON.stringify({
+      ids:['audit-fixture-b'], historicalReference:id, text:'Other device',
+    })}));
+    const legacy={...prefix,detail:'Legacy entry for '+JSON.stringify(id)};
+    try {
+      await prisma.systemLog.createMany({data:[...valid,...unrelated,legacy]});
+      const res=await app.inject({url:'/api/admin/devices/'+id+'/history', headers:{cookie:adminCookie}});
+      assert.equal(res.statusCode,200,res.body);
+      const events=res.json();
+      assert.equal(events.length,50);
+      assert.deepEqual(events.map((e:any)=>e.detail),Array.from({length:50},(_,i)=>'Change '+(54-i)));
+      assert.ok(events.every((e:any)=>!e.detail.includes('historicalReference')));
+    } finally {
+      await prisma.systemLog.deleteMany({where:{occurredAt, action:prefix.action}});
+    }
+  });
+
   await t.test('Authentication check - blocks unauthenticated requests', async () => {
     const res = await app.inject({
       method: 'GET',
@@ -753,6 +832,14 @@ test('Asset REST APIs', async (t) => {
     const pinBody = JSON.parse(pinRes.body);
     assert.deepStrictEqual(pinBody.pinnedMetricKeys, ['system.cpu.util', 'vm.memory.size[pused]']);
 
+    for (const keys of [['x'.repeat(257)], ['cpu', 'cpu'], Array.from({ length: 41 }, (_, i) => 'metric.' + i)]) {
+      const invalid = await app.inject({
+        method: 'PATCH', url: '/api/devices/' + device.id + '/pinned-metrics',
+        headers: { cookie: viewerCookie }, payload: { keys },
+      });
+      assert.strictEqual(invalid.statusCode, 400, 'invalid request must not overwrite saved pins');
+    }
+
     const exp = await app.inject({
       method: 'GET',
       url: '/api/export/json',
@@ -772,6 +859,6 @@ test('Asset REST APIs', async (t) => {
       }
     }
     assert.ok(Array.isArray(foundPins));
-    assert.ok(foundPins!.includes('system.cpu.util'));
+    assert.deepStrictEqual(foundPins, pinBody.pinnedMetricKeys);
   });
 });

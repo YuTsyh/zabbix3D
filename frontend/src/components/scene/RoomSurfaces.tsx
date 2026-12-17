@@ -1,5 +1,6 @@
 import { useHardware, type Hardware } from './hardware';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createRackTexturePool } from './rackTextures';
 import * as THREE from 'three';
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
@@ -100,6 +101,13 @@ export function RoomWalls({ width, depth, height, light }: { light: boolean; wid
   </>;
 }
 
+const rackTexturePool = createRackTexturePool<THREE.CanvasTexture>();
+function useSharedRackMap(key: string, make: () => THREE.CanvasTexture) {
+  const entry = useMemo(() => rackTexturePool.get(key, make), [key]);
+  useLayoutEffect(() => rackTexturePool.retain(entry), [entry]);
+  return entry.value;
+}
+
 export function RackTrim({ width, height, depth, name, units, opacity }: {
   width: number; height: number; depth: number; name: string; units: number; opacity: number;
 }) {
@@ -115,7 +123,7 @@ export function RackTrim({ width, height, depth, name, units, opacity }: {
   }), finish.name + name);
   // Each .03 m rail is 60% of the height of one U. Match that ratio
   // so engraved numerals keep their shape on short and full-height racks.
-  const rail = useMap(() => texture(64, Math.min(4096, Math.round(units * 64 / .6)), c => {
+  const rail = useSharedRackMap('rail/' + finish.name + '/' + units, () => texture(64, Math.min(4096, Math.round(units * 64 / .6)), c => {
     const stride = c.canvas.height / units;
     rect(c, finish.rail, 0, 0, 64, c.canvas.height);
     c.font = '500 ' + Math.floor(stride * .34) + 'px monospace';
@@ -127,14 +135,14 @@ export function RackTrim({ width, height, depth, name, units, opacity }: {
       c.fillStyle = finish.engraving;
       c.fillText(String(u), 32, y + stride * .5);
     }
-  }), finish.name + units);
-  const shadow = useMap(() => texture(128, 128, c => {
+  }));
+  const shadow = useSharedRackMap('shadow', () => texture(128, 128, c => {
     const shade = c.createRadialGradient(64, 64, 24, 64, 64, 64);
     shade.addColorStop(0, '#030912d0');
     shade.addColorStop(1, '#03091200');
     c.fillStyle = shade;
     c.fillRect(0, 0, 128, 128);
-  }), 'shadow');
+  }));
   if (opacity < .75) return null;
   return <>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.007, 0]} raycast={() => null}>

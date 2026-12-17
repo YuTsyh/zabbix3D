@@ -86,3 +86,11 @@
   .scope { font-size: min(.74rem, 13px); }
   .heading h3 { font-size: min(1rem, 19px); }
 }
+
+/* Coarse pointers need deliberate target sizes even when the viewport is tall. */
+@media (pointer: coarse) {
+  .heading button, .actions button, .hint button, .tabs button, .empty button {
+    min-block-size: 44px;
+  }
+  .actions button[aria-label] { min-inline-size: 44px; }
+}

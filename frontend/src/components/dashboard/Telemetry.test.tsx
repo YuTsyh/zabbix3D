@@ -1,3 +1,4 @@
+import { LanguageProvider } from '../../context/LanguageContext';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
@@ -65,7 +66,7 @@ test('VM summary supports hover inspection, matching link units and direct histo
           memory: { key: 'free', mode: 'inverse', total: 8 * 2 ** 30, capacityUnit: 'B' },
         },
       },
-    }]} language="zh" expandedVMs={{}} setExpandedVMs={vi.fn()} getStatusColor={() => ''} />);
+    }]} language="zh" expandedVMs={{}} setExpandedVMs={vi.fn()} getStatusColor={() => ''} />, { wrapper: LanguageProvider });
     fireEvent.click(screen.getByRole('button', { name: /虛擬機/ }));
     const row = screen.getByRole('button', { name: /guest/ });
     const rate = screen.getByRole('button', { name: /接收/ });
@@ -110,7 +111,7 @@ test('network picker preserves time range, direction, host and single-sided hist
       netOut: i === 8 ? undefined : { key: 'tx' + i, units: 'Bps', value: 2 },
     }));
     const result = render(<Usage device="rack" hostId="vm" zh metrics={{ interfaces, netIn: 0, netOut: 2,
-      netInUnits: 'bps', netOutUnits: 'Bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />);
+      netInUnits: 'bps', netOutUnits: 'Bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />, { wrapper: LanguageProvider });
     fireEvent.click(screen.getByRole('button', { name: /傳送/ }));
     await screen.findByRole('slider');
     fireEvent.click(screen.getByText('7d'));
@@ -145,7 +146,7 @@ test('only hides confirmed idle pairs, preserves the period and can reveal every
       netOut: { key: 'tx' + i, units: 'bps', value: i === 2 ? 1 : 0 },
     }));
     const result = render(<Usage device="rack" hostId="71" zh metrics={{ interfaces, netIn: 0, netOut: 0,
-      netInUnits: 'bps', netOutUnits: 'bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />);
+      netInUnits: 'bps', netOutUnits: 'bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />, { wrapper: LanguageProvider });
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /接收/ }));
     await screen.findByText('顯示零流量 · 1');

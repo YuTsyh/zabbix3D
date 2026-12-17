@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { LanguageProvider } from '../../context/LanguageContext';
 import ConnectionMap from '../ConnectionMap';
 import MetricHistory, { nearestPoint } from './MetricHistory';
 
@@ -35,7 +36,7 @@ it('orients supply by port role even when recorded in reverse and separates netw
     { sourceDeviceId: 'pc', sourcePort: '?', targetDeviceId: 'other', targetPort: '?' },
   ];
   const index = new Map(['pc', 'ups', 'sw'].map(name => [name, { name }]));
-  render(<ConnectionMap zh id="pc" cables={cables} index={index} close={() => {}} />);
+  render(<ConnectionMap zh id="pc" cables={cables} index={index} close={() => {}} />, { wrapper: LanguageProvider });
   const feed = screen.getByRole('button', { name: /供電來源/ });
   expect(within(feed).getByText('Outlet 3 → 本機 Power Input 1')).toBeVisible();
   expect(screen.getByText('本機 Port 1 ↔ Port 4')).toBeVisible();

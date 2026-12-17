@@ -264,6 +264,42 @@ test('Zabbix Client & Background Sync', async (t) => {
     }
   });
 
+  await t.test('Sync overlaps independent lookups but waits for in-flight requests after a failure', async () => {
+    const where = { hostId: 'sample-red' };
+    const before = await prisma.zabbixStatusCache.findUniqueOrThrow({ where });
+    let release = () => {};
+    const waits = new Promise<void>(resolve => { release = resolve; });
+    let allStarted = () => {};
+    const started = new Promise<void>(resolve => { allStarted = resolve; });
+    const calls = new Set<string>();
+    globalThis.fetch = async (_url, init) => {
+      const { method } = JSON.parse(String(init?.body));
+      calls.add(method);
+      if (calls.size === 3) allStarted();
+      if (method === 'problem.get') return Response.json({ result: null });
+      await waits;
+      return Response.json({ result: [] });
+    };
+    const sync = performSync();
+    let settled = false;
+    const result = sync.catch(error => { settled = true; return error as Error; });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([started, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Independent lookups did not start together')), 1000);
+      })]);
+      assert.deepEqual([...calls].sort(), ['host.get', 'item.get', 'problem.get']);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(settled, false);
+      assert.equal(performSync(), sync);
+    } finally {
+      clearTimeout(timer);
+      release();
+      assert.match((await result)?.message ?? '', /Invalid result for problem\.get/);
+    }
+    assert.deepEqual(await prisma.zabbixStatusCache.findUniqueOrThrow({ where }), before);
+  });
+
   await t.test('Integration - GET device status endpoints and overview cache read', async () => {
     // Login to get cookies (app created in suite before hook after DB seed)
     const loginRes = await app.inject({
@@ -578,6 +614,8 @@ test('Zabbix Client & Background Sync', async (t) => {
       app.inject({ method, url: '/api/' + path, headers, payload });
     const now = Math.floor(Date.now() / 1000);
     let idleReads = 0;
+    let idleFailed = false;
+    let idleItems = 0;
     const end = now - 4300;
     const date = new Date(end * 1000).toUTCString();
     const hosts = ['711','712','713'].map((hostid, i) => ({
@@ -607,7 +645,8 @@ test('Zabbix Client & Background Sync', async (t) => {
         if (params.time_till - params.time_from === 86400) {
           idleReads++;
           assert.equal(params.time_till, end);
-          assert.equal(params.itemids.length,10);
+          idleItems = params.itemids.length;
+          if (idleFailed) return Response.json({ error: {} });
           // One silent pair, one brief spike, missing TX, a gap, and a newly added counter.
           return Response.json({ result: params.itemids.flatMap((itemid: string) =>
             Array.from({ length: 480 }, (_, i) => ({ itemid, clock: end - 10 - i*180,
@@ -672,10 +711,23 @@ test('Zabbix Client & Background Sync', async (t) => {
     assert.equal(snapshot.metrics.interfaces.length,50);
     const idle = (hostId: string) => call(devicePath + '/idle-interfaces', { hostId });
     assert.equal((await idle('713')).statusCode,404);
+    idleFailed = true;
+    assert.equal((await idle('711')).statusCode, 502);
+    idleFailed = false;
     for (const res of await Promise.all([idle('711'),idle('711')])) {
       assert.deepEqual(res.json(), { idle: [['net.if.in[port0]','net.if.out[port0]']] });
     }
-    assert.equal(idleReads,1);
+    assert.equal(idleReads, 2, 'A failed query must be retried immediately, with simultaneous retries coalesced');
+    assert.equal(idleItems, 10);
+    const where = { hostId: '711' };
+    const previous = await prisma.zabbixStatusCache.findUniqueOrThrow({ where });
+    const next = JSON.parse(previous.metrics);
+    next.interfaces.find((nic: any) => nic.netIn?.key === 'net.if.in[port0]').netIn.value = 25;
+    await prisma.zabbixStatusCache.update({ where, data: { metrics: JSON.stringify(next) } });
+    assert.deepEqual((await idle('711')).json(), { idle: [] });
+    assert.equal(idleReads, 3, 'An active interface must not retain a cached idle result');
+    assert.equal(idleItems, 8);
+    await prisma.zabbixStatusCache.update({ where, data: { metrics: previous.metrics } });
     assert.ok(Number.isFinite((await call('sync/zabbix/status',undefined,'GET')).json().serverTime));
     assert.ok(!snapshot.metrics.items.some((item: any) => item.key === 'net.if.out[port49]'));
     assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netOut' })).json().count,800);

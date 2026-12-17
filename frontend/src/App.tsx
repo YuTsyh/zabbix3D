@@ -1,41 +1,50 @@
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
-import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import LoginView from './components/LoginView';
 import SystemLog from './components/SystemLog';
 
-/** Lazy-load dashboard (pulls three.js / r3f) so login bundle stays small */
 const DashboardView = lazy(() => import('./components/DashboardView'));
 
+// A cached entry module may reference a dashboard chunk removed by a release.
+// React.lazy caches its rejected import, so retry with fresh HTML, never in a loop.
+class DashboardBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
 function MainAppContent() {
-  const { user, isLoggedIn, isLoading } = useAuth();
+  const { user, isLoading, logout, error } = useAuth();
+  const zh = useLanguage().language === 'zh';
 
   if (isLoading) {
-    return (
-      <div className="loading-screen">
-        <div className="loading-text">
-          INITIALIZING SECURE LINK...
-        </div>
-      </div>
-    );
+    return <div className="loading-screen" role="status">
+      <div className="loading-text">{zh ? '正在確認登入狀態…' : 'Checking session…'}</div>
+    </div>;
   }
 
   return (
     <div className="app-container">
-      {!isLoggedIn ? (
-        <LoginView />
-      ) : (
-        <Suspense
-          fallback={(
-            <div className="loading-screen">
-              <div className="loading-text">LOADING DASHBOARD...</div>
-            </div>
-          )}
-        >
-          <DashboardView user={user!} />
-          {user?.role === 'ADMIN' && <SystemLog />}
-        </Suspense>
+      {!user ? <LoginView /> : (
+        <DashboardBoundary fallback={
+          <div className="loading-screen">
+            <section role="alert">
+              <p>{zh ? '無法顯示機房畫面，請重新載入。' : 'Could not display the dashboard. Please reload.'}</p>
+              {error && <p>{error}</p>}
+              <button className="btn-cyber" onClick={() => window.location.reload()}>{zh ? '重新載入' : 'Reload'}</button>{' '}
+              <button className="btn-cyber" onClick={logout}>{zh ? '登出' : 'Sign out'}</button>
+            </section>
+          </div>
+        }>
+          <Suspense fallback={<div className="loading-screen" role="status">
+            <div className="loading-text">{zh ? '正在載入機房…' : 'Loading dashboard…'}</div>
+          </div>}>
+            <DashboardView user={user} />
+            {user.role === 'ADMIN' && <SystemLog />}
+          </Suspense>
+        </DashboardBoundary>
       )}
     </div>
   );
@@ -43,10 +52,10 @@ function MainAppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <LanguageProvider>
+    <LanguageProvider>
+      <AuthProvider>
         <ThemeProvider><MainAppContent /></ThemeProvider>
-      </LanguageProvider>
-    </AuthProvider>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

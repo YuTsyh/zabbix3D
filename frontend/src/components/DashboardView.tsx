@@ -1,13 +1,15 @@
+import { applyFontScale, readFontScale } from '../lib/preferences';
+import { withDeadline } from '../lib/request';
 import {ViewTools} from './dashboard/ViewTools';
 import {ActiveAlerts,ZabbixWeb,useViewLinks} from './dashboard/viewLinks';
-import { useVmPins } from './dashboard/useVmPins';
+import { useMetricPins, withConfirmedPins, type PinReceipt } from './dashboard/useMetricPins';
 import { flushSync } from 'react-dom';
 import { PendantLamp } from './PendantLamp';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Accounts } from './Accounts';
 import accountCss from './Accounts.module.css';
 import { useAuth } from '../context/AuthContext';
@@ -51,17 +53,6 @@ import {
   mergeSelectedDeviceFromRooms,
 } from '../lib/selectionSync';
 
-function readFontScale(): 1 | 2 | 3 {
-  const saved = localStorage.getItem('ui_font_scale');
-  if (saved === '2' || saved === '3') return Number(saved) as 2 | 3;
-  return 1;
-}
-
-function applyFontScale(scale: 1 | 2 | 3) {
-  document.documentElement.setAttribute('data-font-scale', String(scale));
-  localStorage.setItem('ui_font_scale', String(scale));
-}
-
 interface Room {
   id: string;
   name: string;
@@ -92,6 +83,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [cameraRequest, setCameraRequest] = useState<CameraRequest>();
   const sidebar = useRef<HTMLElement>(null);
   const lastOpened = useRef<string | null>(null);
+  const queueFocusRequest = useRef<'device' | 'queue' | null>(null);
   const { day, days } = useContractReminder(null);
   const operations = useMemo(() => buildOperations(rooms, day, days, devicesStatus), [rooms, day, days, devicesStatus]);
   const [loading, setLoading] = useState(true);
@@ -130,7 +122,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [historyKey, setHistoryKey] = useState<string>();
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [keysSearchQuery, setKeysSearchQuery] = useState('');
-  const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
 
   const [pinnedCableId, setPinnedCableId] = useState<string | null>(null);
   const [pairingSource, setPairingSource] = useState<PairingSource | null>(null);
@@ -198,9 +189,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
   const roomsVersion = useRef<string | null>(null);
   const loadSequence = useRef(0);
+  const activeLoad = useRef<AbortController | null>(null);
 
   const loadInMemoryFallback = useCallback(() => {
     loadSequence.current++;
+    activeLoad.current?.abort();
     roomsVersion.current = null;
     setShowAdmin(false);
     setPairingSource(null);
@@ -214,24 +207,29 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setIsFallback(true);
   }, []);
 
-  const fetchDashboardData = useCallback(async () => {
+  const readRooms = useCallback(async (): Promise<'ok' | 'superseded' | 'failed'> => {
     const sequence = ++loadSequence.current;
+    activeLoad.current?.abort();
+    const controller = new AbortController();
+    activeLoad.current = controller;
     try {
       const settingsRevision = currentReminderRevision();
       const version = roomsVersion.current;
-      const roomsRes = await fetch('/api/rooms', {
-        cache: 'no-store',
-        headers: version ? { 'If-None-Match': version } : {}
-      });
-      if (sequence !== loadSequence.current) return;
-      if (roomsRes.status === 401) return expireSession();
+      const { roomsRes, assembledRooms } = await withDeadline(async signal => {
+        const roomsRes = await fetch('/api/rooms', {
+          signal, cache: 'no-store',
+          headers: version ? { 'If-None-Match': version } : {}
+        });
+        const assembledRooms: Room[] | null = roomsRes.ok ? await roomsRes.json() : null;
+        return { roomsRes, assembledRooms };
+      }, controller);
+      if (sequence !== loadSequence.current) return 'superseded';
+      if (roomsRes.status === 401) { expireSession(); return 'superseded'; }
       if (roomsRes.status === 304) {
         setLoadError(null);
-        return;
+        return 'ok';
       }
       if (!roomsRes.ok) throw new Error('Failed to fetch rooms');
-      const assembledRooms: Room[] = await roomsRes.json();
-      if (sequence !== loadSequence.current) return;
       if (!Array.isArray(assembledRooms)) throw new Error('Invalid rooms');
       const statusMap: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'> = {};
       const countDevice = (device: DeviceData) => {
@@ -250,15 +248,21 @@ export default function DashboardView({ user }: DashboardViewProps) {
       setDevicesStatus(statusMap);
       setIsFallback(false);
       setLoadError(null);
-    } catch (err: any) {
-      if (sequence !== loadSequence.current) return;
+      return 'ok';
+    } catch (err) {
+      if (sequence !== loadSequence.current) return 'superseded';
       console.error('Failed to load datacenter dashboard data', err);
       setLoadError(language === 'zh' ? '無法更新機房資料，請檢查連線。' : 'Could not refresh rooms. Check your connection.');
+      return 'failed';
     } finally {
-      if (sequence === loadSequence.current) setLoading(false);
+      if (sequence === loadSequence.current) {
+        activeLoad.current = null;
+        setLoading(false);
+      }
     }
   }, [language, expireSession]);
 
+  const fetchDashboardData = useCallback(async () => { await readRooms(); }, [readRooms]);
   const layoutHistory = useLayoutHistory(fetchDashboardData);
   const {
     allConnections,
@@ -278,116 +282,24 @@ export default function DashboardView({ user }: DashboardViewProps) {
   });
 
   useEffect(() => {
-    if (!selectedDevice) {
-      setPinnedKeys([]);
+    if (!selectedDevice) setTopologyRelatedIds([]);
+  }, [selectedDevice?.id]);
 
-      // Pairing cleared only on explicit deselect (floor click) — not when switching A→B
-      setTopologyRelatedIds([]);
-      return;
+  const refreshPins = async (receipt?: PinReceipt) => {
+    const result = await readRooms();
+    // A successful write must not appear undone just because the follow-up
+    // read failed or another refresh took over. Keep only verified keys.
+    if (result !== 'ok' && receipt) {
+      const update = (device: DeviceData) => withConfirmedPins(device, receipt);
+      setRooms(current => current.map(room => ({
+        ...room, devices: room.devices?.map(update),
+        racks: room.racks.map(rack => ({ ...rack, devices: rack.devices.map(update) })),
+      })));
     }
-
-    // Prefer server field; migrate legacy browser-only pins once
-    const fromServer = parsePinnedMetricKeys(selectedDevice.pinnedMetricKeys);
-    if (fromServer.length > 0) {
-      setPinnedKeys(fromServer);
-      return;
-    }
-    const legacy = localStorage.getItem(`pinnedKeys_${selectedDevice.id}`);
-    if (legacy && !isFallback) {
-      try {
-        const keys = parsePinnedMetricKeys(JSON.parse(legacy));
-        setPinnedKeys(keys);
-        if (keys.length > 0) {
-          // Best-effort persist to DB so export/import can carry them
-          void fetch(`/api/devices/${selectedDevice.id}/pinned-metrics`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ keys }),
-          }).then((res) => {
-            if (res.ok) {
-              localStorage.removeItem(`pinnedKeys_${selectedDevice.id}`);
-              setSelectedDevice((prev) =>
-                prev && prev.id === selectedDevice.id
-                  ? { ...prev, pinnedMetricKeys: keys }
-                  : prev
-              );
-              setRooms((prev) =>
-                prev.map((room) => ({
-                  ...room,
-                  devices: (room.devices || []).map((d: any) =>
-                    d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: keys } : d
-                  ),
-                  racks: (room.racks || []).map((rk: any) => ({
-                    ...rk,
-                    devices: (rk.devices || []).map((d: any) =>
-                      d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: keys } : d
-                    ),
-                  })),
-                }))
-              );
-            }
-          });
-        }
-      } catch {
-        setPinnedKeys([]);
-      }
-    } else {
-      setPinnedKeys([]);
-    }
-  }, [selectedDevice?.id, selectedDevice?.metrics?.virtualMachines]);
-
-  const {vmPinnedKeys,toggleVmPinKey} = useVmPins(selectedDevice,isFallback,fetchDashboardData,language==='zh');
-
-  const togglePinKey = (key: string) => {
-    if (isFallback || !selectedDevice) return;
-    const next = pinnedKeys.includes(key)
-      ? pinnedKeys.filter((k) => k !== key)
-      : [...pinnedKeys, key];
-    setPinnedKeys(next);
-    // Keep local cache as offline fallback
-    localStorage.setItem(`pinnedKeys_${selectedDevice.id}`, JSON.stringify(next));
-    void fetch(`/api/devices/${selectedDevice.id}/pinned-metrics`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ keys: next }),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          // Fallback: full device PATCH (admin) if dedicated route missing
-          if (res.status === 404) {
-            await fetch(`/api/devices/${selectedDevice.id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              credentials: 'include',
-              body: JSON.stringify({ pinnedMetricKeys: next }),
-            });
-          }
-          return;
-        }
-        setSelectedDevice((prev) =>
-          prev && prev.id === selectedDevice.id
-            ? { ...prev, pinnedMetricKeys: next }
-            : prev
-        );
-        setRooms((prev) =>
-          prev.map((room) => ({
-            ...room,
-            devices: (room.devices || []).map((d: any) =>
-              d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: next } : d
-            ),
-            racks: (room.racks || []).map((rk: any) => ({
-              ...rk,
-              devices: (rk.devices || []).map((d: any) =>
-                d.id === selectedDevice.id ? { ...d, pinnedMetricKeys: next } : d
-              ),
-            })),
-          }))
-        );
-      })
-      .catch((err) => console.error('Failed to save pinned metrics', err));
+    if (result === 'failed') throw new Error('Room refresh failed');
   };
+  const { pinnedKeys, togglePinKey, vmPinnedKeys, toggleVmPinKey, pinError, clearPinError } =
+    useMetricPins(selectedDevice, isFallback, refreshPins, language === 'zh');
 
   const [route, setRoute] = useState<{ ids: string[]; contracts: boolean }>();
   /**
@@ -522,11 +434,18 @@ export default function DashboardView({ user }: DashboardViewProps) {
         if (!stopped && !document.hidden) timer = setTimeout(poll, 10000);
       }
     };
+    const cancel = () => {
+      loadSequence.current++;
+      activeLoad.current?.abort();
+      clearTimeout(timer);
+    };
     document.addEventListener('visibilitychange', poll);
+    window.addEventListener('pagehide', cancel);
     void poll();
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      cancel();
+      window.removeEventListener('pagehide', cancel);
       document.removeEventListener('visibilitychange', poll);
     };
   }, [isFallback, fetchDashboardData]);
@@ -593,7 +512,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
   const zh = language === 'zh';
   const query = previewSearch ? example?.name ?? '' : searchQuery;
-  const filteredDevices = useMemo(() => searchOperations(operations.inventory, query, selectedRoom?.id)
+  const filteredDevices = useMemo(() => !query.trim() ? [] : searchOperations(operations.inventory, query, selectedRoom?.id)
     .map(row => ({
       id: row.id, name: row.name, status: row.status, uPosition: row.uPosition,
       rackName: [row.room.name, row.rack?.name ?? (zh ? '地板' : 'Floor')].join(' · '),
@@ -643,18 +562,29 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setQueueFilter(filter);
     if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null });
     sidebar.current?.scrollTo({ top: 0 });
-    if (restore) requestAnimationFrame(() => {
-      const root = sidebar.current;
-      if (!root) return;
-      const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-device]'))
-        .find(el => el.dataset.device === lastOpened.current);
-      button?.focus({ preventScroll: true });
-      button?.scrollIntoView({ block: 'nearest' });
-    });
+    if (restore) queueFocusRequest.current = 'queue';
   };
-  useEffect(() => {
-    if (sidebar.current) sidebar.current.scrollTop = 0;
+  useLayoutEffect(() => {
+    if (selectedDevice && sidebar.current) sidebar.current.scrollTop = 0;
   }, [selectedDevice?.id]);
+  useLayoutEffect(() => {
+    const root = sidebar.current;
+    const requested = queueFocusRequest.current;
+    if (!root || !requested) return;
+    queueFocusRequest.current = null;
+    if (requested === 'device') {
+      root.querySelector<HTMLButtonElement>('[data-tour="ops-back"]')?.focus({ preventScroll: true });
+      return;
+    }
+    const row = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-device]'))
+      .find(el => el.dataset.device === lastOpened.current);
+    const active = root.querySelector<HTMLButtonElement>('[data-tour="ops-filters"] button[aria-pressed="true"]')
+      ?? root.querySelector<HTMLButtonElement>('[data-tour="clear-status"]')
+      ?? root.querySelector<HTMLButtonElement>('[data-tour="ops-filters"] button');
+    const target = row ?? active;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'nearest' });
+  }, [viewDevice?.id, queueFilter]);
 
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -859,6 +789,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
           setShowAdmin(true);
         }}>{language === 'zh' ? '新增機房' : 'Add room'}</button>}
       </div>}
+      {pinError && !showKeysModal && !isFallback && <div className={styles.notice} role="alert">
+        {pinError}<button className="btn-cyber" onClick={clearPinError}>{zh ? '關閉' : 'Dismiss'}</button>
+      </div>}
       {connectionError && !isFallback && !loadError && <div className={styles.notice} role="alert">
         {language === 'zh' ? '無法更新接線資料' : 'Could not refresh cables'}
         <button className="btn-cyber" onClick={refreshAllConnections}>{language === 'zh' ? '重試' : 'Retry'}</button>
@@ -945,8 +878,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
                     setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
                     return;
                   }
+                  if (!tour) queueFocusRequest.current = 'device';
                   openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
-                  contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
+                    contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
             {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
@@ -1196,6 +1130,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           setKeysSearchQuery={setKeysSearchQuery}
           pinnedKeys={demoPin ? [...new Set([...displayPins, demoPin])] : displayPins}
           togglePinKey={previewKeys ? () => {} : togglePinKey}
+          pinError={previewKeys ? undefined : pinError}
           onClose={() => {
             setShowKeysModal(false);
             setHistoryKey(undefined);

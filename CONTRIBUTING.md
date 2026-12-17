@@ -22,6 +22,24 @@ npm test --prefix backend
 npm test --prefix frontend
 ```
 
+## Browser acceptance
+
+After the builds above, run the production UI against a **temporary, disconnected** Demo Lab.
+Use the default frontend environment (Traditional Chinese, no custom title). Install the
+Playwright browser once with `cd frontend && npx playwright install chromium`, then run
+this from the repository root:
+
+```sh
+node frontend/e2e/demo-smoke.mjs
+```
+
+To use an already installed compatible browser, set `TWIN_CHROMIUM_EXECUTABLE` to its
+executable path instead. The test starts loopback-only servers with a new SQLite database,
+random test credentials and no Zabbix connection. It checks the pre-login JavaScript
+budget (350 KiB decoded), a desktop and mobile layout, WebGL interactions, alert
+navigation, metric history, pins, cables, language, theme and sign-out. Browser failures
+or unexpected external requests fail the run. Software rendering tests behavior, not GPU speed.
+
 ## Where to look
 
 | Path | Responsibility |

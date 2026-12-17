@@ -3,8 +3,8 @@
  * Stored in DB as JSON string array; export/import as string[].
  */
 
-const MAX_PINNED_KEYS = 40;
-const MAX_KEY_LEN = 256;
+export const MAX_PINNED_KEYS = 40;
+export const MAX_KEY_LEN = 256;
 
 export function parsePinnedMetricKeys(raw: unknown): string[] {
   if (raw == null) return [];

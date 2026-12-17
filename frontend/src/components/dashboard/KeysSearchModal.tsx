@@ -13,6 +13,7 @@ export interface KeysSearchModalProps {
   keysSearchQuery: string;
   setKeysSearchQuery: (q: string) => void;
   pinnedKeys: string[];
+  pinError?: string;
   togglePinKey: (key: string) => void;
   onClose: () => void;
 }
@@ -25,6 +26,7 @@ export default function KeysSearchModal({
   keysSearchQuery,
   setKeysSearchQuery,
   pinnedKeys,
+  pinError,
   togglePinKey,
   onClose,
 }: KeysSearchModalProps) {
@@ -41,6 +43,7 @@ export default function KeysSearchModal({
   const skipped = selectedDevice.metrics?.itemsSkipped;
   return <OrderDialog title={t('zabbixStatusKeyValuePairs')} close={onClose} wide>
     <p>{selectedDevice.name}{host && host !== selectedDevice.name && ' · ' + host}</p>
+    {pinError && <p role="alert">{pinError}</p>}
     <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={zh ? '搜尋監控項目' : 'Search metrics'}
       placeholder={zh ? '搜尋名稱、Key 或數值' : 'Search name, key or value'}
       onChange={event => { setKeysSearchQuery(event.target.value); setLimit(50); }} />

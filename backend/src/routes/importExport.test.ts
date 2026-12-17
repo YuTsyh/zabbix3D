@@ -830,6 +830,31 @@ test('Import/Export APIs (JSON only)', async (t) => {
     assert.strictEqual((await prisma.device.findUnique({ where: { id: devices[0].id } }))!.notes, 'first');
   });
 
+  await t.test('legacy restore inherits existing model size and rejects an out-of-bounds placement atomically', async () => {
+    const inherited=await prisma.assetModel.create({data:{name:'Legacy 4U fixture', type:'SERVER', heightU:4}});
+    const backup=(uPosition:number)=>({
+      version:'2.0', mode:'replace', assetModels:[{name:inherited.name}],
+      rooms:[{name:'Legacy restore fixture',width:5,depth:4,height:3,racks:[
+        {name:'Four slots',x:2,y:2,heightU:4,devices:[{name:'Server',assetModelName:inherited.name,uPosition}]},
+      ]}],
+      connections:[],
+    });
+    const restore=(uPosition:number)=>app.inject({
+      method:'POST',url:'/api/import/json',headers:{cookie:adminCookie},payload:backup(uPosition),
+    });
+    const before=await prisma.room.findMany({orderBy:{id:'asc'}});
+    const rejected=await restore(2);
+    assert.equal(rejected.statusCode,400,rejected.body);
+    assert.deepEqual(await prisma.room.findMany({orderBy:{id:'asc'}}),before);
+    const accepted=await restore(1);
+    assert.equal(accepted.statusCode,200,accepted.body);
+    const room=await prisma.room.findFirstOrThrow({where:{name:'Legacy restore fixture'},
+      include:{racks:{include:{devices:{include:{assetModel:true}}}}}});
+    assert.equal(room.racks[0].devices[0].assetModel.id,inherited.id);
+    assert.equal(room.racks[0].devices[0].assetModel.heightU,4);
+    assert.equal(room.racks[0].devices[0].uPosition,1);
+  });
+
   await t.test('v3 restores a complete inventory to empty and populated targets, without credentials', async () => {
     const { checksum } = await import('../services/inventorySnapshot.js');
     const clear = async () => {

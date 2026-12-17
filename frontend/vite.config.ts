@@ -26,21 +26,19 @@ export default defineConfig(({ mode }) => {
     },
   },
   server: {
-    fs: { allow: [__dirname, path.resolve(__dirname, '../backend/src/utils/kuai.ts')] }, host: '127.0.0.1', port: 5173, proxy },
+    fs: { allow: [__dirname, path.resolve(__dirname, '../backend/src/utils/kuai.ts'), path.resolve(__dirname, '../backend/src/utils/pinnedMetrics.ts')] }, host: '127.0.0.1', port: 5173, proxy },
   preview: { host: '127.0.0.1', port: 4173, proxy },
   build: {
-    // three.js alone is ~1MB+ gzipped chunks are still large; split + higher limit
+    // Keep the renderer behind DashboardView's lazy import. A recursive vendor
+    // group with equal priority can pull React into the WebGL chunk at login.
     chunkSizeWarningLimit: 1800,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          const norm = id.replace(/\\/g, '/');
-          // Only top-level three (alias already collapses nested copies)
-          if (norm.includes('/node_modules/three/')) return 'three';
-          if (norm.includes('/node_modules/@react-three/')) return 'r3f';
-          if (norm.includes('/node_modules/react-dom/') || /\/node_modules\/react\//.test(norm)) {
-            return 'react-vendor';
-          }
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, priority: 2 },
+            { name: 'scene', test: /node_modules[\\/](?:three|@react-three)[\\/]/, priority: 1 },
+          ],
         },
       },
     },

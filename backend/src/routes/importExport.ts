@@ -168,26 +168,25 @@ export default async function importExportRoutes(app: FastifyInstance) {
     }
 
     try {
+      // Preserve name matching and inherited heights while avoiding a DB round
+      // trip for every model. Placement is revalidated in the write transaction.
+      const storedModelHeights = new Map((data.assetModels.length || mode === 'merge'
+        ? await prisma.assetModel.findMany({ select: { name: true, heightU: true } })
+        : []).map(model => [model.name, model.heightU]));
       const importedModelHeights = new Map<string, number>();
       for (const model of data.assetModels) {
         if (!model?.name || typeof model.name !== 'string' || model.name.trim().length === 0) {
           return reply.code(400).send({ error: 'Invalid import: asset model name must be a non-empty string' });
         }
         const name = trimStr(model.name);
-        const existing = await prisma.assetModel.findFirst({ where: { name } });
-        const heightU = asFiniteNumber(model.heightU, existing?.heightU ?? 2);
+        const heightU = asFiniteNumber(model.heightU, storedModelHeights.get(name) ?? 2);
         if (!Number.isInteger(heightU) || heightU < 1) {
           return reply.code(400).send({ error: `Invalid import: invalid heightU for asset model '${name}'` });
         }
         importedModelHeights.set(name, heightU);
       }
 
-      const modelHeightByName = new Map<string, number>();
-      if (mode === 'merge') {
-        for (const model of await prisma.assetModel.findMany()) {
-          modelHeightByName.set(model.name, importedModelHeights.get(model.name) ?? model.heightU);
-        }
-      }
+      const modelHeightByName = mode === 'merge' ? storedModelHeights : new Map<string, number>();
       for (const [name, heightU] of importedModelHeights) modelHeightByName.set(name, heightU);
 
       for (const roomData of data.rooms) {
