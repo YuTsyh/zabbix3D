@@ -577,6 +577,9 @@ test('Zabbix Client & Background Sync', async (t) => {
     const call = (path: string, payload?: unknown, method = 'POST') =>
       app.inject({ method, url: '/api/' + path, headers, payload });
     const now = Math.floor(Date.now() / 1000);
+    let idleReads = 0;
+    const end = now - 4300;
+    const date = new Date(end * 1000).toUTCString();
     const hosts = ['711','712','713'].map((hostid, i) => ({
       hostid, name: 'Sample ' + i, status: '0', hostgroups: [{ name: 'Lab' }], tags: [{ tag: 'zone', value: 'test' }],
     }));
@@ -591,16 +594,32 @@ test('Zabbix Client & Background Sync', async (t) => {
       if (method === 'item.get') result = [{ hostid: '711', key_: 'custom.load', itemid: '81', value_type: '0', units: '%', lastvalue: '64', lastclock: String(now), name: 'load' }];
       if (method === 'item.get') {
         const ports = Array.from({ length: 50 }, (_,i) => ['in','out'].map(direction => ({
-          ...result[0], units: 'bps', key_: 'net.if.' + direction + '[port' + i + ']', name: 'Port ' + i,
+          ...result[0], ...(i < 5 && { itemid: String(100 + i * 2 + Number(direction === 'out')),
+            lastvalue: '0', lastclock: String(end - 10) }),
+          units: 'bps', key_: 'net.if.' + direction + '[port' + i + ']', name: 'Port ' + i,
         }))).flat();
+        if (Array.isArray(params.filter?.key_)) return Response.json({
+          result: ports.filter(i => params.filter.key_.includes(i.key_)),
+        }, { headers: { date } });
         result = [...result, ...ports].filter(i => !params.filter?.key_ || params.filter.key_ === i.key_);
       }
       if (method === 'history.get') {
+        if (params.time_till - params.time_from === 86400) {
+          idleReads++;
+          assert.equal(params.time_till, end);
+          assert.equal(params.itemids.length,10);
+          // One silent pair, one brief spike, missing TX, a gap, and a newly added counter.
+          return Response.json({ result: params.itemids.flatMap((itemid: string) =>
+            Array.from({ length: 480 }, (_, i) => ({ itemid, clock: end - 10 - i*180,
+              value: itemid === '103' && i === 310 ? '0.1' : '0' }))
+              .filter((_,i) => itemid !== '105' && !(itemid === '106' && i === 42) && !(itemid === '108' && i > 140))) });
+        }
         assert.deepEqual(params.itemids, ['81']);
+        assert.equal(params.time_till,end);
         assert.equal(params.time_till - params.time_from, 3600);
-        result = Array.from({ length: 800 }, (_, i) => ({ clock: now - i, value: i === 222 ? 95 : 22 }));
+        result = Array.from({ length: 800 }, (_, i) => ({ clock: end - i, value: i === 222 ? 95 : 22 }));
       }
-      return Response.json({ result });
+      return Response.json({ result }, { headers: { date } });
     };
     const base = 'admin/zabbix/';
     const directory = (await call('zabbix/hosts', undefined, 'GET')).json();
@@ -651,6 +670,13 @@ test('Zabbix Client & Background Sync', async (t) => {
     const trend = (data: object) => call(devicePath + '/history', { ...payload, ...data });
     assert.equal((await trend({})).json().count, 800);
     assert.equal(snapshot.metrics.interfaces.length,50);
+    const idle = (hostId: string) => call(devicePath + '/idle-interfaces', { hostId });
+    assert.equal((await idle('713')).statusCode,404);
+    for (const res of await Promise.all([idle('711'),idle('711')])) {
+      assert.deepEqual(res.json(), { idle: [['net.if.in[port0]','net.if.out[port0]']] });
+    }
+    assert.equal(idleReads,1);
+    assert.ok(Number.isFinite((await call('sync/zabbix/status',undefined,'GET')).json().serverTime));
     assert.ok(!snapshot.metrics.items.some((item: any) => item.key === 'net.if.out[port49]'));
     assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netOut' })).json().count,800);
     assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netIn' })).statusCode,404);

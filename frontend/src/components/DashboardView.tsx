@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom';
 import { ThemeToggle } from '../context/ThemeContext';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
-import { buildOperations, deviceView, searchOperations, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
+import { buildOperations, deviceView, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Accounts } from './Accounts';
@@ -174,6 +174,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [zabbixSyncStatus, setZabbixSyncStatus] = useState<{
     configured?: boolean;
     intervalSec?: number;
+    clockOffset?: number;
     lastError: string | null;
     lastSuccessAt: string | null;
   } | null>(null);
@@ -492,12 +493,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
       if (res.status === 401) return expireSession();
       const data = await res.json();
       if (!res.ok || !data.sync?.ok) throw new Error('Sync failed');
-      setZabbixSyncStatus(prev => ({ ...prev, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
+      const clockOffset = data.sync.serverTime - Date.now();
+      setZabbixSyncStatus(prev => ({ ...prev, clockOffset, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
       setSyncComplete(true);
       await fetchDashboardData();
     } catch {
       setZabbixSyncStatus(prev => ({
-        lastError: 'failed',
+        ...prev, lastError: 'failed',
         lastSuccessAt: prev?.lastSuccessAt ?? null,
       }));
     } finally {
@@ -569,13 +571,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
         const data = await res.json();
         if (signal.aborted) return;
         setZabbixSyncStatus({
-          configured: data.configured, intervalSec: data.intervalSec,
+          configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
           lastError: data.lastError ?? null,
           lastSuccessAt: data.lastSuccessAt ?? null,
         });
       } catch {
         if (!signal.aborted) setZabbixSyncStatus(prev => ({
-          lastError: 'unavailable',
+          ...prev, lastError: 'unavailable',
           lastSuccessAt: prev?.lastSuccessAt ?? null,
         }));
       }
@@ -671,7 +673,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
-  const lastSync = zabbixSyncStatus?.lastSuccessAt;
+  const clock = syncClock(zabbixSyncStatus?.lastSuccessAt, zabbixSyncStatus?.clockOffset, zh);
+  const lastSync = clock.last;
   const maxAge = Math.max(90, (zabbixSyncStatus?.intervalSec ?? 30) * 3);
   const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
@@ -679,7 +682,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (zh ? '示範資料' : 'Sample data')
     : isFallback ? (zh ? '示範資料' : 'Demo')
     : zabbixSyncStatus?.configured === false ? (zh ? '未設定 Zabbix' : 'Zabbix not configured')
-    : (stale ? (zh ? '資料待更新' : 'Stale data') : lastSync ? 'Zabbix' : (zh ? '等待同步' : 'Sync pending'))
+    : (stale ? (zh ? '資料待更新' : 'Stale data') : lastSync ? (zh ? 'Zabbix 同步' : 'Zabbix sync') : (zh ? '等待同步' : 'Sync pending'))
       + (lastSync ? ' · ' + taipeiTime(lastSync) : '');
 
   const getStatusColor = (status: string) => {
@@ -891,7 +894,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       {!isFallback && zabbixSyncStatus?.lastError && (
         <ZabbixSyncBanner
           lastError={zabbixSyncStatus.lastError}
-          lastSuccessAt={zabbixSyncStatus.lastSuccessAt}
+          lastSuccessAt={lastSync ?? null}
           language={language}
           isAdmin={isAdmin}
           syncing={syncingZabbix}
@@ -948,7 +951,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   }
                   openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
                   contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
-                }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} stale={stale} demo={isFallback} />
+                }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
             {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
               onBack={() => practice?.full ? setPractice({ ...practice, deviceId: undefined, inspect: false }) : showQueue(queueFilter, true)}

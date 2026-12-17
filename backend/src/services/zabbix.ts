@@ -1,3 +1,4 @@
+import type { NetworkPort } from '../utils/parseZabbixMetrics.js';
 import { webPost } from './zabbixTransport.js';
 
 interface ZabbixConfig {
@@ -6,6 +7,19 @@ interface ZabbixConfig {
   token?: string;
   /** Request timeout ms (default 25000) */
   timeoutMs?: number;
+}
+
+// A zero last value is only a candidate. Require a full day at a consistent cadence,
+// including the edges. Gaps, invalid samples and sparse counters remain visible.
+function silentDay(times: number[], start: number, end: number) {
+  if (times.length < 96) return false;
+  times.sort((a,b) => a-b);
+  const gaps = times.slice(1).map((t,i) => t - times[i]).sort((a,b) => a-b);
+  const step = gaps[Math.floor(gaps.length / 2)];
+  if (step <= 0 || step > 900) return false;
+  const tolerance = step * 1.4;
+  return times[0] - start <= tolerance && end - times[times.length - 1] <= tolerance
+    && gaps[gaps.length - 1] <= tolerance;
 }
 
 export class ZabbixClient {
@@ -22,7 +36,7 @@ export class ZabbixClient {
     this.timeoutMs = Number.isSafeInteger(timeout) && timeout > 0 && timeout <= 2147483647 ? timeout : 25000;
   }
 
-  private async request(method: string, params: any) {
+  private async request(method: string, params: any, clock?: { end: number }) {
     if (!this.url) {
       throw new Error('Zabbix URL is not configured');
     }
@@ -58,6 +72,11 @@ export class ZabbixClient {
         throw new Error(`Zabbix request failed with status ${response.status}`);
       }
 
+      // Anchor each history window to its own item lookup. Avoid sharing clocks across concurrent requests.
+      if (clock) {
+        const upstream = Date.parse(response.headers?.get?.('date') ?? '');
+        clock.end = Math.floor((Number.isFinite(upstream) ? upstream : Date.now()) / 1000);
+      }
       const data = await response.json() as { error?: unknown; result?: unknown };
       if (data?.error) throw new Error(`Zabbix rejected ${method}`);
       if (method === 'apiinfo.version' && typeof data?.result === 'string' && /^\d+\.\d+(?:\.\d+)?$/.test(data.result))
@@ -104,13 +123,14 @@ export class ZabbixClient {
   }
 
   async history(hostId: string, key: string, hours: number) {
+    const clock = { end: 0 };
     const items = await this.request('item.get', {
       output: ['itemid', 'hostid', 'key_', 'value_type'], hostids: [hostId], filter: { key_: key }, limit: 1,
-    });
+    }, clock);
     const item = items[0];
     if (!item || String(item.hostid) !== hostId || item.key_ !== key || !['0','3'].includes(String(item.value_type))
         || !/^\d+$/.test(String(item.itemid))) return null;
-    const end = Math.floor(Date.now() / 1000), start = end - hours * 3600;
+    const end = clock.end, start = end - hours * 3600;
     const history = await this.request('history.get', {
       history: Number(item.value_type), itemids: [item.itemid], time_from: start, time_till: end,
       output: ['clock', 'value'], sortfield: 'clock', sortorder: 'DESC', limit: 12001,
@@ -127,6 +147,45 @@ export class ZabbixClient {
       samples.push(...(lo === hi ? [lo] : [lo, hi].sort((a, b) => a[0] - b[0])));
     }
     return { points: samples, truncated: history.length > 12000, count: points.length };
+  }
+
+  async idleInterfaces(hostId: string, ports: NetworkPort[]) {
+    const pairs = ports.flatMap(p => p.netIn?.value === 0 && p.netOut?.value === 0 && p.netIn.key !== p.netOut.key
+      ? [[p.netIn.key, p.netOut.key]] : []);
+    if (!pairs.length) return [];
+    const keys = new Set(pairs.flat());
+    const clock = { end: 0 };
+    const rows = await this.request('item.get', {
+      hostids: [hostId], filter: { key_: [...keys], status: 0, state: 0 },
+      output: ['hostid','itemid','key_','value_type','lastvalue','lastclock'],
+    }, clock);
+    const end = clock.end, start = end - 86400;
+    const quiet = new Set<string>();
+    for (const type of [0,3]) {
+      const items = rows.filter(i => i.hostid === hostId && keys.has(i.key_) && /^\d+$/.test(i.itemid)
+        && String(i.value_type) === String(type) && /^0(?:\.0+)?$/.test(i.lastvalue)
+        && +i.lastclock >= end - 900 && +i.lastclock <= end);
+      // Batch counters, not one API call per port. Truncated or absent series fail the coverage check.
+      for (let i = 0; i < items.length; i += 24) {
+        const chunk = items.slice(i,i+24);
+        const history = await this.request('history.get', {
+          history: type, itemids: chunk.map(item => item.itemid), output: ['itemid','clock','value'],
+          time_from: start, time_till: end, sortfield: 'clock', sortorder: 'DESC', limit: 36001,
+        });
+        if (history.length >= 36001) continue;
+        const samples = new Map(chunk.map(item => [String(item.itemid), [] as number[]]));
+        for (const point of history) {
+          const id = String(point.itemid), t = Number(point.clock);
+          if (!/^0(?:\.0+)?$/.test(point.value) || !Number.isSafeInteger(t) || t < start || t > end) samples.delete(id);
+          else samples.get(id)?.push(t);
+        }
+        for (const item of chunk) {
+          const times = samples.get(String(item.itemid));
+          if (times && silentDay(times, start, end) && times[times.length-1] >= Number(item.lastclock)) quiet.add(item.key_);
+        }
+      }
+    }
+    return pairs.filter(([rx,tx]) => quiet.has(rx) && quiet.has(tx));
   }
 
   async checkAccess() {

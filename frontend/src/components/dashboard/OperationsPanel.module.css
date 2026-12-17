@@ -10,8 +10,9 @@
 }
 .scope, .hint, .location, .context, .dialog p { font-size: .74rem; color: var(--text-muted); line-height: 1.55; }
 .scope { margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
-.scope span:last-child { color: var(--accent); }
-.scope .stale:last-child { color: var(--tone-warn); }
+.scope span:last-of-type { color: var(--accent); }
+.scope .clockWarning { flex-basis: 100%; font-size: inherit; color: var(--tone-warn); text-align: right; }
+.scope .stale:last-of-type { color: var(--tone-warn); }
 .tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
 .tabs button {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; cursor: pointer;

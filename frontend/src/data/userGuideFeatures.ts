@@ -48,7 +48,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       '「缺口」只列已綁定但停用、找不到主機、等待同步或無可用值的設備。未綁定設備仍可搜尋及查看合約。',
       '從「巡檢」依共用順序查看監控設備，預設依機房、機櫃及 U 位由上往下。用頁碼兩側箭頭切換，按「總覽」返回。巡檢期間資料持續更新，順序維持不變。',
       '按交班摘要可預覽並複製全部機房的摘要。內容含內部主機名稱，請只交給有權限的同仁。',
-      '時間採台北時區。若顯示資料待更新，請先確認同步狀態。示範模式不提供交班摘要。',
+      'Zabbix 同步指應用伺服器上次成功同步的時間（台北時區）。與本機相差達一分鐘時，會依本機時鐘換算並提示。若顯示資料待更新，請先確認同步狀態。示範模式不提供交班摘要。',
     ],
     pointsEn: [
       'The queue spans all rooms. Critical devices come first, followed by warnings and contracts due. Each device appears once in Priority.',
@@ -56,7 +56,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       'Gaps lists only linked hosts with missing data or disabled monitoring. All devices remain searchable and eligible for contract reminders.',
       'Inspect follows the shared order, initially by room, rack and descending U. Use the arrows beside the counter to step through the current list. Readings stay live while the order stays fixed.',
       'Preview and copy a handover across all rooms. Share internal host names only with authorized colleagues.',
-      'Times use Taipei time. Check stale readings before handover. Handover is unavailable in demo mode.',
+      'Zabbix sync shows the last successful application sync in Taipei time. A clock difference of at least a minute triggers a warning and adjustment to this device’s clock. Check stale readings before handover. Handover is unavailable in demo mode.',
     ],
   },
   {
@@ -395,7 +395,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsZh: [
       '直接點主機或虛擬機的 CPU、記憶體、磁碟或收發流量即可看趨勢。滑鼠停留可查看用量與可取得的總量。',
       '主機或虛擬機有自訂數值表格時，點表名可放大查看。剩餘率和使用率沿用來源項目，沒有讀值時顯示「—」。',
-      '收發流量共用一張圖，實線為接收、虛線為傳送。點網卡名稱可切換，超過 8 個介面可搜尋名稱。只有單向資料時，另一方向顯示「—」。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
+      '收發流量共用一張圖，實線為接收、虛線為傳送。點網卡名稱可切換，超過 8 個介面可搜尋名稱。多網卡會收起近 24 小時收發都為零的介面，按「顯示零流量」可展開。資料不全時仍會顯示。只有單向資料時，另一方向顯示「—」。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
       '可依名稱、Key 或數值搜尋，也能只顯示釘選項目。',
       '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時、24 小時或 7 天趨勢（最多 12,000 筆）。示範機房使用模擬資料。',
       '滑動或按方向鍵查看取樣值與台北時間。點最高、最低或末筆可定位圖上的取樣點。',
@@ -403,7 +403,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.',
       'Select a table title to enlarge host or VM readings. Free and used percentages keep their original meaning. A dash indicates a missing value.',
-      'Inbound traffic is solid and outbound is dashed. Select an interface to switch. Search appears above eight interfaces. Missing directions display a dash. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
+      'Inbound traffic is solid and outbound is dashed. Select an interface to switch. Search appears above eight interfaces. Interfaces with a full day of zero traffic in both directions are hidden. Use Show idle to reveal them. Missing directions display a dash. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
       'Search by name, key or value, or show pinned items only.',
       'Select a numeric pin or a value marked ↗ for 1h, 24h or 7d trends (up to 12,000 samples). Demo Lab uses simulated data.',
       'Slide or use arrow keys to see values and Taipei time. Select Min, Max or Last to jump to a plotted sample.',

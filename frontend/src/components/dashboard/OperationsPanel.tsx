@@ -15,6 +15,7 @@ type Props = {
   onOpen: (row: OperationRow) => void;
   days: number;
   snapshot: string;
+  clock?: { title?: string; warning?: string };
   stale: boolean;
   demo: boolean;
   onReorder?: () => Promise<void>;
@@ -57,7 +58,7 @@ function Handover({ text, zh, close }: { text: string; zh: boolean; close: () =>
   </dialog>;
 }
 
-export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, days, snapshot, stale, demo, onReorder }: Props) {
+export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder }: Props) {
   const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
@@ -85,7 +86,10 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
     </div>
     <div className={styles.scope}>
       <span>{zh ? '全部機房' : 'All rooms'}</span>
-      <span className={stale ? styles.stale : undefined}>{snapshot}</span>
+      <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
+      {!demo && clock?.warning && <small className={styles.clockWarning} title={clock.title}>
+        {clock.warning}{zh ? '，已換算' : ' · adjusted'}
+      </small>}
     </div>
     <div className={styles.tabs} role="group" aria-label={zh ? '維運分類' : 'Queue filters'} data-tour="ops-filters">
       {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}

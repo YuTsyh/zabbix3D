@@ -131,3 +131,34 @@ test('network picker preserves time range, direction, host and single-sided hist
     result.unmount();
   } finally { restore(); vi.unstubAllGlobals(); }
 });
+
+test('only hides confirmed idle pairs, preserves the period and can reveal every port', async () => {
+  const restore = stubDialog();
+  const fetcher = vi.fn(async (url: string, _opts: RequestInit) => ({
+    ok: true, json: async () => url.endsWith('/idle-interfaces')
+      ? { idle: [['rx0','tx0'],['rx2','tx2']] } : { points: [[10,42],[20,63]], count: 2 },
+  }));
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    const interfaces = [0,1,2].map(i => ({
+      label: 'LAN ' + i, netIn: { key: 'rx' + i, units: 'bps', value: 0 },
+      netOut: { key: 'tx' + i, units: 'bps', value: i === 2 ? 1 : 0 },
+    }));
+    const result = render(<Usage device="rack" hostId="71" zh metrics={{ interfaces, netIn: 0, netOut: 0,
+      netInUnits: 'bps', netOutUnits: 'bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />);
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /接收/ }));
+    await screen.findByText('顯示零流量 · 1');
+    expect(screen.queryByRole('button',{ name:/LAN 0/ })).toBeNull();
+    expect(screen.getByRole('button',{ name:/LAN 1/ })).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByRole('button',{ name:/LAN 2/ })).toBeVisible();
+    fireEvent.click(screen.getByText('7d'));
+    fireEvent.click(screen.getByText('顯示零流量 · 1'));
+    fireEvent.click(screen.getByRole('button',{name:/LAN 0/}));
+    await screen.findByRole('slider');
+    expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1].body))).toMatchObject({ hours:168, key:'tx0' });
+    fireEvent.click(screen.getByText('隱藏零流量 · 1'));
+    expect(screen.queryByRole('button',{ name:/LAN 0/ })).toBeNull();
+    result.unmount();
+  } finally { restore(); vi.unstubAllGlobals(); }
+});

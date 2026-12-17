@@ -57,7 +57,7 @@ export async function webPost(url: string, headers: Record<string, string>, body
         if (bytes > 64 * 1024 * 1024) res.destroy(Error('Response too large'));
         else chunks.push(chunk);
       });
-      res.on('end', () => resolve(new Response(Buffer.concat(chunks))));
+      res.on('end', () => resolve(new Response(Buffer.concat(chunks), { headers: res.headers.date ? { date: res.headers.date } : {} })));
     });
     req.on('error', reject);
     req.end(body);

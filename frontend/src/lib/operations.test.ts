@@ -1,6 +1,6 @@
 import { fitRoom } from '../components/scene/cameraTypes';
 import { expect, test } from 'vitest';
-import { buildOperations, deviceView, handoverText, searchOperations, monitoringGaps } from './operations';
+import { syncClock, buildOperations, deviceView, handoverText, searchOperations, monitoringGaps } from './operations';
 import type { DeviceData } from '../components/Device3D';
 import type { RoomData } from '../components/scene/roomTypes';
 
@@ -89,4 +89,15 @@ test('inspection uses descending rack units and explicit order, independent of a
   expect(changed.lists.all.map(r => r.id)).toEqual(['d', 'c', 'a']);
   expect(changed.lists.contracts.some(row => row.id === 'b')).toBe(true);
   expect(changed.lists.WARNING.map(row => row.id)).toEqual(['d']);
+});
+
+test('last successful sync tracks elapsed time despite application server clock drift', () => {
+  const now = Date.parse('2026-01-02T00:05:00Z');
+  for (const delta of [4300000, -4300000, 0]) {
+    const clock = syncClock(new Date(now + delta - 150000).toISOString(),delta);
+    expect(Date.parse(clock.last!)).toEqual(now - 150000);
+    expect(clock.warning).toEqual(delta ? expect.stringContaining(delta > 0 ? '快' : '慢') : undefined);
+  }
+  expect(syncClock(null, 4300000).last).toBeUndefined();
+  expect(syncClock(new Date(now).toISOString(), NaN).last).toBe(new Date(now).toISOString());
 });

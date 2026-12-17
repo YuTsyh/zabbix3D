@@ -163,6 +163,20 @@ export function taipeiTime(iso: string | number, date = false) {
   return date ? local.slice(0, 16).replace('T', ' ') : local.slice(11, 19);
 }
 
+// Only translate timestamps from this application's clock, never Zabbix sample times.
+export function syncClock(last: string | null | undefined, offset = 0, zh = true) {
+  const raw = last ? Date.parse(last) : NaN;
+  if (!Number.isFinite(raw)) return {};
+  const drift = Number.isFinite(offset) && Math.abs(offset) >= 60000 ? offset : 0;
+  const minutes = Math.round(Math.abs(drift) / 60000);
+  const warning = !drift ? undefined : zh
+    ? '應用伺服器比本機' + (drift > 0 ? '快' : '慢') + '約 ' + minutes + ' 分鐘'
+    : 'App server is ~' + minutes + ' min ' + (drift > 0 ? 'ahead of' : 'behind') + ' this device';
+  const title = (zh ? '應用伺服器上次成功同步 Zabbix 的時間 ' : 'Last successful Zabbix sync on the app server ')
+    + taipeiTime(raw, true) + ' (UTC+8)' + (drift ? (zh ? '，畫面已依本機時鐘換算。' : '. Display adjusted to this device’s clock.') : '');
+  return { last: new Date(raw - drift).toISOString(), warning, title };
+}
+
 export function handoverText(data: Operations, zh: boolean, snapshot: string, days: number, time: number) {
   const { lists, counts } = data;
   const lines = [

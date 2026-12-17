@@ -133,6 +133,29 @@ export default async function statusRoutes(app: FastifyInstance) {
     });
   }
 
+  // Only check a linked host on demand. Coalesce simultaneous viewers and bound the cache lifetime.
+  const idleChecks = new Map<string, { until: number; task: Promise<string[][]> }>();
+  app.post('/api/devices/:id/idle-interfaces', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const host = (request.body as { hostId?: string })?.hostId;
+    if (typeof host !== 'string' || !/^\d+$/.test(host)) return reply.code(400).send({ error: 'invalid' });
+    const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
+    if (!splitHostIds(device?.zabbixHostId).includes(host)) return reply.code(404).send({ error: 'unknown' });
+    if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
+    const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
+    const ports: NetworkPort[] = row ? JSON.parse(row.metrics).interfaces ?? [] : [];
+    if (ports.length < 2) return { idle: [] };
+    const now = performance.now();
+    for (const [id, job] of idleChecks) if (job.until <= now) idleChecks.delete(id);
+    let job = idleChecks.get(host);
+    if (!job) {
+      job = { task: monitoring().idleInterfaces(host, ports), until: now + 60000 };
+      idleChecks.set(host,job);
+    }
+    try { return { idle: await job.task }; }
+    catch { return reply.code(502).send({ error: 'unavailable' }); }
+  });
+
   app.post('/api/devices/:id/history', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { key?: string; hours?: number; hostId?: string; metric?: string };
@@ -209,6 +232,7 @@ export default async function statusRoutes(app: FastifyInstance) {
           userId: request.user.id, username: request.user.username, ip: request.ip } });
       }));
       if (!saved) return reply.code(409).send({ error: 'busy' });
+      idleChecks.clear();
       return { ...settings(), ...probe };
     } });
   }
@@ -220,6 +244,7 @@ export default async function statusRoutes(app: FastifyInstance) {
         userId: request.user.id, username: request.user.username, ip: request.ip } });
     }));
     if (!saved) return reply.code(409).send({ error: 'busy' });
+    idleChecks.clear();
     return settings();
   });
 
@@ -344,7 +369,7 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/sync/zabbix/status — last sync success / error (ops diagnostics)
   app.get('/api/sync/zabbix/status', { preHandler: requireAuth as any }, async () => {
-    return { ...getZabbixSyncStatus(), intervalSec: app.syncOptions().intervalSec, configured: app.monitoring.info().configured };
+    return { ...getZabbixSyncStatus(), serverTime: Date.now(), intervalSec: app.syncOptions().intervalSec, configured: app.monitoring.info().configured };
   });
 
   // POST /api/sync/zabbix - Trigger immediate sync job
@@ -352,7 +377,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     try {
       if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'Zabbix is not configured' });
       await app.zabbixSync();
-      return { status: 'success', sync: getZabbixSyncStatus() };
+      return { status: 'success', sync: { ...getZabbixSyncStatus(), serverTime: Date.now() } };
     } catch (err: any) {
       request.log.error({ err }, 'Manual sync failed');
       return reply.code(502).send({
