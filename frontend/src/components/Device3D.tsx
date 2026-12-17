@@ -279,11 +279,14 @@ function GLBModel({ path, width, height, depth, opacity = 1 }: GLBModelProps) {
 const LABEL_FONT_FAMILY = 'Roboto, "Helvetica Neue", Arial, sans-serif';
 /** High-resolution canvas for device labels at normal and close viewing distances. */
 const LABEL_CANVAS_FONT_PX = 96;
+const labelFont = (light: boolean) =>
+  `${light ? 700 : 400} ${LABEL_CANVAS_FONT_PX}px ${LABEL_FONT_FAMILY}`;
 
 function createNameplateTexture(
   name: string,
   fill: string,
-  onSilver: boolean,
+  plate: string | undefined,
+  selected: boolean,
 ): { texture: THREE.CanvasTexture; aspect: number } {
   const fontPx = LABEL_CANVAS_FONT_PX;
   // Padding for thick outline so glyphs are not clipped (troika outlineWidth ~0.012 @ fontSize~0.08)
@@ -298,9 +301,10 @@ function createNameplateTexture(
     return { texture: new THREE.CanvasTexture(fallback), aspect: 1 };
   }
 
-  const fontCss = `${onSilver ? 600 : 400} ${fontPx}px ${LABEL_FONT_FAMILY}`;
+  const fontCss = labelFont(!!plate);
   ctx.font = fontCss;
-  const textW = Math.ceil(ctx.measureText(name).width);
+  const metrics = ctx.measureText(name);
+  const textW = Math.ceil(metrics.width);
   const w = Math.min(2048, Math.max(64, textW + padX * 2));
   const h = Math.ceil(fontPx + padY * 2);
   canvas.width = w;
@@ -316,15 +320,30 @@ function createNameplateTexture(
   const cx = w / 2;
   const cy = h / 2 + fontPx * 0.04;
 
-  // A pale rim separates ink from the vents on silver chassis.
-  const rim = onSilver ? '233, 244, 250' : '5, 10, 18';
-  for (const [width, alpha] of [[.21, .38], [.14, .6], [.09, 1]]) {
-    ctx.lineWidth = fontPx * width * (onSilver ? .78 : 1);
-    ctx.strokeStyle = `rgba(${rim}, ${alpha})`;
-    ctx.strokeText(name, cx, cy, w - 2 * padX);
+  if (plate) {
+    // Keep the backing within one rack unit. Paint it on the same texture so it
+    // never adds draw calls, raycast targets or a second depth-sorted surface.
+    const plateH = Math.round(fontPx * 1.14);
+    ctx.beginPath();
+    ctx.roundRect(5, (h - plateH) / 2, w - 10, plateH, fontPx * .16);
+    ctx.fillStyle = plate;
+    ctx.fill();
+    ctx.lineWidth = selected ? 6 : 3;
+    ctx.strokeStyle = selected ? '#61ecff' : '#e3f2ff';
+    ctx.stroke();
+    ctx.textBaseline = 'alphabetic';
+    const baseline = (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    ctx.fillStyle = fill;
+    ctx.fillText(name, cx, baseline, w - 2 * padX);
+  } else {
+    for (const [width, alpha] of [[.21, .38], [.14, .6], [.09, 1]]) {
+      ctx.lineWidth = fontPx * width;
+      ctx.strokeStyle = `rgba(5, 10, 18, ${alpha})`;
+      ctx.strokeText(name, cx, cy, w - 2 * padX);
+    }
+    ctx.fillStyle = fill;
+    ctx.fillText(name, cx, cy, w - 2 * padX);
   }
-  ctx.fillStyle = fill;
-  ctx.fillText(name, cx, cy, w - 2 * padX);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -342,7 +361,7 @@ function createNameplateTexture(
  */
 function DeviceNameLabel({
   alert,
-  onSilver,
+  light,
   name,
   isSelected,
   isDimmed,
@@ -355,18 +374,17 @@ function DeviceNameLabel({
   fontSize: number;
   maxWidth?: number;
   alert: boolean;
-  onSilver: boolean;
+  light: boolean;
 }) {
   const yawRef = useRef<THREE.Group>(null);
-  const fill = onSilver
-    ? alert ? '#70269f' : isSelected ? '#045e78' : '#102c42'
-    : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
+  const plate = light ? (alert ? '#602087' : isSelected ? '#005571' : '#0c2037') : undefined;
+  const fill = light ? '#ffffff' : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
   // Bump when webfont finishes loading so first paint isn't fallback metrics
   const [fontGen, setFontGen] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const face = `${onSilver ? 600 : 400} ${LABEL_CANVAS_FONT_PX}px ${LABEL_FONT_FAMILY}`;
+    const face = labelFont(light);
     if (typeof document !== 'undefined' && document.fonts?.load) {
       void document.fonts.load(face).then(() => {
         if (!cancelled) setFontGen((n) => n + 1);
@@ -375,10 +393,10 @@ function DeviceNameLabel({
     return () => {
       cancelled = true;
     };
-  }, [onSilver]);
+  }, [light]);
 
   const { texture, halfTextW, planeH, planeW } = useMemo(() => {
-    const built = createNameplateTexture(name, fill, onSilver);
+    const built = createNameplateTexture(name, fill, plate, isSelected);
     // Match former troika fontSize world height (glyph body ≈ fontSize; padding for outline)
     const h = Math.min(0.16, Math.max(0.07, fontSize * 1.55));
     const w = Math.min(maxWidth, h * built.aspect);
@@ -389,7 +407,7 @@ function DeviceNameLabel({
       planeW: w,
     };
     // fontGen forces rebuild after Roboto loads
-  }, [name, fill, onSilver, fontSize, fontGen, maxWidth]);
+  }, [name, fill, plate, isSelected, fontSize, fontGen, maxWidth]);
 
   useEffect(() => {
     return () => {
@@ -413,7 +431,9 @@ function DeviceNameLabel({
     // Camera in front-face local space (+Z = device front)
     parent.worldToLocal(_labelCamLocal.copy(camera.position));
     const rawYaw = Math.atan2(_labelCamLocal.x, _labelCamLocal.z);
-    const yaw = THREE.MathUtils.clamp(rawYaw, -LABEL_MAX_YAW, LABEL_MAX_YAW);
+    // A solid plate must stay close to its own face when viewing stacked 1U devices obliquely.
+    const maxYaw = light ? Math.min(LABEL_MAX_YAW, .008 / halfTextW) : LABEL_MAX_YAW;
+    const yaw = THREE.MathUtils.clamp(rawYaw, -maxYaw, maxYaw);
     // Keep both left/right edges of the rotated plate at z >= 0 in parent space
     const clearZ = halfTextW * Math.abs(Math.tan(yaw)) + LABEL_FACE_EPS;
     g.rotation.set(0, yaw, 0);
@@ -476,6 +496,11 @@ export default function Device3D({
   const { width, height, depth } = deviceDimensions(device);
   const duplex = hasDuplexFace(device.assetModel);
   const finish = useHardware();
+  const lightLabel = finish.name === 'silver';
+  // Flat fascias need only the clearance added by DeviceNameLabel. Keep the
+  // extra offset for custom geometry and the original dark-mode lettering.
+  const labelGap = lightLabel && !device.assetModel.glbPath ? 0 : isFloor ? LABEL_FRONT_GAP_FLOOR : LABEL_FRONT_GAP_RACK;
+  const labelWidth = duplex ? width * .157 : lightLabel ? Math.min(.68, width * .86) : undefined;
 
   // Live U while dragging in rack
   const [liveU, setLiveU] = useState<number | null>(null);
@@ -768,16 +793,16 @@ export default function Device3D({
           position={[
             duplex ? -width * .41 : 0,
             0,
-            depth / 2 + (isFloor ? LABEL_FRONT_GAP_FLOOR : LABEL_FRONT_GAP_RACK),
+            depth / 2 + labelGap,
           ]}
         >
           <DeviceNameLabel
             name={remaining === null ? device.name : `${device.name} · ${remaining > 0 ? `Exp ${remaining}d` : remaining === 0 ? 'Exp today' : `Late ${-remaining}d`}`}
             alert={remaining !== null}
-            onSilver={finish.name === 'silver' && !duplex && !device.assetModel.glbPath}
+            light={lightLabel}
             isSelected={isSelected}
             isDimmed={isDimmed}
-            maxWidth={duplex ? width * .157 : undefined}
+            maxWidth={labelWidth}
             fontSize={duplex ? .041 : Math.min(.09, Math.max(.043, height * .62))}
           />
         </group>
