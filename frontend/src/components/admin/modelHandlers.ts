@@ -24,7 +24,6 @@ export type ModelHandlerDeps = {
 export function createModelHandlers(deps: ModelHandlerDeps) {
   const {
     language,
-    rooms,
     modelForm,
     setModelForm,
     editingModelId,
@@ -152,7 +151,7 @@ export function createModelHandlers(deps: ModelHandlerDeps) {
   };
 
   const handleExportJSON = () => {
-    void exportLayoutJson({ rooms, language, onError: setFormError });
+    void exportLayoutJson({ language, onError: setFormError });
   };
 
   const handleImportJSON = () => {

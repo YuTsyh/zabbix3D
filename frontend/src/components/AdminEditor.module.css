@@ -523,3 +523,17 @@
   .adminRightForm { overflow: visible; }
   .formInput, .formSelect { min-width: 0; max-width: 100%; }
 }
+
+.restoreDialog {
+  margin: auto;
+  width: min(30rem, 92vw);
+  padding: 1.35rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+.restoreDialog::backdrop { background: rgb(3 10 22 / 55%); }
+.restoreDialog p { margin: .8rem 0; color: var(--text-secondary); }
+.restoreDialog form { display: flex; justify-content: flex-end; gap: .55rem; flex-wrap: wrap; margin-top: 1.2rem; }

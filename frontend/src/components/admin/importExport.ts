@@ -1,154 +1,80 @@
+import styles from '../AdminEditor.module.css';
+
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-export async function exportLayoutJson(opts: {
-  rooms: any[];
+function summary(data: any, zh: boolean) {
+  const rooms = data.rooms;
+  const racks = rooms.flatMap((r: any) => r.racks ?? []);
+  const count = [...rooms, ...racks].reduce((n, r) => n + (r.devices?.length ?? 0), 0);
+  const cables = (data.connections ?? data.cables ?? []).length;
+  const bags = rooms.reduce((n: number, r: any) => n + (r.snacks?.length ?? 0), 0);
+  const settings = data.settings?.length ?? 0;
+  return zh
+    ? `機房 ${rooms.length}、機櫃 ${racks.length}、設備 ${count}、型號 ${data.assetModels.length}、線路 ${cables}、乖乖 ${bags}、設定 ${settings}`
+    : `${rooms.length} rooms, ${racks.length} racks, ${count} devices, ${data.assetModels.length} models, ${cables} cables, ${bags} bags, ${settings} settings`;
+}
+
+export async function exportLayoutJson({language, onError}: {
   language: string;
   onError: (msg: string) => void;
 }): Promise<void> {
-  const { rooms, language, onError } = opts;
+  const zh = language === 'zh';
   try {
-    // Backend snapshot is source of truth (v2: room/rack/device ids + cables).
-    // Live cable list is only a safety net when export.connections is empty.
-    const [res, liveRes] = await Promise.all([
-      fetch('/api/export/json'),
-      fetch('/api/device-connections'),
-    ]);
-    if (!res.ok) {
-      onError(language === 'zh' ? '匯出失敗' : 'Export failed');
-      return;
-    }
-    const data = await res.json();
-    let liveConns: any[] = [];
-    if (liveRes.ok) {
-      const raw = await liveRes.json();
-      liveConns = Array.isArray(raw) ? raw : [];
-    }
-
-    const hasNotes = (n: unknown) =>
-      typeof n === 'string' && n.trim().length > 0;
-
-    const countNotesInRooms = (roomsList: any[] | undefined) => {
-      let n = 0;
-      for (const room of roomsList || []) {
-        for (const d of room.devices || []) if (hasNotes(d?.notes)) n++;
-        for (const rack of room.racks || []) {
-          for (const d of rack.devices || []) if (hasNotes(d?.notes)) n++;
-        }
-      }
-      return n;
-    };
-
-    // Build device location index from live UI (for cable name fill)
-    const byId = new Map<string, { room: string; rack: string | null; device: string }>();
-    for (const room of rooms || []) {
-      for (const d of room.devices || []) {
-        if (d?.id) byId.set(d.id, { room: room.name, rack: null, device: d.name });
-      }
-      for (const rack of room.racks || []) {
-        for (const d of rack.devices || []) {
-          if (d?.id) byId.set(d.id, { room: room.name, rack: rack.name || null, device: d.name });
-        }
-      }
-    }
-
-    // Safety net: if backend returned zero cables but live UI has some
-    const exportedN = Array.isArray(data.connections) ? data.connections.length : 0;
-    if (exportedN === 0 && liveConns.length > 0) {
-      data.connections = liveConns.map((c: any) => {
-        const src = byId.get(c.sourceDeviceId) || {
-          room: null as string | null,
-          rack: null as string | null,
-          device: c.sourceDevice?.name || null,
-        };
-        const tgt = byId.get(c.targetDeviceId) || {
-          room: null as string | null,
-          rack: null as string | null,
-          device: c.targetDevice?.name || null,
-        };
-        return {
-          sourceDeviceId: c.sourceDeviceId,
-          targetDeviceId: c.targetDeviceId,
-          source: src,
-          target: tgt,
-          sourcePort: c.sourcePort ?? '',
-          targetPort: c.targetPort ?? '',
-          portLabel: c.portLabel ?? null,
-        };
-      });
-      data.connectionCount = data.connections.length;
-    }
-
-    // Always enrich connection source/target names when missing (helps legacy restore)
-    if (Array.isArray(data.connections)) {
-      data.connections = data.connections.map((c: any) => {
-        const srcFromLive = c.sourceDeviceId ? byId.get(c.sourceDeviceId) : undefined;
-        const tgtFromLive = c.targetDeviceId ? byId.get(c.targetDeviceId) : undefined;
-        const src = c.source && typeof c.source === 'object' ? { ...c.source } : {};
-        const tgt = c.target && typeof c.target === 'object' ? { ...c.target } : {};
-        if (!src.device && srcFromLive) Object.assign(src, srcFromLive);
-        if (!tgt.device && tgtFromLive) Object.assign(tgt, tgtFromLive);
-        if (!src.device && c.sourceDevice?.name) src.device = c.sourceDevice.name;
-        if (!tgt.device && c.targetDevice?.name) tgt.device = c.targetDevice.name;
-        return { ...c, source: src, target: tgt };
-      });
-    }
-
-    // Quiet fill: patch missing notes from live UI by device id
-    const liveNotesById = new Map<string, string>();
-    for (const room of rooms || []) {
-      for (const d of room.devices || []) {
-        if (d?.id && hasNotes(d.notes)) liveNotesById.set(d.id, String(d.notes));
-      }
-      for (const rack of room.racks || []) {
-        for (const d of rack.devices || []) {
-          if (d?.id && hasNotes(d.notes)) liveNotesById.set(d.id, String(d.notes));
-        }
-      }
-    }
-    if (liveNotesById.size > 0) {
-      for (const room of data.rooms || []) {
-        for (const d of room.devices || []) {
-          if (d?.id && !hasNotes(d.notes) && liveNotesById.has(d.id)) {
-            d.notes = liveNotesById.get(d.id);
-          }
-        }
-        for (const rack of room.racks || []) {
-          for (const d of rack.devices || []) {
-            if (d?.id && !hasNotes(d.notes) && liveNotesById.has(d.id)) {
-              d.notes = liveNotesById.get(d.id);
-            }
-          }
-        }
-      }
-    }
-
-    const cableN = Array.isArray(data.connections) ? data.connections.length : (data.connectionCount ?? 0);
-    let notesN = countNotesInRooms(data.rooms);
-    if (notesN === 0 && typeof data.notesDeviceCount === 'number') {
-      notesN = data.notesDeviceCount;
-    }
-    if (notesN === 0 && liveNotesById.size > 0) {
-      notesN = liveNotesById.size;
-    }
-
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    // Never combine historical UI state with the server's transactional snapshot.
+    const res = await fetch('/api/export/json', {cache:'no-store'});
+    if (!res.ok) throw new Error();
+    const blob = await res.blob();
+    const data = JSON.parse(await blob.text());
+    if (data.version !== '3.0' || !data.checksum || !Array.isArray(data.settings)) throw new Error();
     downloadBlob(blob, 'datacenter-export.json');
-
-    window.alert(
-      language === 'zh'
-        ? `已匯出 JSON (v${data.version || '?'})\n機房 ${(data.rooms || []).length}、型號 ${(data.assetModels || []).length}、線路 ${cableN}、有備註設備 ${notesN}`
-        : `Exported JSON (v${data.version || '?'})\nrooms ${(data.rooms || []).length}, models ${(data.assetModels || []).length}, cables ${cableN}, devices with notes ${notesN}`
-    );
+    window.alert((zh ? '已匯出機房備份 v3.0' : 'Inventory backup v3.0 exported') + '\n' + summary(data, zh)
+      + (zh ? '\n不含帳號、連線憑證、日誌或外部模型檔。' : '\nExcludes accounts, credentials, logs and external model files.'));
   } catch {
-    onError(language === 'zh' ? '匯出失敗' : 'Export failed');
+    onError(zh ? '匯出失敗，請確認管理權限、伺服器版本及備份大小。' : 'Export failed. Check admin access, server version and backup size.');
   }
+}
+
+function chooseMode(data: any, zh: boolean): Promise<string> {
+  return new Promise(resolve => {
+    const v3 = data.version === '3.0';
+    const dialog = document.createElement('dialog');
+    dialog.className = styles.restoreDialog;
+    dialog.setAttribute('aria-labelledby','restore-heading');
+    const title = document.createElement('h3');
+    title.id = 'restore-heading';
+    title.textContent = (zh ? '匯入機房備份' : 'Import inventory') + (data.version ? ' v' + data.version : '');
+    const stats = document.createElement('p');
+    stats.textContent = summary(data, zh);
+    const scope = document.createElement('p');
+    scope.textContent = v3
+      ? (zh ? '還原會覆蓋全部機房、設備、型號、線路與非機密設定。保留本機帳號及連線憑證。合併只更新資產，保留現有設定。'
+        : 'Restore replaces all inventory, models, cables and portable settings. Local accounts and credentials stay intact. Merge keeps local settings.')
+      : (zh ? '舊版檔案沒有設定和校驗碼。還原會覆蓋機房、設備與線路，請先備份。' : 'Legacy file without settings or checksum. Restore replaces inventory and cables. Back up first.');
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    for (const [value, label, style] of [
+      ['cancel', zh ? '取消' : 'Cancel', ''],
+      ['merge', zh ? '合併資產' : 'Merge inventory', styles.btnPrimary],
+      ['replace', zh ? '覆蓋還原' : 'Replace', styles.btnDanger],
+    ]) {
+      const btn = document.createElement('button');
+      btn.className = styles.btnSmall + ' ' + style;
+      btn.value = value;
+      btn.textContent = label;
+      form.append(btn);
+    }
+    dialog.append(title,stats,scope,form);
+    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue); };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 export function importLayoutJson(opts: {
@@ -158,41 +84,29 @@ export function importLayoutJson(opts: {
   onRefreshModels: () => void;
 }): void {
   const { language, onError, onSuccess, onRefreshModels } = opts;
+  const zh = language === 'zh';
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json';
-  input.onchange = async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
+  input.onchange = async () => {
+    const file = input.files?.[0];
     if (!file) return;
-    const text = await file.text();
+    let data;
     try {
-      const data = JSON.parse(text);
-      let fileConnections: any[] = [];
-      if (Array.isArray(data.connections)) fileConnections = data.connections;
-      else if (Array.isArray(data.cables)) fileConnections = data.cables;
-
-      if (fileConnections.length === 0) {
-        const cont = window.confirm(
-          language === 'zh'
-            ? '此 JSON 的 connections 為空（沒有線路資料）。\n若選「完整還原」會清掉現有線路且無法還原。\n\n仍要繼續匯入嗎？'
-            : 'This JSON has no connections.\nFull restore will wipe existing cables with nothing to restore.\n\nContinue anyway?'
-        );
-        if (!cont) return;
-      }
-
-      const replace = window.confirm(
-        language === 'zh'
-          ? '要以「完整還原」覆蓋目前所有機房／機櫃／設備／線路嗎？\n\n確定 = 完整還原（建議用於備份還原，不會多出幽靈機房）\n取消 = 合併匯入（同名機房會更新、不新建）'
-          : 'Full restore (replace all rooms/racks/devices/cables)?\n\nOK = Replace (recommended for backup restore)\nCancel = Merge (same-name room updates, no ghost rooms)'
-      );
-      const payload = {
-        version: data.version || '2.0',
-        assetModels: data.assetModels,
-        rooms: data.rooms,
-        connections: fileConnections,
-        mode: replace ? 'replace' : 'merge',
-        replace: !!replace,
-      };
+      data = JSON.parse(await file.text());
+      if (!Array.isArray(data?.rooms) || !Array.isArray(data?.assetModels)) throw new Error();
+      if (data.version === '3.0' && (!Array.isArray(data.settings) || !data.checksum || !Array.isArray(data.connections))) throw new Error();
+    } catch {
+      onError(zh ? 'JSON 格式錯誤或備份不完整。' : 'Invalid or incomplete backup.');
+      return;
+    }
+    try {
+      const mode = await chooseMode(data, zh);
+      if (mode !== 'replace' && mode !== 'merge') return;
+      const replace = mode === 'replace';
+      if (replace && !window.confirm(zh ? '確定覆蓋現有資料？請先保留目前的備份。' : 'Replace current data? Keep a backup before proceeding.')) return;
+      const fileConnections = data.connections ?? data.cables ?? [];
+      const payload = { ...data, connections: fileConnections, mode, replace };
       const res = await fetch('/api/import/json', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -231,6 +145,11 @@ export function importLayoutJson(opts: {
             + (inputN > 0 && (imp.connections ?? 0) === 0
               ? `\n\nWarning: file had ${inputN} cables, 0 restored.${sample}`
               : '');
+        if (imp.verified) {
+          window.alert(cableMsg + (zh ? '\n已逐項核對機房與設定。' : '\nInventory and settings verified.'));
+          window.location.reload();
+          return;
+        }
         window.alert(cableMsg);
         onSuccess();
         onRefreshModels();
@@ -239,7 +158,7 @@ export function importLayoutJson(opts: {
         onError(err.error || (language === 'zh' ? '匯入失敗' : 'Import failed'));
       }
     } catch {
-      onError(language === 'zh' ? 'JSON 格式錯誤' : 'Invalid JSON');
+      onError(zh ? '無法確認匯入結果，請重新整理後檢查。' : 'Could not confirm the result. Refresh and check the inventory.');
     }
   };
   input.click();

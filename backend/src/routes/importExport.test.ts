@@ -493,7 +493,7 @@ test('Import/Export APIs (JSON only)', async (t) => {
     assert.strictEqual(res1.statusCode, 400);
   });
 
-  await t.test('Export includes room/rack/device ids (v2)', async () => {
+  await t.test('Export includes room/rack/device ids (v3)', async () => {
     await prisma.deviceConnection.deleteMany({});
     await prisma.device.deleteMany({});
     await prisma.rack.deleteMany({});
@@ -522,7 +522,7 @@ test('Import/Export APIs (JSON only)', async (t) => {
     });
     assert.strictEqual(exportRes.statusCode, 200);
     const snap = JSON.parse(exportRes.body);
-    assert.strictEqual(snap.version, '2.0');
+    assert.strictEqual(snap.version, '3.0');
     assert.strictEqual(snap.rooms[0].id, room.id);
     assert.strictEqual(snap.rooms[0].racks[0].id, rack.id);
     assert.strictEqual(snap.rooms[0].racks[0].devices[0].id, dev.id);
@@ -798,6 +798,10 @@ test('Import/Export APIs (JSON only)', async (t) => {
     const snapshot = JSON.parse(exportRes.body);
     assert.strictEqual(snapshot.connections.length, 13);
 
+    // Reproduce a legacy unchecksummed v2 file. A modified v3 is rejected below.
+    snapshot.version = '2.0';
+    delete snapshot.checksum;
+    delete snapshot.settings;
     // Corrupt name fields like live-API repair sometimes does (ids only)
     snapshot.connections = snapshot.connections.map((c: any) => ({
       sourceDeviceId: c.sourceDeviceId,
@@ -825,5 +829,106 @@ test('Import/Export APIs (JSON only)', async (t) => {
     assert.strictEqual(await prisma.deviceConnection.count(), 13);
     assert.strictEqual((await prisma.device.findUnique({ where: { id: devices[0].id } }))!.notes, 'first');
   });
-});
 
+  await t.test('v3 restores a complete inventory to empty and populated targets, without credentials', async () => {
+    const { checksum } = await import('../services/inventorySnapshot.js');
+    const clear = async () => {
+      await prisma.deviceConnection.deleteMany();
+      await prisma.device.deleteMany();
+      await prisma.rack.deleteMany();
+      await prisma.room.deleteMany();
+      await prisma.assetModel.deleteMany();
+      await prisma.appSetting.deleteMany();
+    };
+    await clear();
+    const admin = { cookie: adminCookie };
+    const snapshot = async (cookie = adminCookie) => {
+      const res = await app.inject({ method:'GET', url:'/api/export/json', headers:{cookie} });
+      assert.equal(res.statusCode, 200, res.body);
+      return res.json();
+    };
+    const replace = (data: object, cookie = adminCookie) => app.inject({
+      method:'POST', url:'/api/import/json', headers:{cookie}, payload:{ ...data, mode:'replace' },
+    });
+    const room = await prisma.room.create({ data: {name:'Restore lab', width:7, depth:8, height:3} });
+    const rack = await prisma.rack.create({ data: {roomId:room.id, name:'Test rack', x:3,y:4,rotation:37} });
+    const model = await prisma.assetModel.create({ data: {
+      name:'Storage', type:'SERVER', heightU:2, networkPorts:6, glbPath:'/models/sample.glb',
+      authorAttribution:'Example', portLayout:'{"networkPorts":{"face":"rear","rows":2}}',
+    } });
+    const first = await prisma.device.create({data:{
+      name:'Same',rackId:rack.id,uPosition:4,assetModelId:model.id,zabbixHostId:'17,18',
+      zabbixHostName:'Alpha,Beta',pinnedMetricKeys:'["system.cpu.util"]',notes:'  note\n  ',
+      purchaseDate:'2025-01-01',contractStartDate:'2025-02-01',contractEndDate:'2028-02-01',
+      serviceMethod:'On site',contractNotes:'Contract A',
+    }});
+    const floor = await prisma.device.create({data:{
+      name:'Same',roomId:room.id,assetModelId:model.id,x:1.2,y:1.5,z:.02,rotation:127,width:.8,depth:.6,height:.5,
+    }});
+    const wire = await prisma.deviceConnection.create({data:{
+      sourceDeviceId:first.id,targetDeviceId:floor.id,sourcePort:'',targetPort:'eth3',portLabel:'custom',
+    }});
+    const settings = [
+      {key:'contractReminderDays',value:'60'},
+      {key:'inspectionOrder',value:JSON.stringify([first.id])},
+      {key:'user_guide_overrides',value:'{"room":{"titleZh":"測試機房"}}'},
+      {key:'zabbix.sync.v1',value:'{"intervalSec":40,"batchSize":10,"timeoutMs":5000}'},
+      {key:'zabbix.mapping.v1',value:'{"cpu":"cpu.used","memory":"","disk":""}'},
+      {key:'zabbix.sources.v1.17',value:JSON.stringify({disk:{key:'fs.free',mode:'free'},
+        tables:[{title:'Storage',headers:['Used'],digits:2,rows:[[[{key:'fs.used'},' %']]]}]})},
+    ];
+    const bag = {id:'sample',x:5,y:5,z:0,rotation:0,q:[0,0,0,1]};
+    const connection = 'zabbix.connection.v1';
+    await prisma.appSetting.createMany({data:[...settings,
+      {key:'room.snacks.'+room.id,value:JSON.stringify({revision:'old',items:[bag]})},
+      {key:connection,value:'secret-source'},{key:'future.private',value:'secret-other'}]});
+    const data = await snapshot();
+    assert.equal(data.settings.length,settings.length);
+    assert.equal(JSON.stringify(data).includes('secret-'),false);
+    assert.equal((await snapshot(viewerCookie)).settings,undefined);
+    assert.equal((await replace(data,viewerCookie)).statusCode,403);
+    const users = await prisma.user.findMany({orderBy:{id:'asc'}});
+    for (const existing of [false,true]) {
+      await clear();
+      if (existing) {
+        await prisma.assetModel.create({data:{name:model.name,type:'OTHER',heightU:4}});
+        await prisma.assetModel.create({data:{name:'Spare',type:'OTHER',heightU:1}});
+        await prisma.room.create({data:{name:'Extra',width:4,depth:4,height:3}});
+        await prisma.appSetting.createMany({data:[{key:connection,value:'target-only'},
+          {key:'future.private',value:'protected'},{key:'contractReminderDays',value:'7'},
+          {key:'zabbix.sources.v1.999',value:'{}'}]});
+      }
+      const res=await replace(data);
+      assert.equal(res.statusCode,200,res.body);
+      assert.equal(res.json().imported.verified,true);
+      assert.deepStrictEqual(await prisma.assetModel.findMany(),[model]);
+      assert.deepStrictEqual(await prisma.room.findMany(),[room]);
+      assert.deepStrictEqual(await prisma.rack.findMany(),[rack]);
+      assert.deepStrictEqual(await prisma.device.findUnique({where:{id:first.id}}),first);
+      assert.deepStrictEqual(await prisma.device.findUnique({where:{id:floor.id}}),floor);
+      assert.deepStrictEqual(await prisma.deviceConnection.findMany(),[wire]);
+      assert.deepStrictEqual(await prisma.user.findMany({orderBy:{id:'asc'}}),users);
+      assert.equal((await prisma.appSetting.findUnique({where:{key:connection}}))?.value,existing?'target-only':undefined);
+      assert.equal((await prisma.appSetting.findUnique({where:{key:'future.private'}}))?.value,existing?'protected':undefined);
+      const after = await snapshot();
+      assert.equal(after.checksum,data.checksum);
+      assert.deepStrictEqual(after.settings,data.settings);
+      assert.deepStrictEqual(after.rooms[0].snacks,[bag]);
+    }
+    const marker=await prisma.room.create({data:{name:'Rollback',width:4,depth:4,height:3}});
+    const altered=structuredClone(data);
+    altered.connections=[];
+    assert.equal((await replace(altered)).statusCode,400);
+    const unsafe=structuredClone(data);
+    unsafe.settings.push({key:connection,value:'overwrite'});
+    unsafe.checksum=checksum(unsafe);
+    assert.equal((await replace(unsafe)).statusCode,400);
+    const broken=structuredClone(data);
+    broken.rooms[0].racks[0].devices[0].uPosition=100;
+    broken.checksum=checksum(broken);
+    assert.equal((await replace(broken)).statusCode,400);
+    assert.ok(await prisma.room.findUnique({where:{id:marker.id}}));
+    assert.equal((await prisma.appSetting.findUnique({where:{key:connection}}))?.value,'target-only');
+    assert.deepStrictEqual(await prisma.deviceConnection.findMany(),[wire]);
+  });
+});

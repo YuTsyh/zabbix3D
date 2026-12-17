@@ -2,10 +2,10 @@ import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
-const GUIDE_OVERRIDES_KEY = 'user_guide_overrides';
+export const GUIDE_OVERRIDES_KEY = 'user_guide_overrides';
 const BUG_STATUSES = new Set(['open', 'in_progress', 'resolved', 'closed']);
 
-function validGuide(value: unknown): boolean {
+export function validGuide(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return Object.values(value).every(entry =>
     entry && typeof entry === 'object' && !Array.isArray(entry)

@@ -5,14 +5,16 @@ import { RackPlacementError, validateRackPlacement, validateStoredRacks, type Pl
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
-import { parsePinnedMetricKeys, serializePinnedMetricKeys } from '../utils/pinnedMetrics.js';
+import { defaults, settingsKey, validOptions } from '../services/zabbixSettings.js';
+import { checksum, readInventory, replaceInventory, validateSnapshot } from '../services/inventorySnapshot.js';
+import { serializePinnedMetricKeys } from '../utils/pinnedMetrics.js';
 import {
   ContractValidationError,
   normalizeAndValidateContract,
 } from '../utils/contractValidation.js';
 
 /**
- * Layout export / import (v2)
+ * Inventory backups (v3) and legacy layout imports
  *
  * Design principles:
  * 1. Export is a pure snapshot of DB — every entity carries stable `id`.
@@ -100,187 +102,27 @@ function normalizeRotation(raw: unknown, fallback = 0): number {
 
 export default async function importExportRoutes(app: FastifyInstance) {
   // ─── EXPORT ─────────────────────────────────────────────────────────────
-  app.get('/api/export/json', { preHandler: requireAuth as any }, async (_request, reply) => {
-    const rooms = await prisma.room.findMany({
-      include: {
-        devices: {
-          where: { rackId: null },
-          include: { assetModel: true },
-        },
-        racks: {
-          include: {
-            devices: {
-              include: { assetModel: true },
-            },
-          },
-        },
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    const assetModels = await prisma.assetModel.findMany({ orderBy: { name: 'asc' } });
-    const connectionTableCount = await prisma.deviceConnection.count();
-
-    const allDevicesForNotes = await prisma.device.findMany({
-      select: { id: true, notes: true },
-    });
-    const notesDeviceCount = allDevicesForNotes.filter(
-      (d) => typeof d.notes === 'string' && d.notes.trim().length > 0,
-    ).length;
-
-    const connections = await prisma.deviceConnection.findMany({
-      include: {
-        sourceDevice: {
-          include: {
-            room: true,
-            rack: { include: { room: true } },
-          },
-        },
-        targetDevice: {
-          include: {
-            room: true,
-            rack: { include: { room: true } },
-          },
-        },
-      },
-    });
-
-    const exportedConnections = connections.map((c) => {
-      const src = c.sourceDevice;
-      const tgt = c.targetDevice;
-      return {
-        id: c.id,
-        sourceDeviceId: c.sourceDeviceId,
-        targetDeviceId: c.targetDeviceId,
-        source: {
-          room: src ? resolveDeviceRoomName(src) : null,
-          rack: src ? normalizeRackName(src.rack?.name ?? null) : null,
-          device: src?.name ?? null,
-        },
-        target: {
-          room: tgt ? resolveDeviceRoomName(tgt) : null,
-          rack: tgt ? normalizeRackName(tgt.rack?.name ?? null) : null,
-          device: tgt?.name ?? null,
-        },
-        sourcePort: c.sourcePort ?? '',
-        targetPort: c.targetPort ?? '',
-        portLabel: c.portLabel ?? null,
-      };
-    });
-
-    const mapDevice = (device: {
-      id: string;
-      name: string;
-      zabbixHostId: string | null;
-      zabbixHostName: string | null;
-      x: number | null;
-      y: number | null;
-      z: number | null;
-      rotation: number | null;
-      width: number | null;
-      depth: number | null;
-      height: number | null;
-      uPosition: number | null;
-      notes: string | null;
-      purchaseDate: string | null;
-      contractStartDate: string | null;
-      contractEndDate: string | null;
-      serviceMethod: string | null;
-      contractNotes: string | null;
-      pinnedMetricKeys?: string | null;
-      assetModel: { name: string };
-    }, kind: 'floor' | 'rack') => {
-      const notes =
-        device.notes == null || String(device.notes).trim() === ''
-          ? null
-          : String(device.notes);
-      const pins = parsePinnedMetricKeys(device.pinnedMetricKeys);
-      const base = {
-        id: device.id,
-        name: device.name,
-        zabbixHostId: device.zabbixHostId,
-        zabbixHostName: device.zabbixHostName,
-        assetModelName: device.assetModel.name,
-        width: device.width,
-        depth: device.depth,
-        height: device.height,
-        notes,
-        purchaseDate: device.purchaseDate,
-        contractStartDate: device.contractStartDate,
-        contractEndDate: device.contractEndDate,
-        serviceMethod: device.serviceMethod,
-        contractNotes: device.contractNotes,
-        // Export as array for readability; empty omitted as null
-        pinnedMetricKeys: pins.length > 0 ? pins : null,
-      };
-      if (kind === 'floor') {
-        return {
-          ...base,
-          x: device.x,
-          y: device.y,
-          z: device.z,
-          rotation: device.rotation,
-        };
-      }
-      return {
-        ...base,
-        uPosition: device.uPosition,
-      };
+  const bodyLimit = 32 * 1024 * 1024;
+  app.get('/api/export/json', { preHandler: requireAuth as any }, async (request, reply) => {
+    const admin = request.user.role === 'ADMIN';
+    const inventory = await prisma.$transaction(tx => readInventory(tx, admin), { timeout: 60000 });
+    const { rooms, assetModels, connections } = inventory;
+    const devices = rooms.flatMap(r => [...r.devices, ...r.racks.flatMap(k => k.devices)]);
+    const snapshot = {
+      version: admin ? '3.0' : '2.0', exportedAt: new Date().toISOString(),
+      rooms, assetModels, connections, connectionCount: connections.length, connectionTableCount: connections.length,
+      notesDeviceCount: devices.filter(d => d.notes?.trim()).length,
+      ...(admin ? { settings: inventory.settings, checksum: checksum(inventory) } : {}),
     };
-
-    const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(r=>snackPrefix+r.id) } } });
-    const bags = new Map(snackRows.map(row=>[row.key,readSnacks(row.value).items]));
-    const exportData = {
-      version: '2.0',
-      exportedAt: new Date().toISOString(),
-      connectionCount: exportedConnections.length,
-      connectionTableCount,
-      notesDeviceCount,
-      assetModels: assetModels.map((m) => ({
-        id: m.id,
-        name: m.name,
-        type: m.type,
-        heightU: m.heightU,
-        glbPath: m.glbPath,
-        authorAttribution: m.authorAttribution,
-        width: m.width,
-        depth: m.depth,
-        height: m.height,
-        powerInputs: m.powerInputs,
-        powerOutlets: m.powerOutlets,
-        networkPorts: m.networkPorts,
-        portLayout: m.portLayout ?? null,
-      })),
-      rooms: rooms.map((room) => ({
-        id: room.id,
-        name: room.name,
-        width: room.width,
-        depth: room.depth,
-        height: room.height,
-        snacks: bags.get(snackPrefix+room.id) ?? [],
-        devices: (room.devices || []).map((d) => mapDevice(d, 'floor')),
-        racks: room.racks.map((rack) => ({
-          id: rack.id,
-          name: rack.name,
-          x: rack.x,
-          y: rack.y,
-          width: rack.width,
-          depth: rack.depth,
-          heightU: rack.heightU,
-          rotation: rack.rotation,
-          devices: rack.devices.map((d) => mapDevice(d, 'rack')),
-        })),
-      })),
-      connections: exportedConnections,
-    };
-
+    if (Buffer.byteLength(JSON.stringify(snapshot)) > bodyLimit - 128)
+      return reply.code(413).send({ error: 'Inventory exceeds the 32 MiB restore limit' });
+    reply.header('Cache-Control', 'no-store');
     reply.header('Content-Disposition', 'attachment; filename="datacenter-export.json"');
-    reply.header('Content-Type', 'application/json');
-    return exportData;
+    return snapshot;
   });
 
   // ─── IMPORT ─────────────────────────────────────────────────────────────
-  app.post('/api/import/json', { preHandler: requireAdmin as any }, async (request, reply) => {
+  app.post('/api/import/json', { bodyLimit, preHandler: requireAdmin as any }, async (request, reply) => {
     const data = request.body as any;
     if (!data || !Array.isArray(data.rooms) || !Array.isArray(data.assetModels)) {
       return reply.code(400).send({
@@ -289,6 +131,38 @@ export default async function importExportRoutes(app: FastifyInstance) {
     }
 
     const mode = data.mode === 'replace' || data.replace === true ? 'replace' : 'merge';
+
+    const v3 = data.version === '3.0';
+    if (!v3 && (data.settings !== undefined || data.checksum !== undefined ||
+      (data.version != null && !/^[12](?:[.]\d+)?$/.test(String(data.version))))) {
+      return reply.code(400).send({ error: 'Unsupported backup version' });
+    }
+    if (v3) {
+      try {
+        validateSnapshot(data);
+      } catch {
+        return reply.code(400).send({ error: 'Backup incomplete, altered or invalid. No changes made.' });
+      }
+      if (mode === 'replace') {
+        try {
+          const imported = await prisma.$transaction(async tx => {
+            const result = await replaceInventory(tx, data);
+            await tx.systemLog.create({ data: {
+              category: 'import', action: 'import.replace', userId: request.user.id,
+              username: request.user.username, ip: request.ip,
+              detail: JSON.stringify({ rooms: result.rooms, racks: result.racks, devices: result.devices, connections: result.connections }),
+            } });
+            return result;
+          }, { maxWait: 15000, timeout: 60000 });
+          const options = data.settings.find((s: { key:string }) => s.key === settingsKey)?.value;
+          app.rescheduleSync(validOptions(options) ? options : defaults());
+          return { status: 'ok', imported };
+        } catch (err) {
+          if (err instanceof RackPlacementError) return reply.code(400).send({ error: err.message });
+          throw err;
+        }
+      }
+    }
 
     try {
       const importedModelHeights = new Map<string, number>();

@@ -237,8 +237,8 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
     step('host-refresh', '更新主機清單', 'Refresh hosts', '新增主機後可重新載入清單，再用名稱搜尋。', 'Reload the list after adding a host, then search by name.'),
   ],
   importExport: [
-    step('admin-export-json', '匯出 JSON', 'Export', '備份 v2.0（含線路、備註）。', 'Backup v2.0 (cables, notes).'),
-    step('admin-import-json', '匯入 JSON', 'Import', '完整還原或合併。', 'Replace or merge restore.'),
+    step('admin-export-json', '匯出 JSON', 'Export', '備份 v3.0，含設備、線路與非機密設定。', 'Back up inventory and portable settings (v3.0).'),
+    step('admin-import-json', '匯入 JSON', 'Import', '覆蓋還原會核對 v3.0 備份。合併只更新資產。', 'Replace or merge restore.'),
   ],
   undo: [
     step('admin-undo', '復原', 'Undo', '還原上一步變更。', 'Undo last change.'),
