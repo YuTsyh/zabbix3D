@@ -1,9 +1,4 @@
-import { isNetworkPort, isPowerInputPort, isPowerOutletPort } from './cableGeometry';
-import type { DeviceConnectionRow } from './connectionIndex';
-
-type Connections = readonly DeviceConnectionRow[] | ((id: string) => readonly DeviceConnectionRow[]);
-const rowsFor = (connections: Connections, id: string) =>
-  typeof connections === 'function' ? connections(id) : connections;
+import { buildGraph, type Edge } from './connectionGraph';
 
 export type TopologyHop = {
   deviceId: string;
@@ -14,110 +9,54 @@ export type TopologyHop = {
   kind: 'power' | 'network';
 };
 
-/**
- * Trace power supply upstream: follow peers that feed this device's Power Inputs
- * (from their Outlets). Walks recursively until no further power source.
- * Returns chains from nearest hop → ultimate source (e.g. PDU → UPS).
- */
-export function tracePowerUpstream(
-  deviceId: string,
-  connections: Connections,
-  deviceNameById: Map<string, { name: string; type?: string }>,
-  maxDepth = 8
-): TopologyHop[][] {
-  const chains: TopologyHop[][] = [];
+type Wires = Parameters<typeof buildGraph>[0];
+type Network = Wires | ReturnType<typeof buildGraph> | ((id:string)=>Wires);
 
-  const walk = (id: string, path: TopologyHop[], depth: number, visited: Set<string>) => {
-    if (depth >= maxDepth || visited.has(id)) {
-      if (path.length) chains.push([...path]);
-      return;
-    }
-    visited.add(id);
+function edgesFor(source: Network) {
+  if (typeof source === 'function') return (id:string) => buildGraph(source(id)).get(id) ?? [];
+  const graph = source instanceof Map ? source : buildGraph(source);
+  return (id:string) => graph.get(id) ?? [];
+}
+type Names = ReturnType<typeof buildDeviceNameIndex>;
 
-    const upstreamHops: TopologyHop[] = [];
-    for (const c of rowsFor(connections, id)) {
-      let localPort = '';
-      let peerId = '';
-      let peerPort = '';
-      if (c.sourceDeviceId === id && isPowerInputPort(c.sourcePort) && isPowerOutletPort(c.targetPort)) {
-        localPort = c.sourcePort ?? '';
-        peerId = c.targetDeviceId ?? '';
-        peerPort = c.targetPort ?? '';
-      } else if (c.targetDeviceId === id && isPowerInputPort(c.targetPort) && isPowerOutletPort(c.sourcePort)) {
-        localPort = c.targetPort ?? '';
-        peerId = c.sourceDeviceId ?? '';
-        peerPort = c.sourcePort ?? '';
-      } else if (c.sourceDeviceId === id && isPowerOutletPort(c.sourcePort) && isPowerInputPort(c.targetPort)) {
-        // reversed storage: peer input fed from our outlet — we are supplier, not consumer
-        continue;
-      } else if (c.targetDeviceId === id && isPowerOutletPort(c.targetPort) && isPowerInputPort(c.sourcePort)) {
-        continue;
-      } else {
-        continue;
-      }
-      if (!peerId || visited.has(peerId)) continue;
-      const meta = deviceNameById.get(peerId);
-      upstreamHops.push({
-        deviceId: peerId,
-        deviceName: meta?.name || peerId.slice(0, 8),
-        deviceType: meta?.type,
-        viaLocalPort: localPort,
-        viaPeerPort: peerPort,
-        kind: 'power',
-      });
-    }
-
-    if (upstreamHops.length === 0) {
-      if (path.length) chains.push([...path]);
-      return;
-    }
-    for (const hop of upstreamHops) {
-      walk(hop.deviceId, [...path, hop], depth + 1, new Set(visited));
-    }
+function hop(edge: Edge, names: Names): TopologyHop {
+  const meta = names.get(edge.id);
+  return {
+    deviceId: edge.id, deviceName: meta?.name || edge.id.slice(0, 8), deviceType: meta?.type,
+    viaLocalPort: edge.local, viaPeerPort: edge.peer, kind: edge.kind === 'network' ? 'network' : 'power',
   };
+}
 
-  walk(deviceId, [], 0, new Set());
+// Visit each supply chain independently. A shared ancestor may appear on both
+// paths, while a cycle on a single path must terminate.
+export function tracePowerUpstream(deviceId: string, cables: Network, names: Names, maxDepth = 8) {
+  const edges = edgesFor(cables);
+  const chains: TopologyHop[][] = [];
+  const visited = new Set<string>();
+  function walk(id: string, path: TopologyHop[]) {
+    visited.add(id);
+    let terminal = true;
+    if (path.length < maxDepth) {
+      for (const edge of edges(id)) {
+        if (edge.kind !== 'feed' || visited.has(edge.id)) continue;
+        terminal = false;
+        walk(edge.id, [...path, hop(edge, names)]);
+      }
+    }
+    if (terminal && path.length) chains.push(path);
+    visited.delete(id);
+  }
+  walk(deviceId, []);
   return chains;
 }
 
-/** Direct network neighbors (bidirectional). */
-export function traceNetworkNeighbors(
-  deviceId: string,
-  connections: Connections,
-  deviceNameById: Map<string, { name: string; type?: string }>
-): TopologyHop[] {
-  const hops: TopologyHop[] = [];
-  const seen = new Set<string>();
-  for (const c of rowsFor(connections, deviceId)) {
-    let localPort = '';
-    let peerId = '';
-    let peerPort = '';
-    if (c.sourceDeviceId === deviceId && isNetworkPort(c.sourcePort) && isNetworkPort(c.targetPort)) {
-      localPort = c.sourcePort ?? '';
-      peerId = c.targetDeviceId ?? '';
-      peerPort = c.targetPort ?? '';
-    } else if (c.targetDeviceId === deviceId && isNetworkPort(c.targetPort) && isNetworkPort(c.sourcePort)) {
-      localPort = c.targetPort ?? '';
-      peerId = c.sourceDeviceId ?? '';
-      peerPort = c.sourcePort ?? '';
-    } else {
-      continue;
-    }
-    if (!peerId) continue;
-    const key = `${peerId}|${localPort}|${peerPort}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const meta = deviceNameById.get(peerId);
-    hops.push({
-      deviceId: peerId,
-      deviceName: meta?.name || peerId.slice(0, 8),
-      deviceType: meta?.type,
-      viaLocalPort: localPort,
-      viaPeerPort: peerPort,
-      kind: 'network',
-    });
+export function traceNetworkNeighbors(deviceId: string, cables: Network, names: Names) {
+  const edges = edgesFor(cables);
+  const hops = new Map<string, TopologyHop>();
+  for (const edge of edges(deviceId)) {
+    if (edge.kind === 'network') hops.set(JSON.stringify([edge.id, edge.local, edge.peer]), hop(edge, names));
   }
-  return hops;
+  return [...hops.values()];
 }
 
 /** Index all devices in rooms by id. */

@@ -1,0 +1,69 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Scene, Vector3 } from 'three';
+import { ThemeProvider } from '../src/context/ThemeContext';
+import ThreeCanvas from '../src/components/ThreeCanvas';
+
+const room = { id: 'lab', name: 'Lab', width: 12, depth: 8, height: 4,
+  racks: Array.from({length: 10}, (_, i) => ({
+    id: 'rack'+i, name: 'Rack '+i, x: 1.5+i, y: 4, rotation: 0, width: .6, depth: 1, heightU: 42,
+    devices: Array.from({length: 20}, (_, j) => ({
+      id: String(20*i+j), name: 'Server '+(20*i+j), uPosition: 1+2*j,
+      assetModel: { name: 'Host', type: 'SERVER', heightU: 2, glbPath: null, networkPorts: 4 },
+    }))
+  })) };
+const wires = Array.from({length: 400}, (_, i) => ({
+  id: 'c'+i, sourceDeviceId: String(i%200), targetDeviceId: String((i+(i<200?1:20))%200),
+  sourcePort: i<200?'Port 1':'Port 3', targetPort: i<200?'Port 2':'Port 4',
+}));
+const drag = new URLSearchParams(location.search).has('drag');
+if (drag) room.devices = [{
+  id:'floor',name:'Floor',uPosition:null,x:5,y:6,z:.1,rotation:30,width:1,height:1,depth:1,
+  assetModel:room.racks[0].devices[0].assetModel,
+}];
+const statuses = {}, related = [];
+const stats = window.stats = {frames:0};
+let camera, started;
+const chassis = [];
+Scene.prototype.onBeforeRender = function() { started = performance.now(); };
+Scene.prototype.onAfterRender = function(renderer, scene, cam) {
+  const submitted = performance.now();
+  camera = cam;
+  if (chassis.length === 0) this.traverse(obj => {
+    if (obj.material?.isMeshStandardMaterial && obj.material.metalness === .28 && obj.material.roughness === .65) chassis.push(obj);
+  });
+  // A frame can slip in before React has committed the requested hover.
+  const highlighted = chassis.find(obj => obj.material.emissiveIntensity === .05);
+  if (highlighted) {
+    const [, , , , , , , , , , , , x, y] = highlighted.matrixWorld.elements;
+    stats.visible = String(Math.round(x-1.5)*20 + Math.round(y*10-.5));
+  }
+  stats.draws = renderer.info.render.calls;
+  stats.triangles = renderer.info.render.triangles;
+  stats.frames++;
+  stats.submitted = submitted;
+  stats.render = submitted - started;
+};
+const hover = d => { stats.hover = d?.id; };
+const select = d => { stats.pick = d?.id; };
+function Fixture() {
+  const [, setParent] = useState('');
+  const onHover = React.useCallback(d => { hover(d); setParent(d?.id); }, []);
+  return <ThreeCanvas room={room} devicesStatus={statuses} selectedDevice={null} showLabel
+    allowManipulate={drag} onDeviceTransform={(id,patch) => { stats.saved = {id,...patch}; }}
+    onSelectDevice={select} onHoverDevice={onHover} allConnections={wires}
+    deviceConnections={wires} extraRelatedDeviceIds={related}/>;
+}
+createRoot(document.querySelector('main')).render(<ThemeProvider><Fixture/></ThemeProvider>);
+window.project = (x,y,z) => {
+  const p = new Vector3(x,y,z).project(camera);
+  return [(1+p.x)*innerWidth/2, (1-p.y)*innerHeight/2];
+};
+window.move = (i, type='pointermove') => {
+  const p = new Vector3(room.racks[i].x, 1.05, 4.45).project(camera);
+  const canvas = document.querySelector('canvas');
+  const start = performance.now();
+  canvas.dispatchEvent(new PointerEvent(type, {bubbles:true, pointerId:1, pointerType:'mouse',
+    clientX:(1+p.x)*innerWidth/2, clientY:(1-p.y)*innerHeight/2}));
+  return performance.now()-start;
+};

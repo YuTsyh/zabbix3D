@@ -101,3 +101,28 @@ test('last successful sync tracks elapsed time despite application server clock 
   expect(syncClock(null, 4300000).last).toBeUndefined();
   expect(syncClock(new Date(now).toISOString(), NaN).last).toBe(new Date(now).toISOString());
 });
+
+test('inspection order is independent of alarms and each priority device occurs once', () => {
+  for (let mask=0; mask<64; mask++) {
+    const rows = Array.from({length:6}, (_,i) => ({
+      ...base, id:String(i), inspectionRank:5-i, uPosition:1+2*i,
+      contractEndDate:i%2 ? '2026-12-21' : undefined,
+      status:mask & (1<<i) ? 'CRITICAL' as const : 'OK' as const,
+    }));
+    const expected = rows.filter((_,i) => i%2 || (mask & (1<<i))).map(r=>r.id);
+    const ops = buildOperations([{...rooms[0], racks:[], devices:rows}], day, 7, {});
+    expect(ops.lists.priority.map(r=>r.id).sort()).toEqual(expected);
+    expect(ops.inventory.map(r=>r.id)).toEqual(['5','4','3','2','1','0']);
+    expect(ops.counts.ok+ops.counts.critical).toEqual(rows.length);
+  }
+});
+
+test('sync ages are invariant to server time shifts of at least one minute in either direction', () => {
+  const now = Date.UTC(2026, 4, 20);
+  for (let minutes=-24*60; minutes<=24*60; minutes+=30) {
+    const offset = minutes * 60000;
+    const clock = syncClock(new Date(now+offset).toISOString(), offset);
+    expect(clock.last).toEqual(new Date(now).toISOString());
+    expect(Boolean(clock.warning)).toBe(minutes!==0);
+  }
+});

@@ -629,6 +629,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setHoveredDevice(dev);
   }, []);
 
+  const { captureDeviceChange } = layoutHistory;
   const handleDeviceTransform = useCallback(async (
     deviceId: string,
     patch: DeviceTransformPatch
@@ -654,16 +655,24 @@ export default function DashboardView({ user }: DashboardViewProps) {
         console.error('Device transform failed', err);
         return;
       }
-      layoutHistory.captureDeviceChange(deviceId, before, after);
+      captureDeviceChange(deviceId, before, after);
       await fetchDashboardData();
     } catch (err) {
       console.error('Device transform error', err);
     }
-  }, [layoutHistory, fetchDashboardData]);
+  }, [captureDeviceChange, fetchDashboardData]);
 
   // Telemetry enriches the details pane, not the scene geometry or cable list.
   const canvasDeviceConnections = viewDevice
     ? connectionIndex.forDevice(viewDevice.id).incident : allConnections;
+  const selectFromScene = useCallback((device: DeviceData | null) => {
+    if (practice) return;
+    if (device) handleSelectDeviceById(device.id);
+    else if (!pairingSourceRef.current) {
+      selectStatusReqRef.current++;
+      setSelectedDevice(null);
+    }
+  }, [practice, handleSelectDeviceById]);
 
   if (loading) {
     return (
@@ -1020,19 +1029,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               <ThreeCanvas
                 room={viewRoom}
                 selectedDevice={selectedRow?.device ?? viewDevice}
-                onSelectDevice={(dev) => {
-                  if (practice) return;
-                  // Floor/miss clear: never drop selection while connect-mode is active
-                  // (pairing ends only via banner「取消」or successful「接上」).
-                  if (!dev) {
-                    if (pairingSourceRef.current) return;
-                    selectStatusReqRef.current += 1;
-                    setSelectedDevice(null);
-                    return;
-                  }
-                  // Connect mode: switch to peer B only — keep pairingSource
-                  handleSelectDeviceById(dev.id);
-                }}
+                onSelectDevice={selectFromScene}
                 devicesStatus={devicesStatus}
                 showLabel={showDeviceLabels}
                 onHoverDevice={handleHoverDevice}

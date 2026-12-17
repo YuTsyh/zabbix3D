@@ -1,10 +1,11 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Matrix4, Vector3, type Group, type InstancedMesh } from 'three';
 import type { DeviceData } from '../Device3D';
 import { deviceDimensions, devicePort, socketCenter, socketPairs } from '../../lib/devicePorts';
 import { texture } from './RoomSurfaces';
 import { useHardware, type Hardware } from './hardware';
 
-export const PortOccupancy = createContext<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
 const ignore = () => null;
 
 // Identical panels share one texture per finish. Connection markers are separate meshes.
@@ -60,25 +61,80 @@ export function SocketPanel({ width, height, depth }: { width: number; height: n
   </mesh>;
 }
 
-// Local coordinates follow the device during dragging. A dark plug with a green
-// collar indicates a recorded connection, independent of monitoring status.
-export function ConnectedPorts({ device }: { device: DeviceData }) {
-  const finish = useHardware();
-  const ports = useContext(PortOccupancy).get(device.id);
-  const positions = useMemo(() => Array.from(ports ?? [], name => ({ name, ...devicePort(device, name) })), [device, ports]);
+// CylinderGeometry runs along Y. Its front cap ends at the cable endpoint.
+export function plugMatrices(device: DeviceData, name: string) {
   const { height, width } = deviceDimensions(device);
-  return <>{positions.map(p => {
-    const radius = p.duplex ? Math.min(.033, height * .175, width * .023) : Math.min(.022, height * .29);
-    const length = p.duplex ? .024 : .007;
-    return <group key={p.name} position={[p.x, p.y - height / 2, p.z]} rotation={[0, Math.atan2(p.normal.x, p.normal.z), 0]}>
-      <mesh position={[0, 0, -length / 2]} rotation={[Math.PI / 2, 0, 0]} raycast={ignore}>
-        <cylinderGeometry args={[radius, radius, length, 16]} />
+  const p = devicePort(device, name);
+  const radius = p.duplex ? Math.min(.033, height * .175, width * .023) : Math.min(.022, height * .29);
+  const length = p.duplex ? .024 : .007;
+  const face = new Matrix4().makeRotationY(Math.atan2(p.normal.x, p.normal.z))
+    .setPosition(p.x, p.y - height / 2, p.z);
+  const body = new Matrix4().makeRotationX(Math.PI / 2).scale(new Vector3(radius, length, radius))
+    .setPosition(0, 0, -length / 2).premultiply(face);
+  const ring = new Matrix4().makeScale(radius, radius, 1).setPosition(0, 0, .0005).premultiply(face);
+  return { body, ring };
+}
+
+type Occupancy = ReadonlyMap<string, ReadonlySet<string>>;
+type Mount = { chassis: RefObject<Group | null>; plugs: ReturnType<typeof plugMatrices>[] };
+const Batch = createContext<{ ports: Occupancy; mounts: Set<Mount>; dirty: boolean } | null>(null);
+
+// Keep the mounts local to this canvas. Ghosted devices unmount their connectors.
+// Read the committed chassis transform so both rack and floor drags follow the pointer.
+export function ConnectedPorts({ device, chassis }: { device: DeviceData; chassis: RefObject<Group | null> }) {
+  const batch = useContext(Batch);
+  const ports = batch?.ports.get(device.id);
+  const plugs = useMemo(() => Array.from(ports ?? [], name => plugMatrices(device, name)), [ports, device]);
+  useLayoutEffect(() => {
+    if (!batch || !plugs.length) return;
+    const mount = { chassis, plugs };
+    batch.mounts.add(mount);
+    batch.dirty = true;
+    return () => { batch.mounts.delete(mount); batch.dirty = true; };
+  }, [batch, chassis, plugs]);
+  return null;
+}
+
+export function PortBatch({ ports, moving, children }: { ports: Occupancy; moving: boolean; children: ReactNode }) {
+  const finish = useHardware();
+  const bodies = useRef<InstancedMesh>(null), rings = useRef<InstancedMesh>(null);
+  const batch = useMemo(() => ({
+    ports, mounts: new Set<Mount>(), dirty: true,
+    count: Array.from(ports.values()).reduce((n, set) => n + set.size, 0),
+  }), [ports]);
+  useLayoutEffect(() => { batch.dirty = true; });
+  const matrix = useMemo(() => new Matrix4(), []);
+  useFrame(() => {
+    const body = bodies.current, ring = rings.current;
+    if ((!batch.dirty && !moving) || !body || !ring) return;
+    let i = 0;
+    for (const { chassis, plugs } of batch.mounts) {
+      const group = chassis.current;
+      if (!group) continue;
+      group.updateWorldMatrix(true, false);
+      for (const plug of plugs) {
+        body.setMatrixAt(i, matrix.multiplyMatrices(group.matrixWorld, plug.body));
+        ring.setMatrixAt(i++, matrix.multiplyMatrices(group.matrixWorld, plug.ring));
+      }
+    }
+    for (const mesh of [body, ring]) {
+      mesh.count = i;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+    batch.dirty = false;
+  });
+  return <Batch.Provider value={batch}>
+    {children}
+    {batch.count > 0 && <>
+      <instancedMesh ref={bodies} args={[undefined, undefined, batch.count]} raycast={ignore}>
+        <cylinderGeometry args={[1, 1, 1, 16]} />
         <meshBasicMaterial color="#132734" toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0, .0005]} raycast={ignore}>
-        <ringGeometry args={[radius * .59, radius * .91, 20]} />
+      </instancedMesh>
+      <instancedMesh ref={rings} args={[undefined, undefined, batch.count]} raycast={ignore}>
+        <ringGeometry args={[.59, .91, 20]} />
         <meshBasicMaterial color={finish.plug} toneMapped={false} />
-      </mesh>
-    </group>;
-  })}</>;
+      </instancedMesh>
+    </>}
+  </Batch.Provider>;
 }

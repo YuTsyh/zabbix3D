@@ -1,6 +1,6 @@
 import {test,expect} from 'vitest';
-import {Vector3} from 'three';
-import {labelVisibility} from './NameplateLayout';
+import {Group, PerspectiveCamera, Vector3} from 'three';
+import {createLabelLayout, labelVisibility} from './NameplateLayout';
 import type {RoomData} from './roomTypes';
 import {buildOperations} from '../../lib/operations';
 import {buildGraph,impact,sharedPeers} from '../../lib/connectionGraph';
@@ -39,4 +39,55 @@ test('measure visibility of 1000 moving sight lines',()=>{
   }
   expect(visible).toBe(8740);
   console.info('visibility median ms',runs.sort((a,b)=>a-b)[15].toFixed(3),'visible',visible);
+});
+
+
+test('static label frames agree with fresh projection after camera, layout, size and drag changes', () => {
+  const camera = new PerspectiveCamera(45, 1.6, .01, 500);
+  const layout = createLabelLayout(room);
+  const groups = room.racks.flatMap(r => r.devices.map(d => {
+    const parent = new Group(), group = new Group();
+    parent.position.set(r.x, d.uPosition! * .05, r.y + .474);
+    parent.add(group);
+    return { group, cabinet: d.id, aspect: 3.4, width: .46, height: .09, rank: 0 };
+  }));
+  const remove = groups.map(g => layout.add(g));
+  const size = {width: 1280, height: 800};
+  const snapshot = () => groups.map(({group:g}) => [g.visible, ...(g.visible ? [...g.scale, ...g.position] : [])]);
+  const times = [], cached = [];
+  for (let i=0; i<16; i++) {
+    camera.position.set(4+i*.5, 3, 18);
+    camera.lookAt(7, 1, 10);
+    camera.updateMatrixWorld();
+    const changed = layout.update(camera, size);
+    expect(changed).toBe(true);
+    // Same camera and data. Force the previous per-frame work for comparison.
+    const t = performance.now();
+    layout.update(camera, size, true);
+    times.push(performance.now()-t);
+    layout.update(camera, size);
+    const visible = snapshot();
+    expect(visible.some(row => row[0])).toBe(true);
+    const start = performance.now();
+    for (let j=0; j<100; j++) if (layout.update(camera, size)) throw Error('recomputed static layout');
+    cached.push((performance.now() - start)/100);
+    expect(snapshot()).toEqual(visible);
+    const fresh = createLabelLayout(room);
+    groups.forEach(g => fresh.add(g));
+    fresh.update(camera, size);
+    expect(snapshot()).toEqual(visible);
+  }
+  console.info('1000 label layout median ms, forced and cached',
+    ...[times,cached].map(a => a.sort((a,b)=>a-b)[8].toFixed(5)));
+  size.height = 540;
+  expect(layout.update(camera,size)).toBe(true);
+  camera.zoom = 1.1;
+  camera.updateProjectionMatrix();
+  expect(layout.update(camera,size)).toBe(true);
+  const moving = groups.find(g => g.group.visible)!;
+  moving.group.parent!.position.y = 100;
+  expect(layout.update(camera,size,true)).toBe(true);
+  expect(moving.group.visible).toBe(false);
+  remove[0]();
+  expect(layout.update(camera,size)).toBe(true);
 });

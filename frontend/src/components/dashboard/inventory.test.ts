@@ -36,3 +36,35 @@ it('accepts valid time zones and restores the default for invalid storage',()=>{
   expect(validZone('UTC')).toBe('UTC');
   expect(validZone('Invalid/Zone')).toBe('Asia/Taipei');
 });
+
+it('marks samples stale only after three simple polling intervals or the 15-minute minimum', () => {
+  for (const [delay, threshold] of [['5s',900],['300',900],['15m',2700],['1h',10800],['2d',518400]] as const) {
+    for (const delta of [-1,0,1]) for (const zh of [true,false]) {
+      const now = (100+threshold+delta)*1000;
+      expect(sampleTime({lastclock:100,delay}, zh, now)?.stale).toBe(delta>0);
+      expect(sampleTime({lastclock:100,delay:delay+';custom'}, zh, now)?.stale).toBe(false);
+    }
+  }
+});
+
+it('preview change counts are invariant to key and row order and invert on swapping snapshots', () => {
+  for (let n=1; n<=16; n++) {
+    const items = Array.from({length:n},(_,i)=>({id:'d/'+i,name:'device '+i}));
+    const before = {rooms:[],connections:[],settings:[],assetModels:items};
+    const reordered = items.map(({id,name})=>({name,id})).reverse();
+    expect(restoreDiff(before,{...before,assetModels:reordered})).toEqual({added:0,removed:0,changed:0});
+    const after = {...before, assetModels:[...reordered.slice(1),{id:'new'},{id:'spare'}]};
+    expect(restoreDiff(before,after)).toEqual({added:2,removed:1,changed:0});
+    expect(restoreDiff(after,before)).toEqual({added:1,removed:2,changed:0});
+  }
+});
+
+it('the preview distinguishes identical bag names and separator characters across rooms', () => {
+  for (const id of ['a','b','c']) {
+    const room = (roomId:string,bagId:string,x:number) =>
+      ({id:roomId,devices:[],racks:[],snacks:[{id:bagId,x}]});
+    const inventory = (x:number) => ({rooms:[room(id+'/room','bag',x),room(id,'room/bag',1)],
+      connections:[],settings:[],assetModels:[]});
+    expect(restoreDiff(inventory(1),inventory(2))).toEqual({added:0,removed:0,changed:1});
+  }
+});

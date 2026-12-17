@@ -90,11 +90,14 @@ export function isNeverCollected(item: ZabbixItemLike): boolean {
  * Does not require a numeric parse — text items with content are kept.
  */
 export function hasUsableZabbixValue(item: ZabbixItemLike): boolean {
-  if (isZabbixItemDisabled(item)) return false;
-  if (isZabbixItemNotSupported(item)) return false;
-  if (isNeverCollected(item)) return false;
-  if (isMissingZabbixValue(item)) return false;
-  return true;
+  return !skipReason(item);
+}
+
+function skipReason(item: ZabbixItemLike) {
+  if (isZabbixItemDisabled(item)) return 'disabled';
+  if (isZabbixItemNotSupported(item)) return 'notSupported';
+  if (isNeverCollected(item)) return 'neverCollected';
+  if (isMissingZabbixValue(item)) return 'emptyValue';
 }
 
 export type FilterZabbixItemsResult<T extends ZabbixItemLike> = {
@@ -119,46 +122,15 @@ export function filterZabbixItems<T extends ZabbixItemLike>(
 ): FilterZabbixItemsResult<T> {
   const usable: T[] = [];
   const skipped: T[] = [];
-  let emptyValue = 0;
-  let notSupported = 0;
-  let disabled = 0;
-  let neverCollected = 0;
-
+  const reasons = { emptyValue: 0, notSupported: 0, disabled: 0, neverCollected: 0 };
   for (const item of items) {
-    if (isZabbixItemDisabled(item)) {
+    const reason = skipReason(item);
+    if (reason) {
       skipped.push(item);
-      disabled += 1;
-      continue;
-    }
-    if (isZabbixItemNotSupported(item)) {
-      skipped.push(item);
-      notSupported += 1;
-      continue;
-    }
-    if (isNeverCollected(item)) {
-      skipped.push(item);
-      neverCollected += 1;
-      continue;
-    }
-    if (isMissingZabbixValue(item)) {
-      skipped.push(item);
-      emptyValue += 1;
-      continue;
-    }
-    usable.push(item);
+      reasons[reason]++;
+    } else usable.push(item);
   }
-
-  return {
-    usable,
-    skipped,
-    counts: {
-      total: items.length,
-      usable: usable.length,
-      skipped: skipped.length,
-      emptyValue,
-      notSupported,
-      disabled,
-      neverCollected,
-    },
-  };
+  return { usable, skipped, counts: {
+    total: items.length, usable: usable.length, skipped: skipped.length, ...reasons,
+  } };
 }

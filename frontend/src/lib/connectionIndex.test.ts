@@ -37,6 +37,8 @@ describe('connection snapshots', () => {
     const index = indexDeviceConnections(wires);
     const graph = index.getGraph();
     expect(index.getGraph()).toBe(graph);
+    expect(index.occupied()).toBe(index.occupied());
+    expect(index.occupied().get('srv')?.has('Port 1')).toBe(true);
     expect(graph.get('srv')?.map(e => [e.id, e.kind, e.local])).toEqual([
       ['switch', 'network', 'Port 1'], ['switch', 'network', 'Port 2'],
       ['pdu', 'feed', 'Power Input 1'], ['pdu2', 'feed', 'Power Input 2'],
@@ -44,6 +46,8 @@ describe('connection snapshots', () => {
     const add = cable('n3', 'srv', 'Port 6', 'other', 'Port 4');
     const revised = indexDeviceConnections([add, ...wires.filter(w => w.id !== 'p2')]);
     expect(revised.getGraph()).not.toBe(graph);
+    expect(revised.occupied().get('srv')?.has('Port 6')).toBe(true);
+    expect(index.occupied().get('srv')?.has('Port 6')).toBe(false);
     expect(revised.getGraph().get('srv')?.map(e => e.id)).toEqual(['other','switch','switch','pdu']);
     expect(revised.byId('p2')).toBeUndefined();
   });

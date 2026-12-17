@@ -30,63 +30,7 @@ export function cableDisplayColor(isPower: boolean, lane: number, light = false)
   return palette[Math.abs(lane) % palette.length];
 }
 
-export type PairPortType = 'INPUT' | 'OUTLET' | 'NET';
-
-/** Compatible free-port type needed on the peer device. */
-function pairingNeededType(sourceType: PairPortType): PairPortType {
-  if (sourceType === 'INPUT') return 'OUTLET';
-  if (sourceType === 'OUTLET') return 'INPUT';
-  return 'NET';
-}
-
-/** Port names occupied on a device (as source or target). */
-function occupiedPortsForDevice(deviceId: string, connections: any[]): Set<string> {
-  const used = new Set<string>();
-  for (const c of connections || []) {
-    if (c.sourceDeviceId === deviceId && c.sourcePort) used.add(c.sourcePort);
-    if (c.targetDeviceId === deviceId && c.targetPort) used.add(c.targetPort);
-  }
-  return used;
-}
-
-/**
- * Whether device has at least one free port compatible with pairingSource type.
- * Requires device.assetModel with powerInputs / powerOutlets / networkPorts.
- */
-export function deviceHasFreeCompatiblePort(
-  device: any,
-  pairingType: PairPortType,
-  connections: any[]
-): boolean {
-  if (!device?.id || !device.assetModel) return false;
-  const needed = pairingNeededType(pairingType);
-  const used = occupiedPortsForDevice(device.id, connections);
-  const model = device.assetModel;
-
-  const asCount = (raw: unknown) => {
-    const n = typeof raw === 'number' ? raw : parseInt(String(raw ?? '0'), 10);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  };
-  if (needed === 'INPUT') {
-    const n = asCount(model.powerInputs);
-    for (let i = 1; i <= n; i++) {
-      if (!used.has(`Power Input ${i}`)) return true;
-    }
-    return false;
-  }
-  if (needed === 'OUTLET') {
-    const n = asCount(model.powerOutlets);
-    for (let i = 1; i <= n; i++) {
-      if (!used.has(`Outlet ${i}`)) return true;
-    }
-    return false;
-  }
-  const n = asCount(model.networkPorts);
-  for (let i = 1; i <= n; i++) {
-    if (!used.has(`Port ${i}`)) return true;
-  }
-  return false;
-}
+export { deviceHasFreeCompatiblePort, type PairPortType } from './devicePorts';
 
 export type Vec3 = { x: number; y: number; z: number };
 

@@ -4,10 +4,10 @@ import { SnackLayer } from './scene/KuaiBag';
 import { visibleSnacks } from './scene/snackMotion';
 import { SnackEditor, type SnackScene } from './scene/SnackEditor';
 import { useTheme } from '../context/ThemeContext';
-import { hasDuplexFace, occupiedPorts, worldPort } from '../lib/devicePorts';
-import { PortOccupancy } from './scene/SocketPanel';
+import { hasDuplexFace, listAllPorts, occupiedPorts, worldPort } from '../lib/devicePorts';
+import { PortBatch } from './scene/SocketPanel';
 import * as THREE from 'three';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomWalls, TileMaterial } from './scene/RoomSurfaces';
@@ -100,7 +100,7 @@ function CanvasLifecycle({ sceneRef, recover }: {
   return null;
 }
 
-export default function ThreeCanvas({
+function ThreeCanvas({
   room,
   selectedDevice,
   onSelectDevice,
@@ -174,14 +174,14 @@ export default function ThreeCanvas({
 
   const focusCableId = pinnedCableId || hoveredCableId;
 
-  const handleDragStart = () => {
+  const handleDragStart = useCallback(() => {
     deviceDragRef.current = true;
     setOrbitEnabled(false);
-  };
-  const handleDragEnd = () => {
+  }, []);
+  const handleDragEnd = useCallback(() => {
     deviceDragRef.current = false;
     setOrbitEnabled(true);
-  };
+  }, []);
 
   const notePointerDown = (clientX: number, clientY: number) => {
     hitDeviceThisGestureRef.current = false;
@@ -199,7 +199,7 @@ export default function ThreeCanvas({
    * Device pick: first hit wins for the whole gesture (blocks stacked flip-back),
    * and marks gesture so floor/miss clear cannot race-cancel it.
    */
-  const selectDeviceFromScene = (device: DeviceData) => {
+  const selectDeviceFromScene = useCallback((device: DeviceData) => {
     const { accept, nextLockedId } = acceptGestureDevicePick(
       gesturePickIdRef.current,
       device.id
@@ -208,7 +208,7 @@ export default function ThreeCanvas({
     if (!accept) return;
     hitDeviceThisGestureRef.current = true;
     onSelectDevice(device);
-  };
+  }, [onSelectDevice]);
 
   /**
    * Empty-floor / miss clear.
@@ -296,75 +296,21 @@ export default function ThreeCanvas({
   const guideRun = guideWireId ? runs.find(run => run.id === guideWireId) : undefined;
   const focusedRun = runs.find(run => run.id === focusCableId);
 
-  /** Selected device + cable peers + optional topology upstream (when panel expanded). */
-  const relatedDeviceIds = useMemo(() => {
-    if (!selectedDevice) return null;
-    const related = new Set<string>([selectedDevice.id]);
-    for (const conn of deviceConnections) {
-      if (conn.sourceDeviceId) related.add(conn.sourceDeviceId);
-      if (conn.targetDeviceId) related.add(conn.targetDeviceId);
+  // Only a selection with actual peers narrows the visible set. Keep everything
+  // pickable in edit and connect modes, including equipment outside that set.
+  const related = useMemo(() => {
+    if (!selectedId || !(deviceConnections.length || extraRelatedDeviceIds.length)) return null;
+    const ids = new Set([selectedId, ...extraRelatedDeviceIds]);
+    for (const wire of deviceConnections) {
+      if (wire.sourceDeviceId) ids.add(wire.sourceDeviceId);
+      if (wire.targetDeviceId) ids.add(wire.targetDeviceId);
     }
-    for (const id of extraRelatedDeviceIds) {
-      if (id) related.add(id);
-    }
-    return related;
-  }, [selectedDevice, deviceConnections, extraRelatedDeviceIds]);
-
-  /**
-   * Labels: global toggle shows all; when a device is selected, only related devices keep labels.
-   */
-  const showDeviceLabel = useMemo(() => {
-    return (deviceId: string) => {
-      if (!showLabel) return false;
-      if (!relatedDeviceIds) return true;
-      // Only filter labels when focus graph exists (cables or topology expand)
-      const hasFocusGraph =
-        deviceConnections.length > 0 || extraRelatedDeviceIds.length > 0;
-      if (!hasFocusGraph) return true;
-      return relatedDeviceIds.has(deviceId);
-    };
-  }, [showLabel, relatedDeviceIds, deviceConnections.length, extraRelatedDeviceIds.length]);
-
-  /**
-   * Focus dimming: when selected has cables and/or topology-related peers expanded.
-   * Disabled while admin position edit (allowManipulate) — dimming hides neighbors you need to place against.
-   * Disabled during port connect-mode: ghost meshes are not raycast-solid, so peer clicks hit the floor
-   * and clear selection/pairing (felt like “connect mode reset”, especially device → PDU).
-   */
-  const focusOpacity = useMemo(() => {
-    const full = { device: (_id: string) => 1, rack: (_rack: RackData) => 1 };
-    if (allowManipulate) return full;
-    if (pairingActive) return full;
-    const hasFocusGraph =
-      deviceConnections.length > 0 || extraRelatedDeviceIds.length > 0;
-    if (!selectedDevice || !hasFocusGraph || !relatedDeviceIds) return full;
-
-    return {
-      device: (id: string) => {
-        if (id === selectedDevice.id) return 1;
-        // Related peers fully solid (must stay >= 0.75 so Device3D does not ghost them)
-        if (relatedDeviceIds.has(id)) return 1;
-        // Device3D uses unlit BasicMaterial ghost fill (see-through)
-        return 0.1;
-      },
-      rack: (rack: RackData) => {
-        const hasSelected = (rack.devices || []).some(d => d.id === selectedDevice.id);
-        const hasRelated = (rack.devices || []).some(d => relatedDeviceIds.has(d.id));
-        if (hasSelected) return 1;
-        if (hasRelated) return 1;
-        return 0.2;
-      },
-    };
-  }, [
-    allowManipulate,
-    pairingActive,
-    selectedDevice,
-    deviceConnections.length,
-    extraRelatedDeviceIds.length,
-    relatedDeviceIds,
-  ]);
-
-
+    return ids;
+  }, [selectedId, deviceConnections, extraRelatedDeviceIds]);
+  const focus = allowManipulate || pairingActive ? null : related;
+  const showDeviceLabel = (id: string) => !!showLabel && (!related || related.has(id));
+  const deviceOpacity = (id: string) => !focus || focus.has(id) ? 1 : .1;
+  const rackOpacity = (rack: RackData) => !focus || rack.devices.some(d => focus.has(d.id)) ? 1 : .2;
 
   /** Remount Canvas after WebGL context loss so the scene can recover. */
   const [webglEpoch, setWebglEpoch] = useState(0);
@@ -453,8 +399,8 @@ export default function ThreeCanvas({
           sceneKey={room.id}
         />
 
-        <NameplateLayout room={room}>
-        <PortOccupancy.Provider value={occupancy}>
+        <NameplateLayout room={room} moving={!orbitEnabled}>
+        <PortBatch ports={occupancy} moving={!orbitEnabled}>
           {room.racks.map((rack) => (
             <Rack3D
               key={rack.id}
@@ -464,8 +410,8 @@ export default function ThreeCanvas({
               devicesStatus={devicesStatus}
               showDeviceLabel={showDeviceLabel}
               onHoverDevice={onHoverDevice}
-              deviceOpacity={focusOpacity.device}
-              rackOpacity={focusOpacity.rack(rack)}
+              deviceOpacity={deviceOpacity}
+              rackOpacity={rackOpacity(rack)}
               allowManipulate={allowManipulate}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
@@ -485,37 +431,29 @@ export default function ThreeCanvas({
                 onSelect={selectDeviceFromScene}
                 showLabel={showDeviceLabel(device.id)}
                 onHoverDevice={onHoverDevice}
-                opacity={focusOpacity.device(device.id)}
-                allowManipulate={allowManipulate}
+                opacity={deviceOpacity(device.id)}
+                allowDrag={allowManipulate}
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
-                onDeviceTransform={onDeviceTransform}
+                onTransform={onDeviceTransform}
                 roomWidth={room.width}
                 roomDepth={room.depth}
               />
             );
           })}
 
-        </PortOccupancy.Provider>
+        </PortBatch>
         </NameplateLayout>
 
         {/* Preview all ports on the selected device — kind colors, live links green */}
         {showPorts && !focusedRun && selectedDevice && (() => {
           const model = selectedDevice.assetModel;
           if (!model || hasDuplexFace(model)) return null;
-          const names: string[] = [];
-          for (let i = 1; i <= (model.powerInputs || 0); i++) names.push(`Power Input ${i}`);
-          for (let i = 1; i <= (model.powerOutlets || 0); i++) names.push(`Outlet ${i}`);
-          for (let i = 1; i <= (model.networkPorts || 0); i++) names.push(`Port ${i}`);
-          const connected = new Set<string>();
-          for (const c of deviceConnections) {
-            if (c.sourceDeviceId === selectedDevice.id && c.sourcePort) connected.add(c.sourcePort);
-            if (c.targetDeviceId === selectedDevice.id && c.targetPort) connected.add(c.targetPort);
-          }
-          return names.map((name) => {
+          const connected = occupancy.get(selectedDevice.id);
+          return listAllPorts(model).map(({name}) => {
             const hit = getPortWorldPosition(selectedDevice.id, name);
             if (!hit || hit.duplex) return null;
-            const isLive = connected.has(name);
+            const isLive = connected?.has(name);
             return (
               <PortMarker
                 key={`sel-port-${name}`}
@@ -557,3 +495,4 @@ export default function ThreeCanvas({
   );
 }
 
+export default memo(ThreeCanvas);

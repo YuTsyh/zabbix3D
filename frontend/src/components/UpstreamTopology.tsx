@@ -86,11 +86,11 @@ export default function UpstreamTopology({
   const showNames = body.present || mapOpen;
   const index = useMemo(() => showNames ? buildDeviceNameIndex(rooms) : new Map(), [rooms, showNames]);
   const powerChains = useMemo(
-    () => body.present ? tracePowerUpstream(deviceId, id => directory.forDevice(id).incident, index) : [],
+    () => body.present ? tracePowerUpstream(deviceId, directory.getGraph(), index) : [],
     [body.present, deviceId, directory, index]
   );
   const netChains = useMemo(
-    () => body.present ? traceNetworkNeighbors(deviceId, id => directory.forDevice(id).incident, index).map(hop => [hop]) : [],
+    () => body.present ? traceNetworkNeighbors(deviceId, directory.getGraph(), index).map(hop => [hop]) : [],
     [body.present, deviceId, directory, index]
   );
 

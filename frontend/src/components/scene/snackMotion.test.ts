@@ -120,3 +120,18 @@ test('rack labels ignore their own rails but never show through a nearer enclosu
   sight.update(new Vector3(4.5,1,4));
   expect(sight.blocked('rear',rear)).toBe(false);
 });
+
+test('held releases are direction symmetric and a valid 1U placement excludes a second bag', () => {
+  for (let i=0; i<=20; i++) {
+    const swing = i/20;
+    expect(releaseSpin(swing,500,0)).toEqual(releaseSpin(-swing,500,1));
+    if (swing<=.3) expect(releaseSpin(swing,500,.9)).toBeLessThan(1);
+    if (swing>=.4) expect(releaseSpin(swing,500,.1)).toBeGreaterThan(4);
+    for (const side of [-1,1]) {
+      const ray = face(.11+i*.001,side);
+      const pose = locate(ray,obstacles,0,0).pose!;
+      expect(fits(room,obstacles,[],pose)).toBe(true);
+      expect(fits(room,obstacles,[{...pose,id:'one'}],pose)).toBe(false);
+    }
+  }
+});

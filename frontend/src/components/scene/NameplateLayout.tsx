@@ -6,9 +6,9 @@ import * as THREE from 'three';
 
 interface Entry {
   group:THREE.Group; aspect:number; width:number; height:number; rank:number;
-  cabinet:string; reveal:()=>void; x:number; y:number; d:number; h:number; w:number; top:number;
+  cabinet:string; reveal?:()=>void; x:number; y:number; d:number; h:number; w:number; top:number;
 }
-const Plates=createContext<Set<Entry>|null>(null);
+const Plates=createContext<ReturnType<typeof createLabelLayout>|null>(null);
 const point=new THREE.Vector3(), normal=new THREE.Vector3(), toEye=new THREE.Vector3();
 
 export function useNameplate(group:RefObject<THREE.Group|null>, aspect:number, width:number, height:number, rank:number,cabinet:string,reveal:()=>void) {
@@ -16,10 +16,9 @@ export function useNameplate(group:RefObject<THREE.Group|null>, aspect:number, w
   const invalidate=useThree(state=>state.invalidate);
   useLayoutEffect(()=>{
     if(!plates || !group.current)return;
-    const entry={group:group.current,aspect,width,height,rank,cabinet,reveal,x:0,y:0,d:0,h:0,w:0,top:0};
-    plates.add(entry);
+    const remove = plates.add({group:group.current, aspect, width, height, rank, cabinet, reveal});
     invalidate();
-    return ()=>{plates.delete(entry)};
+    return remove;
   },[plates,group,aspect,width,height,rank,invalidate,cabinet,reveal]);
 }
 
@@ -89,11 +88,31 @@ export function labelVisibility(room:RoomData) {
   };
 }
 
-export function NameplateLayout({room,children}:{room:RoomData;children:ReactNode}) {
-  const sight=useMemo(()=>labelVisibility(room),[room]);
-  const entries=useMemo(()=>new Set<Entry>(),[]);
-  useFrame(({camera,size})=>{
-    if(!entries.size || size.height<10)return;
+// Status pulses, cable flow and lighting can redraw a stationary view. Reuse
+// the projected transforms only until a layout input changes.
+export function createLabelLayout(room: RoomData) {
+  const sight = labelVisibility(room);
+  const entries = new Set<Entry>();
+  const view = new THREE.Matrix4(), projection = new THREE.Matrix4();
+  let dirty = true, width = 0, height = 0;
+
+  function add(label: Pick<Entry, 'group'|'aspect'|'width'|'height'|'rank'|'cabinet'|'reveal'>) {
+    const entry = {...label, x:0, y:0, d:0, h:0, w:0, top:0};
+    entries.add(entry);
+    dirty = true;
+    return () => { entries.delete(entry); dirty = true; };
+  }
+
+  function update(camera: THREE.Camera, size: {width:number; height:number}, moving = false) {
+    if (!entries.size || size.height < 10 || size.width < 1) return false;
+    camera.updateWorldMatrix(true, false);
+    if (!dirty && !moving && width === size.width && height === size.height &&
+        view.equals(camera.matrixWorld) && projection.equals(camera.projectionMatrix)) return false;
+    view.copy(camera.matrixWorld);
+    projection.copy(camera.projectionMatrix);
+    width = size.width;
+    height = size.height;
+    dirty = moving;
     sight.update(camera.position);
     const columns=new Map<string,Entry[]>();
     const focal=size.height*camera.projectionMatrix.elements[5]/2;
@@ -135,11 +154,15 @@ export function NameplateLayout({room,children}:{room:RoomData;children:ReactNod
       if(last.top-first.top>last.y-first.y+8 && rows.length>1){
         const start=Math.max(first.h*.275,first.y-4);
         const end=Math.min(size.height-last.h*.275,last.y+4);
-        const scale=(end-start)/(last.top-first.top);
-        const base=first.top;
-        for(const row of rows){
-          row.top=start+(row.top-base)*scale;
-          if(row.rank<4)row.h*=scale;
+        // Clipping at a viewport edge can invert the proposed span. In that
+        // case keep the packed positions and avoid flipping every label.
+        if (end > start) {
+          const base = first.top;
+          const scale = (end - start) / (last.top - base);
+          for (const row of rows) {
+            row.top = start + (row.top - base) * scale;
+            if (row.rank < 4) row.h *= scale;
+          }
         }
       }
       for(const row of rows){
@@ -154,11 +177,18 @@ export function NameplateLayout({room,children}:{room:RoomData;children:ReactNod
            sight.blocked(owner,normal.copy(point).add(toEye)))continue;
         row.group.scale.set(row.w*metres,row.h*metres,1);
         row.group.position.copy(point.applyMatrix4(inverse.copy(row.group.parent!.matrixWorld).invert()));
-        row.reveal();
+        row.reveal?.();
         row.group.visible=true;
       }
     }
-  });
-  return <Plates.Provider value={entries}>{children}</Plates.Provider>;
+    return true;
+  }
+  return { add, update };
+}
+
+export function NameplateLayout({room, moving, children}:{room:RoomData; moving:boolean; children:ReactNode}) {
+  const layout = useMemo(() => createLabelLayout(room), [room]);
+  useFrame(({camera, size}) => { layout.update(camera, size, moving); });
+  return <Plates.Provider value={layout}>{children}</Plates.Provider>;
 }
 const inverse=new THREE.Matrix4();

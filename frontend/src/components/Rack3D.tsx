@@ -115,7 +115,6 @@ export default function Rack3D({
             onHoverDevice={onHoverDevice}
             opacity={opacity}
             allowDrag={allowManipulate}
-            dragMode="rack"
             rackHeightU={rack.heightU}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}

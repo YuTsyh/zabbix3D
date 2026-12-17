@@ -16,7 +16,7 @@ function index(data:Inventory) {
       add('rack/'+rack.id,rack);
       for(const d of mounted)add('device/'+d.id,d);
     }
-    for(const bag of snacks)add('bag/'+room.id+'/'+bag.id,bag);
+    for(const bag of snacks)add('bag/'+JSON.stringify([room.id,bag.id]),bag);
   }
   for(const model of data.assetModels)add('model/'+model.id,model);
   for(const {source,target,...wire} of data.connections)add('wire/'+wire.id,wire);

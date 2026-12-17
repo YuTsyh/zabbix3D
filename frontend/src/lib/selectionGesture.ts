@@ -10,11 +10,6 @@ export function acceptGestureDevicePick(
   lockedId: string | null,
   candidateId: string
 ): { accept: boolean; nextLockedId: string } {
-  if (lockedId == null) {
-    return { accept: true, nextLockedId: candidateId };
-  }
-  if (lockedId === candidateId) {
-    return { accept: true, nextLockedId: lockedId };
-  }
-  return { accept: false, nextLockedId: lockedId };
+  const nextLockedId = lockedId ?? candidateId;
+  return { accept: candidateId === nextLockedId, nextLockedId };
 }

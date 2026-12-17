@@ -964,4 +964,76 @@ test('Import/Export APIs (JSON only)', async (t) => {
     assert.equal((await prisma.appSetting.findUnique({where:{key:connection}}))?.value,'target-only');
     assert.deepStrictEqual(await prisma.deviceConnection.findMany(),[wire]);
   });
+  await t.test('legacy imports preserve omitted fields and roll back invalid placements or contracts', async () => {
+    const headers = { cookie: adminCookie };
+    const send = (payload: object) => app.inject({method:'POST', url:'/api/import/json', headers, payload});
+    const snapshot = async () => (await app.inject({url:'/api/export/json', headers})).json();
+    const model = { name: 'Property 2U', heightU: 2, type: 'SERVER' };
+    const inventory = (floor: object, rack: object, heightU = 8) => ({
+      assetModels: [model],
+      rooms: [{name:'Property room', devices:[{name:'Floor', assetModelName:model.name,...floor}],
+        racks:[{name:'Rack', heightU, devices:[
+          {name:'Base', assetModelName:model.name, uPosition:1},
+          {name:'Top', assetModelName:model.name, uPosition:6,...rack},
+        ]}]}],
+    });
+    for (const mode of ['replace','merge']) {
+      const result = await send({...inventory({}, {uPosition:'6'}), mode});
+      assert.equal(result.statusCode,200,'legacy files may encode a slot as a numeric string');
+      assert.equal((await snapshot()).rooms[0].racks[0].devices.find((d:any)=>d.name==='Top').uPosition,6);
+    }
+    const saved = {notes:'Keep', contractStartDate:'2026-02-01', contractEndDate:'2026-05-01', pinnedMetricKeys:['cpu']};
+    const first = await send({...inventory(saved,saved), mode:'replace'});
+    assert.equal(first.statusCode,200,first.body);
+    for (const patch of [{}, {notes:null}, {pinnedMetricKeys:[]}, {serviceMethod:' Field '}]) {
+      const before = await snapshot();
+      const result = await send(inventory(patch,patch));
+      assert.equal(result.statusCode,200,result.body);
+      const after = await snapshot();
+      const pair = (data:any) => [data.rooms[0].devices[0],data.rooms[0].racks[0].devices.find((d:any)=>d.name==='Top')];
+      for (const [i, device] of pair(after).entries()) {
+        const expected = {...pair(before)[i], ...patch};
+        if ('serviceMethod' in patch) expected.serviceMethod = 'Field';
+        if ('pinnedMetricKeys' in patch) expected.pinnedMetricKeys = null;
+        assert.deepStrictEqual(device, expected);
+      }
+    }
+    const checksum = (await snapshot()).checksum;
+    for (const mode of ['merge','replace']) {
+      for (const data of [
+        ...[0, 1, 2, 3.5, 8, 9].map(uPosition => inventory({notes:'rollback'}, {uPosition})),
+        ...[0, 4, 6, 7.5].map(h => inventory({notes:'rollback'}, {}, h)),
+        inventory({notes:'rollback'}, {contractEndDate:'2025-02-29'}),
+        inventory({contractStartDate:'2026-06-01', contractEndDate:'2026-02-01'}, {}),
+      ]) {
+        const result = await send({...data, mode});
+        assert.equal(result.statusCode,400,mode+' '+JSON.stringify(data)+' '+result.body);
+        assert.equal((await snapshot()).checksum,checksum);
+      }
+    }
+  });
+  await t.test('legacy cable endpoints remain distinct under separator characters and ambiguous names', async () => {
+    const headers = {cookie:adminCookie};
+    const model = {name:'Test switch',heightU:1,type:'SWITCH'};
+    const device = (id:string,name:string) => ({id,name,assetModelName:model.name});
+    for (const flip of [false,true]) {
+      const rooms = [
+        {name:'North::A',racks:[{name:'B',devices:[device('a|b','peer')]}],devices:[device('c','one')]},
+        {name:'North',racks:[{name:'A::B',devices:[device('a','peer')]}],devices:[device('b|c','two')]},
+      ];
+      if (flip) rooms.reverse();
+      const port = {sourcePort:'Port 1',targetPort:'Port 1'};
+      const connections = [
+        {...port,source:{room:'North::A',rack:'B',device:'peer'},targetDeviceId:'c'},
+        {...port,source:{room:'North',rack:'A::B',device:'peer'},targetDeviceId:'b|c'},
+        {...port,sourceDevice:'peer',targetDeviceId:'c',sourcePort:'Port 2'},
+      ];
+      const result = await app.inject({method:'POST',url:'/api/import/json',headers,
+        payload:{mode:'replace',assetModels:[model],rooms,connections}});
+      assert.equal(result.statusCode,200,result.body);
+      assert.equal(result.json().imported.skippedConnections,1);
+      const data = (await app.inject({url:'/api/export/json',headers})).json();
+      assert.deepEqual(data.connections.map((c:any)=>[c.sourceDeviceId,c.targetDeviceId]).sort(),[['a','b|c'],['a|b','c']]);
+    }
+  });
 });

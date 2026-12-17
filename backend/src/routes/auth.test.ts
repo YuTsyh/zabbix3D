@@ -224,14 +224,18 @@ test('auth routes', async (t) => {
     assert(!JSON.stringify(logs).includes(replacement) && !JSON.stringify(logs).includes(fixturePassword));
   });
 
-  await t.test('Role changes invalidate existing cookies for dashboard and admin logs', async () => {
+  await t.test('revoked cookies cannot read protected resources, regardless of the invalidated field', async () => {
     const user = await prisma.user.findUniqueOrThrow({
-      where: { username: 'admin' }, select: { id: true, username: true, role: true }
+      where: { username: 'admin' }, select: { id: true, username: true, role: true, sessionVersion: true }
     });
     const headers = { cookie: 'token=' + app.jwt.sign(user) };
-    await prisma.user.update({ where: { id: user.id }, data: { role: 'VIEWER' } });
-    for (const url of ['/api/auth/me', '/api/admin/system-logs', '/api/rooms']) {
-      assert.equal((await app.inject({ url, headers })).statusCode, 401);
+    const routes = ['/api/auth/me','/api/admin/system-logs','/api/admin/accounts','/api/rooms',
+      '/api/racks','/api/asset-models','/api/devices','/api/device-connections','/api/export/json',
+      '/api/guide/overrides','/api/status/overview','/api/sync/zabbix/status'];
+    const {id, ...original} = user;
+    for (const change of [{role:'VIEWER'}, {username:'renamed'}, {sessionVersion:user.sessionVersion+1}, {disabled:true}]) {
+      await prisma.user.update({where:{id}, data:{...original, disabled:false, ...change}});
+      for (const url of routes) assert.equal((await app.inject({url, headers})).statusCode, 401, url);
     }
   });
 });

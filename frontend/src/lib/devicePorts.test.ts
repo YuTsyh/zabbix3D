@@ -1,3 +1,5 @@
+import { Matrix4, Vector3 } from 'three';
+import { plugMatrices } from '../components/scene/SocketPanel';
 import { expect, test } from 'vitest';
 import { deviceDimensions, devicePort, hasDuplexFace, occupiedPorts, socketCenter, worldPort } from './devicePorts';
 import { buildCableControlPoints } from './cableGeometry';
@@ -75,6 +77,29 @@ test('both legacy layouts anchor each lead at the centre of its painted socket',
       expect(p.duplex).toBe(true);
       expect(p.x / d.width + .5).toBeCloseTo(socketCenter(i).u);
       expect(1 - p.y / d.height).toBeCloseTo(socketCenter(i).v);
+    }
+  }
+});
+
+test('instanced markers follow chassis rotation and elevation at every physical socket', () => {
+  for (const uPosition of [null, 1, 17]) {
+    const device = {...bank, uPosition};
+    const {height} = deviceDimensions(device);
+    const base = ((uPosition ?? 1) - 1) * .05;
+    for (let rotation = 0; rotation < 360; rotation += 15) {
+      const origin = {x: 1.3, y: 2.4, z: .22, rotation};
+      const chassis = new Matrix4().makeRotationY(rotation * Math.PI / 180)
+        .setPosition(origin.x, origin.z + base + height / 2, origin.y);
+      for (const name of ['Outlet 1', 'Outlet 12', 'Power Input 1']) {
+        const {body, ring} = plugMatrices(device, name);
+        const end = worldPort(device, name, origin);
+        const point = new Vector3(end.x, end.y, end.z);
+        const normal = new Vector3(end.outward.x, 0, end.outward.z);
+        const tip = new Vector3(0,.5,0).applyMatrix4(body).applyMatrix4(chassis);
+        const collar = new Vector3().applyMatrix4(ring).applyMatrix4(chassis);
+        expect(tip.distanceTo(point)).toBeLessThan(1e-9);
+        expect(collar.distanceTo(point.addScaledVector(normal,.0005))).toBeLessThan(1e-9);
+      }
     }
   }
 });

@@ -2,10 +2,10 @@ import type { ConnectionIndex } from '../../lib/connectionIndex';
 import { linkKind } from '../../lib/connectionGraph';
 import { useMemo, useState } from 'react';
 import { CableIcon, CloseIcon, LightningIcon, PowerIcon } from '../Icons';
-import {
-  listDevicesInRoom,
-  type PairPortType,
-} from '../../utils';
+import { listDevicesInRoom } from '../../utils';
+import { compatiblePeers, listAllPorts, neededPeerType, type PairPortType } from '../../lib/devicePorts';
+export { freePortsOfType, neededPeerType } from '../../lib/devicePorts';
+
 export type PairingSource = {
   deviceId: string;
   port: string;
@@ -14,36 +14,6 @@ export type PairingSource = {
 };
 
 type PortEntry = { name: string; type: PairPortType };
-
-function portCount(raw: unknown): number {
-  const n = typeof raw === 'number' ? raw : parseInt(String(raw ?? '0'), 10);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
-function listAllPorts(model: any): PortEntry[] {
-  const ports: PortEntry[] = [];
-  const inputs = portCount(model?.powerInputs);
-  const outlets = portCount(model?.powerOutlets);
-  const nets = portCount(model?.networkPorts);
-  for (let i = 1; i <= inputs; i++) {
-    ports.push({ name: `Power Input ${i}`, type: 'INPUT' });
-  }
-  for (let i = 1; i <= outlets; i++) {
-    ports.push({ name: `Outlet ${i}`, type: 'OUTLET' });
-  }
-  for (let i = 1; i <= nets; i++) {
-    ports.push({ name: `Port ${i}`, type: 'NET' });
-  }
-  return ports;
-}
-
-function findPortConnection(deviceId: string, port: string, connections: any[]) {
-  return (connections || []).find(
-    (c: any) =>
-      (c.sourceDeviceId === deviceId && c.sourcePort === port)
-      || (c.targetDeviceId === deviceId && c.targetPort === port)
-  );
-}
 
 function peerInfo(deviceId: string, conn: any) {
   if (conn.sourceDeviceId === deviceId) {
@@ -62,53 +32,12 @@ function peerInfo(deviceId: string, conn: any) {
   };
 }
 
-/** Compatible free port type needed on the peer. */
-export function neededPeerType(sourceType: PairPortType): PairPortType {
-  if (sourceType === 'INPUT') return 'OUTLET';
-  if (sourceType === 'OUTLET') return 'INPUT';
-  return 'NET';
-}
-
-export function freePortsOfType(device: any, type: PairPortType, connections: any[]): string[] {
-  if (!device?.assetModel) return [];
-  const used = new Set<string>();
-  for (const c of connections || []) {
-    if (c.sourceDeviceId === device.id && c.sourcePort) used.add(c.sourcePort);
-    if (c.targetDeviceId === device.id && c.targetPort) used.add(c.targetPort);
-  }
-  const model = device.assetModel;
-  const names: string[] = [];
-  if (type === 'INPUT') {
-    const nMax = portCount(model.powerInputs);
-    for (let i = 1; i <= nMax; i++) {
-      const n = `Power Input ${i}`;
-      if (!used.has(n)) names.push(n);
-    }
-  } else if (type === 'OUTLET') {
-    const nMax = portCount(model.powerOutlets);
-    for (let i = 1; i <= nMax; i++) {
-      const n = `Outlet ${i}`;
-      if (!used.has(n)) names.push(n);
-    }
-  } else {
-    const nMax = portCount(model.networkPorts);
-    for (let i = 1; i <= nMax; i++) {
-      const n = `Port ${i}`;
-      if (!used.has(n)) names.push(n);
-    }
-  }
-  return names;
-}
-
 /** Power: Outlet is always source; Input is target. Net: pairing side as source. */
 export function buildCreateArgs(
   pairing: PairingSource,
   peerId: string,
   peerPort: string
 ): { srcId: string; srcPort: string; tgtId: string; tgtPort: string } {
-  if (pairing.type === 'OUTLET') {
-    return { srcId: pairing.deviceId, srcPort: pairing.port, tgtId: peerId, tgtPort: peerPort };
-  }
   if (pairing.type === 'INPUT') {
     return { srcId: peerId, srcPort: peerPort, tgtId: pairing.deviceId, tgtPort: pairing.port };
   }
@@ -176,7 +105,15 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     onPinnedCableChange,
   } = props;
 
-  const deviceConns = connectionIndex.forDevice(selectedDevice.id).incident;
+  const connections = connectionIndex.forDevice(selectedDevice.id).incident;
+  const occupied = useMemo(() => {
+    const byPort = new Map<string, typeof connections[number]>();
+    for (const c of connections) {
+      if (c.sourcePort && c.sourceDeviceId === selectedDevice.id && !byPort.has(c.sourcePort)) byPort.set(c.sourcePort, c);
+      if (c.targetPort && c.targetDeviceId === selectedDevice.id && !byPort.has(c.targetPort)) byPort.set(c.targetPort, c);
+    }
+    return byPort;
+  }, [selectedDevice.id, connections]);
 
   // Prefer nested model; fall back to top-level counts if assetModel missing fields
   const ports = useMemo(() => {
@@ -188,7 +125,8 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     });
   }, [selectedDevice]);
 
-  const roomDevices = useMemo(() => {
+  const pairingTargets = useMemo(() => {
+    if (!pairingSource || pairingSource.deviceId !== selectedDevice.id) return [];
     const room = selectedRoom
       || rooms.find((r: any) =>
         (r.devices || []).some((d: any) => d.id === selectedDevice.id)
@@ -197,29 +135,17 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
         )
       );
     if (!room) return [];
-    return listDevicesInRoom(room);
-  }, [selectedRoom, rooms, selectedDevice.id]);
+    const roomDevices = listDevicesInRoom(room);
+    return compatiblePeers(roomDevices, pairingSource, connectionIndex).map(({ device: d, freePorts }) => ({
+      id: d.id, name: d.name as string, freePorts,
+      place: d.placement === 'FLOOR'
+        ? (language === 'zh' ? '地板' : 'Floor')
+        : [d.rackName, d.uPosition != null ? `U${d.uPosition}` : ''].filter(Boolean).join(' '),
+    }));
+  }, [pairingSource, selectedDevice.id, selectedRoom, rooms, connectionIndex, language]);
 
-  /** Devices with at least one free port compatible with current pairing. */
-  const pairingTargets = useMemo(() => {
-    if (!pairingSource) return [];
-    const peerType = neededPeerType(pairingSource.type);
-    return roomDevices.flatMap((d: any) => {
-      if (!d.id || d.id === pairingSource.deviceId) return [];
-      const free = freePortsOfType(d, peerType, connectionIndex.forDevice(d.id).incident);
-      if (free.length === 0) return [];
-      const place =
-        d.placement === 'FLOOR'
-          ? (language === 'zh' ? '地板' : 'Floor')
-          : [d.rackName, d.uPosition != null ? `U${d.uPosition}` : ''].filter(Boolean).join(' ');
-      return [{ id: d.id, name: d.name as string, place, freePorts: free }];
-    });
-  }, [pairingSource, roomDevices, connectionIndex, language]);
-
-  const isPairingHere =
-    pairingSource != null && pairingSource.deviceId === selectedDevice.id;
-  const isPairingPeer =
-    pairingSource != null && pairingSource.deviceId !== selectedDevice.id;
+  const isPairingHere = pairingSource != null && pairingSource.deviceId === selectedDevice.id;
+  const isPairingPeer = pairingSource != null && !isPairingHere;
 
   const startPair = (port: PortEntry) => {
     // Peer device during connect mode: never start a new pair (would replace A→B and look like "reset")
@@ -280,7 +206,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
       ? ports.filter(
         (p) =>
           p.type === needType
-          && !findPortConnection(selectedDevice.id, p.name, deviceConns)
+          && !occupied.has(p.name)
       ).length
       : 0;
 
@@ -405,7 +331,6 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
   ) : null;
 
   const [showFree, setShowFree] = useState(false);
-  const occupied = new Set(deviceConns.map(c => peerInfo(selectedDevice.id, c).localPort));
   const freeCount = ports.filter(port => !occupied.has(port.name)).length;
   const canFold = !pairingSource && freeCount > 0 && freeCount < ports.length;
   if (ports.length === 0) {
@@ -438,7 +363,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
             return aFin - bFin;
           })
           .map((port) => {
-          const conn = findPortConnection(selectedDevice.id, port.name, deviceConns);
+          const conn = occupied.get(port.name);
           const isActivePair =
             pairingSource != null
             && pairingSource.deviceId === selectedDevice.id
@@ -540,7 +465,8 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                       }}
                       data-tour="cable-connection" data-wire={conn.id} aria-pressed={pinned}
                       title={language === 'zh' ? '點一下在 3D 固定高亮' : 'Pin highlight in 3D'}
-                      onClick={() => onPinnedCableChange(pinned ? null : conn.id)}
+                      disabled={!conn.id}
+                      onClick={() => onPinnedCableChange(pinned ? null : conn.id ?? null)}
                     >
                       <div style={{ fontWeight: 600 }}>
                         {direction} {peer.peerName} · {peer.peerPort}
@@ -573,7 +499,8 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                         padding: 2,
                       }}
                       title={language === 'zh' ? '解除線路' : 'Remove cable'}
-                      onClick={() => { void onDeleteConnection(conn.id); }}
+                      disabled={!conn.id}
+                      onClick={() => { if (conn.id) void onDeleteConnection(conn.id); }}
                     >
                       <CloseIcon size={10} />
                     </button>)}

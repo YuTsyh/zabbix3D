@@ -87,3 +87,24 @@ test('long pulls reach all corners and the lamp uses a label without a tooltip',
     expect(lamp.getAttribute('aria-pressed')).not.toBe(previous);
   }
 });
+
+test('long pulls in every direction toggle exactly once and cancelled pulls never toggle', () => {
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  vi.stubGlobal('matchMedia', () => ({matches:true}));
+  render(<ThemeProvider><PendantLamp /></ThemeProvider>);
+  const lamp = screen.getByRole('button');
+  for (const cancel of [true,false]) for (const distance of [70,200,800]) {
+    for (let step=0; step<12; step++) {
+      const angle = step*Math.PI/6;
+      const end = {clientX:500+distance*Math.cos(angle), clientY:400+distance*Math.sin(angle)};
+      const previous = lamp.getAttribute('aria-pressed') === 'true';
+      fireEvent.pointerDown(lamp, {clientX:500,clientY:400});
+      fireEvent.pointerMove(lamp, end);
+      expect(lamp).toHaveAttribute('aria-pressed',String(previous));
+      if (cancel) fireEvent.pointerCancel(lamp);
+      else fireEvent.pointerUp(lamp, end);
+      fireEvent.click(lamp, {detail:1});
+      expect(lamp).toHaveAttribute('aria-pressed',String(cancel ? previous : !previous));
+    }
+  }
+});

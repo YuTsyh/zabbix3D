@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { splitHostIds } from '../utils/hostIds';
+import { indexDeviceConnections } from '../lib/connectionIndex';
 import { cableHistory } from './useDeviceConnections';
 
 // Connection uniqueness is enforced on the API; this file keeps host-id helpers
@@ -38,4 +39,50 @@ test('cable replay shares recreated IDs and refuses to advance after failed dele
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('scene lookup agrees with ordered source or target selection for all pairs and self loops', () => {
+  for (let n=1; n<=12; n++) {
+    const ids = Array.from({length:n},(_,i)=>String(i));
+    const rows = ids.flatMap(sourceDeviceId => ids.map(targetDeviceId => ({sourceDeviceId,targetDeviceId})));
+    for (const snapshot of [rows, rows.slice().reverse(), rows.slice(2)]) {
+      const index = indexDeviceConnections(snapshot);
+      for (const id of [...ids, 'missing']) {
+        const connected = snapshot.filter(c=>c.sourceDeviceId===id || c.targetDeviceId===id);
+        expect(index.forDevice(id).incident).toEqual(connected);
+        expect(index.forDevice(id)).toMatchObject({
+          inbound: snapshot.filter(c=>c.targetDeviceId===id),
+          outbound: snapshot.filter(c=>c.sourceDeviceId===id),
+        });
+      }
+    }
+  }
+});
+
+test('retries always delete the most recently recreated cable across repeated undo and redo', async () => {
+  const id = {current:'first'};
+  const refs = new Map([[id.current,id]]);
+  let sequence = 0, fails = 0;
+  const deleted: string[] = [];
+  const action = cableHistory('create',id,{},refs,async () => {});
+  vi.stubGlobal('fetch', async (url:string,init:RequestInit) => {
+    if (init.method==='POST') return Response.json({id:'replacement/'+(++sequence)});
+    deleted.push(url);
+    return fails-- > 0 ? Response.json({error:'Conflict'},{status:409}) : Response.json({});
+  });
+  try {
+    for (let i=0;i<16;i++) {
+      const expected = i ? 'replacement/'+i : 'first';
+      fails = i%4;
+      while (fails>0) {
+        await expect(action.undo()).rejects.toThrow('Conflict');
+        expect([...refs.keys()]).toEqual([expected]);
+      }
+      await action.undo();
+      expect(deleted.splice(0)).toEqual(Array(i%4+1).fill('/api/device-connections/'+encodeURIComponent(expected)));
+      expect(refs.size).toBe(0);
+      await action.redo();
+      expect([...refs.keys()]).toEqual(['replacement/'+(i+1)]);
+    }
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -16,19 +16,19 @@ export function validateRackPlacement(
   rackHeightU: number,
   devices: ReadonlyArray<PlacementDevice>,
 ): void {
-  if (!Number.isInteger(rackHeightU) || rackHeightU < 1) {
+  if (!Number.isSafeInteger(rackHeightU) || rackHeightU < 1) {
     throw new RackPlacementError(`invalid heightU for rack '${rackName}'`);
   }
 
   const placed = devices
     .map((device) => ({
       ...device,
-      end: device.uPosition + device.heightU - 1,
+      end: device.uPosition - 1 + device.heightU,
     }))
     .sort((a, b) => a.uPosition - b.uPosition);
 
   for (const device of placed) {
-    if (!Number.isInteger(device.uPosition) || !Number.isInteger(device.heightU) || device.heightU < 1 || device.uPosition < 1 || device.end > rackHeightU) {
+    if (!Number.isSafeInteger(device.uPosition) || !Number.isSafeInteger(device.heightU) || device.heightU < 1 || device.uPosition < 1 || device.end > rackHeightU) {
       throw new RackPlacementError(
         `device '${device.name}' is out of bounds for rack '${rackName}'`,
       );

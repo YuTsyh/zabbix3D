@@ -73,7 +73,7 @@ export function enrichDeviceWithStatus<T extends {
     let parsed: any = { ...DEFAULT_UNKNOWN_METRICS };
     let status: StatusSeverity = 'UNKNOWN';
     if (c) {
-      status = (c.status as StatusSeverity) || 'UNKNOWN';
+      status = Object.hasOwn(SEVERITY_RANK, c.status) ? c.status as StatusSeverity : 'UNKNOWN';
       try {
         parsed = JSON.parse(c.metrics);
         if (hId.startsWith('demo:')) parsed = demoMetrics(hId, parsed);
@@ -137,13 +137,9 @@ export function enrichDeviceWithStatus<T extends {
     };
   }
 
-  let finalStatus: StatusSeverity = 'OK';
-  let anyKnown = false;
-  for (const h of linkedHosts) {
-    if (h.status !== 'UNKNOWN') anyKnown = true;
-    finalStatus = resolveStatusSeverity(finalStatus, h.status as StatusSeverity);
-  }
-  if (!anyKnown) finalStatus = 'UNKNOWN';
+  const finalStatus = linkedHosts.reduce<StatusSeverity>(
+    (status, host) => resolveStatusSeverity(status, host.status), 'OK',
+  );
 
   const primary = linkedHosts[0];
   const mainMetrics = primary?.metrics || DEFAULT_UNKNOWN_METRICS;
@@ -159,13 +155,12 @@ export function enrichDeviceWithStatus<T extends {
   }
 
   // Merge problems from all hosts (dedupe by name+clock when present)
-  const problemKey = (p: any) => `${p?.name || ''}|${p?.clock ?? ''}|${p?.eventid ?? ''}`;
   const allProblems: any[] = [];
   const seen = new Set<string>();
   for (const h of linkedHosts) {
     const list = Array.isArray(h.metrics?.problems) ? h.metrics.problems : [];
     for (const p of list) {
-      const k = h.hostId + '|' + problemKey(p);
+      const k = JSON.stringify([h.hostId, p?.name || '', p?.clock ?? '', p?.eventid ?? '']);
       if (seen.has(k)) continue;
       seen.add(k);
       allProblems.push({ ...p, _hostId: h.hostId, _hostName: h.hostName });

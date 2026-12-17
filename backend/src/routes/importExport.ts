@@ -2,7 +2,7 @@ import { aliasPrefix } from '../services/interfaceAliases.js';
 import { reconcileBags } from '../services/snackLayout.js';
 import { randomUUID } from 'node:crypto';
 import { isPose, readSnacks, snackPrefix, type Snack } from '../utils/kuai.js';
-import { RackPlacementError, validateRackPlacement, validateStoredRacks, type PlacementDevice } from '../utils/rackPlacement.js';
+import { RackPlacementError, validateRackPlacement, validateStoredRacks } from '../utils/rackPlacement.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
@@ -29,40 +29,8 @@ function trimStr(v: unknown): string {
   return v == null ? '' : String(v).trim();
 }
 
-function normalizeRackName(rack: string | null | undefined): string | null {
-  const t = trimStr(rack);
-  return t.length === 0 ? null : t;
-}
-
-function roomKey(name: string): string {
+function normalizedName(name: unknown): string {
   return trimStr(name).toLowerCase();
-}
-
-/** Case-insensitive stable key for room/rack/device lookup during cable restore */
-function deviceKey(roomName: string, rackName: string | null | undefined, deviceName: string): string {
-  const room = trimStr(roomName).toLowerCase();
-  const device = trimStr(deviceName).toLowerCase();
-  const rack = normalizeRackName(rackName);
-  const rackPart = rack ? rack.toLowerCase() : '__FLOOR__';
-  return `${room}::${rackPart}::${device}`;
-}
-
-function resolveDeviceRoomName(device: {
-  room?: { name: string } | null;
-  rack?: { name: string; room?: { name: string } | null } | null;
-}): string | null {
-  return device.room?.name || device.rack?.room?.name || null;
-}
-
-function notesForCreate(raw: unknown): string | null {
-  if (raw == null) return null;
-  const s = String(raw).trim();
-  return s.length === 0 ? null : s;
-}
-
-/** Accept export field as string[] or legacy JSON string; store as JSON string | null */
-function pinnedKeysForWrite(raw: unknown): string | null {
-  return serializePinnedMetricKeys(raw);
 }
 
 /** Only accept non-empty string ids from export payloads */
@@ -72,12 +40,7 @@ function exportId(raw: unknown): string | undefined {
 }
 
 function asFiniteNumber(raw: unknown, fallback: number): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw === 'string' && raw.trim() !== '') {
-    const n = Number(raw);
-    if (Number.isFinite(n)) return n;
-  }
-  return fallback;
+  return asOptionalFinite(raw) ?? fallback;
 }
 
 function asOptionalFinite(raw: unknown): number | null | undefined {
@@ -169,246 +132,53 @@ export default async function importExportRoutes(app: FastifyInstance) {
     }
 
     try {
-      // Preserve name matching and inherited heights while avoiding a DB round
-      // trip for every model. Placement is revalidated in the write transaction.
-      const storedModelHeights = new Map((data.assetModels.length || mode === 'merge'
-        ? await prisma.assetModel.findMany({ select: { name: true, heightU: true } })
-        : []).map(model => [model.name, model.heightU]));
-      const importedModelHeights = new Map<string, number>();
+      const modelHeights = new Map<string, number>();
+      const stored = new Map((await prisma.assetModel.findMany({select: {name:true, heightU:true}}))
+        .map(model => [model.name, model.heightU]));
       for (const model of data.assetModels) {
-        if (!model?.name || typeof model.name !== 'string' || model.name.trim().length === 0) {
-          return reply.code(400).send({ error: 'Invalid import: asset model name must be a non-empty string' });
+        if (typeof model?.name !== 'string' || !model.name.trim()) {
+          throw new RackPlacementError('asset model name must be a non-empty string');
         }
-        const name = trimStr(model.name);
-        const heightU = asFiniteNumber(model.heightU, storedModelHeights.get(name) ?? 2);
-        if (!Number.isInteger(heightU) || heightU < 1) {
-          return reply.code(400).send({ error: `Invalid import: invalid heightU for asset model '${name}'` });
+        const name = model.name.trim();
+        const height = asFiniteNumber(model.heightU, stored.get(name) ?? 2);
+        if (!Number.isSafeInteger(height) || height < 1) {
+          throw new RackPlacementError(`invalid heightU for asset model '${name}'`);
         }
-        importedModelHeights.set(name, heightU);
+        modelHeights.set(name, height);
       }
 
-      const modelHeightByName = mode === 'merge' ? storedModelHeights : new Map<string, number>();
-      for (const [name, heightU] of importedModelHeights) modelHeightByName.set(name, heightU);
-
-      for (const roomData of data.rooms) {
-        if (!roomData?.name || typeof roomData.name !== 'string' || roomData.name.trim().length === 0) {
-          return reply.code(400).send({ error: 'Invalid import: room name must be a non-empty string' });
+      // Validate raw values before integer coercion. Only the transaction knows the
+      // final occupants of a merged rack (moves and resized models can affect peers).
+      function checkDevice(device: any) {
+        if (mode !== 'replace') return;
+        const name = trimStr(device?.name);
+        if (!name) throw new RackPlacementError('device name must be a non-empty string');
+        if (!modelHeights.has(trimStr(device.assetModelName || device.assetModel))) {
+          throw new RackPlacementError(`unknown asset model for device '${name}'`);
         }
-        for (const deviceData of roomData.devices || []) {
+        normalizeAndValidateContract(device);
+      }
+      for (const room of data.rooms) {
+        if (typeof room?.name !== 'string' || !room.name.trim()) {
+          throw new RackPlacementError('room name must be a non-empty string');
+        }
+        for (const device of room.devices || []) checkDevice(device);
+        for (const rack of room.racks || []) {
+          const height = asFiniteNumber(rack.heightU, 42);
+          const name = trimStr(rack.name) || 'Rack';
+          if (!Number.isSafeInteger(height) || height < 1) throw new RackPlacementError(`invalid heightU for rack '${name}'`);
+          for (const device of rack.devices || []) {
+            checkDevice(device);
+            const position = asFiniteNumber(device.uPosition ?? 1, NaN);
+            if (!Number.isSafeInteger(position) || position < 1) {
+              throw new RackPlacementError(`uPosition must be a positive integer for device '${device.name}'`);
+            }
+          }
           if (mode === 'replace') {
-            const name = trimStr(deviceData?.name);
-            const modelName = trimStr(deviceData?.assetModelName || deviceData?.assetModel);
-            if (!name) return reply.code(400).send({ error: 'Invalid import: device name must be a non-empty string' });
-            if (!modelName || !modelHeightByName.has(modelName)) {
-              return reply.code(400).send({ error: `Invalid import: unknown asset model for device '${name}'` });
-            }
-          }
-        }
-        for (const rackData of roomData.racks || []) {
-          for (const deviceData of rackData.devices || []) {
-            const deviceName = trimStr(deviceData?.name);
-            const modelName = trimStr(deviceData?.assetModelName || deviceData?.assetModel);
-            if (mode === 'replace' && !deviceName) {
-              return reply.code(400).send({ error: 'Invalid import: device name must be a non-empty string' });
-            }
-            if (mode === 'replace' && (!modelName || !modelHeightByName.has(modelName))) {
-              return reply.code(400).send({ error: `Invalid import: unknown asset model for device '${deviceName}'` });
-            }
-            if (
-              deviceData.uPosition !== undefined
-              && deviceData.uPosition !== null
-              && (!Number.isInteger(deviceData.uPosition) || deviceData.uPosition < 1)
-            ) {
-              return reply.code(400).send({
-                error: `Invalid import: uPosition must be a positive integer for device '${deviceData.name}'`,
-              });
-            }
-          }
-
-          if (mode === 'replace') {
-            const rackHeightU = asFiniteNumber(rackData.heightU, 42);
-            validateRackPlacement(
-              trimStr(rackData.name) || 'Rack',
-              rackHeightU,
-              (rackData.devices || []).map((deviceData: any) => ({
-                id: exportId(deviceData.id),
-                name: trimStr(deviceData.name),
-                uPosition: asFiniteNumber(deviceData.uPosition, 1),
-                heightU: modelHeightByName.get(trimStr(deviceData.assetModelName || deviceData.assetModel))!,
-              })),
-            );
-          }
-        }
-      }
-
-      if (mode === 'merge') {
-        const existingRooms = await prisma.room.findMany();
-        const existingRacks = await prisma.rack.findMany({
-          include: { room: true },
-        });
-        const existingDevices = await prisma.device.findMany({
-          include: { assetModel: true },
-        });
-
-        interface PlannedRack {
-          key: string;
-          id?: string;
-          roomKey: string;
-          name: string;
-          heightU: number;
-        }
-
-        interface PlannedDevice extends PlacementDevice {
-          key: string;
-          rackKey: string | null;
-          modelName: string;
-        }
-
-        const plannedRacks = new Map<string, PlannedRack>();
-        const rackKeyById = new Map<string, string>();
-        const rackKeyByRoomAndName = new Map<string, string>();
-        const roomPlanKeyById = new Map(existingRooms.map((room) => [room.id, room.id]));
-        const roomPlanKeyByName = new Map(existingRooms.map((room) => [roomKey(room.name), room.id]));
-
-        for (const rack of existingRacks) {
-          const key = rack.id;
-          plannedRacks.set(key, {
-            key,
-            id: rack.id,
-            roomKey: rack.roomId,
-            name: rack.name,
-            heightU: rack.heightU,
-          });
-          rackKeyById.set(rack.id, key);
-          rackKeyByRoomAndName.set(`${rack.roomId}::${rack.name}`, key);
-        }
-
-        const plannedDevices = new Map<string, PlannedDevice>();
-        for (const device of existingDevices) {
-          plannedDevices.set(device.id, {
-            key: device.id,
-            id: device.id,
-            name: device.name,
-            rackKey: device.rackId ? rackKeyById.get(device.rackId) ?? null : null,
-            uPosition: device.uPosition ?? 1,
-            modelName: device.assetModel.name,
-            heightU: modelHeightByName.get(device.assetModel.name) ?? device.assetModel.heightU,
-          });
-        }
-
-        const findPlannedDevice = (
-          deviceData: any,
-          targetRackKey: string | null,
-          targetRoomKey: string,
-        ): PlannedDevice | undefined => {
-          const id = exportId(deviceData.id);
-          if (id) {
-            const byId = plannedDevices.get(id);
-            if (byId) return byId;
-          }
-          const name = trimStr(deviceData.name);
-          if (!name) return undefined;
-          return [...plannedDevices.values()].find((device) => {
-            if (device.name !== name || device.rackKey !== targetRackKey) return false;
-            if (targetRackKey) return true;
-            const current = existingDevices.find((candidate) => candidate.id === device.id);
-            return current?.roomId === targetRoomKey;
-          });
-        };
-
-        for (let roomIndex = 0; roomIndex < data.rooms.length; roomIndex++) {
-          const roomData = data.rooms[roomIndex];
-          const roomExportId = exportId(roomData.id);
-          const roomName = trimStr(roomData.name);
-          const roomPlanKey =
-            (roomExportId ? roomPlanKeyById.get(roomExportId) : undefined)
-            ?? roomPlanKeyByName.get(roomKey(roomName))
-            ?? `__new_room_${roomIndex}`;
-
-          if (roomExportId) roomPlanKeyById.set(roomExportId, roomPlanKey);
-          roomPlanKeyByName.set(roomKey(roomName), roomPlanKey);
-
-          for (const deviceData of roomData.devices || []) {
-            const existing = findPlannedDevice(deviceData, null, roomPlanKey);
-            if (!existing) continue;
-            const modelName = trimStr(deviceData.assetModelName || deviceData.assetModel) || existing.modelName;
-            plannedDevices.set(existing.key, {
-              ...existing,
-              name: trimStr(deviceData.name) || existing.name,
-              rackKey: null,
-              modelName,
-              heightU: modelHeightByName.get(modelName) ?? existing.heightU,
-            });
-          }
-
-          for (let rackIndex = 0; rackIndex < (roomData.racks || []).length; rackIndex++) {
-            const rackData = roomData.racks[rackIndex];
-            const rackExportId = exportId(rackData.id);
-            const rackName = trimStr(rackData.name) || 'Rack';
-            const rackKeyFromId = rackExportId ? rackKeyById.get(rackExportId) : undefined;
-            const rackFromId = rackKeyFromId ? plannedRacks.get(rackKeyFromId) : undefined;
-            const existingRackKey = rackFromId?.roomKey === roomPlanKey
-              ? rackKeyFromId
-              : rackKeyByRoomAndName.get(`${roomPlanKey}::${rackName}`);
-            const rackPlanKey = existingRackKey ?? `__new_rack_${roomIndex}_${rackIndex}`;
-            const existingRack = existingRackKey ? plannedRacks.get(existingRackKey) : undefined;
-            const rackHeightU = asFiniteNumber(rackData.heightU, existingRack?.heightU ?? 42);
-
-            if (!Number.isInteger(rackHeightU) || rackHeightU < 1) {
-              throw new RackPlacementError(`invalid heightU for rack '${rackName}'`);
-            }
-
-            plannedRacks.set(rackPlanKey, {
-              key: rackPlanKey,
-              id: existingRack?.id ?? rackExportId,
-              roomKey: roomPlanKey,
-              name: rackName,
-              heightU: rackHeightU,
-            });
-            if (rackExportId) rackKeyById.set(rackExportId, rackPlanKey);
-            rackKeyByRoomAndName.set(`${roomPlanKey}::${rackName}`, rackPlanKey);
-
-            for (let deviceIndex = 0; deviceIndex < (rackData.devices || []).length; deviceIndex++) {
-              const deviceData = rackData.devices[deviceIndex];
-              const name = trimStr(deviceData.name);
-              const modelName = trimStr(deviceData.assetModelName || deviceData.assetModel);
-              const heightU = modelHeightByName.get(modelName);
-              if (!name || !heightU) continue;
-
-              const existing = findPlannedDevice(deviceData, rackPlanKey, roomPlanKey);
-              const key = existing?.key ?? exportId(deviceData.id) ?? `__new_device_${roomIndex}_${rackIndex}_${deviceIndex}`;
-              plannedDevices.set(key, {
-                key,
-                id: existing?.id ?? exportId(deviceData.id),
-                name,
-                rackKey: rackPlanKey,
-                uPosition: deviceData.uPosition !== undefined
-                  ? asFiniteNumber(deviceData.uPosition, 1)
-                  : existing?.uPosition ?? 1,
-                modelName,
-                heightU,
-              });
-            }
-          }
-        }
-
-        for (const rack of plannedRacks.values()) {
-          const devices = [...plannedDevices.values()]
-            .filter((device) => device.rackKey === rack.key)
-            .map(({ id, name, uPosition, heightU }) => ({ id, name, uPosition, heightU }));
-          validateRackPlacement(rack.name, rack.heightU, devices);
-        }
-      }
-
-      if (mode === 'replace') {
-        for (const roomData of data.rooms) {
-          for (const deviceData of roomData.devices || []) {
-            normalizeAndValidateContract(deviceData);
-          }
-          for (const rackData of roomData.racks || []) {
-            for (const deviceData of rackData.devices || []) {
-              normalizeAndValidateContract(deviceData);
-            }
+            validateRackPlacement(name, height, (rack.devices || []).map((d: any) => ({
+              name: trimStr(d.name), uPosition: asFiniteNumber(d.uPosition, 1),
+              heightU: modelHeights.get(trimStr(d.assetModelName || d.assetModel))!,
+            })));
           }
         }
       }
@@ -423,53 +193,27 @@ export default async function importExportRoutes(app: FastifyInstance) {
           await tx.room.deleteMany({});
         }
 
-        // ── Asset models (match by name; name is unique) ──
-        const modelMap = new Map<string, string>(); // name → id
+        const modelMap = new Map<string, string>();
         for (const model of data.assetModels) {
           const name = trimStr(model.name);
-          const existing = await tx.assetModel.findFirst({ where: { name } });
-          if (existing) {
-            await tx.assetModel.update({
-              where: { id: existing.id },
-              data: {
-                type: model.type ?? existing.type,
-                heightU: model.heightU ?? existing.heightU,
-                glbPath: model.glbPath !== undefined ? model.glbPath : existing.glbPath,
-                authorAttribution:
-                  model.authorAttribution !== undefined
-                    ? model.authorAttribution
-                    : existing.authorAttribution,
-                width: model.width !== undefined ? model.width : existing.width,
-                depth: model.depth !== undefined ? model.depth : existing.depth,
-                height: model.height !== undefined ? model.height : existing.height,
-                powerInputs: model.powerInputs !== undefined ? model.powerInputs : existing.powerInputs,
-                powerOutlets:
-                  model.powerOutlets !== undefined ? model.powerOutlets : existing.powerOutlets,
-                networkPorts:
-                  model.networkPorts !== undefined ? model.networkPorts : existing.networkPorts,
-                portLayout: model.portLayout !== undefined ? model.portLayout : existing.portLayout,
-              },
-            });
-            modelMap.set(name, existing.id);
-          } else {
-            const created = await tx.assetModel.create({
-              data: {
-                name,
-                type: model.type || 'SERVER',
-                heightU: model.heightU || 2,
-                glbPath: model.glbPath || null,
-                authorAttribution: model.authorAttribution || null,
-                width: model.width !== undefined ? model.width : 0.6,
-                depth: model.depth !== undefined ? model.depth : 0.8,
-                height: model.height !== undefined ? model.height : 1.8,
-                powerInputs: model.powerInputs !== undefined ? model.powerInputs : 1,
-                powerOutlets: model.powerOutlets !== undefined ? model.powerOutlets : 0,
-                networkPorts: model.networkPorts !== undefined ? model.networkPorts : 0,
-                portLayout: model.portLayout ?? null,
-              },
-            });
-            modelMap.set(name, created.id);
-          }
+          const fields = {
+            width: model.width, depth: model.depth, height: model.height,
+            powerInputs: model.powerInputs, powerOutlets: model.powerOutlets,
+            networkPorts: model.networkPorts, portLayout: model.portLayout,
+          };
+          const saved = await tx.assetModel.upsert({
+            where: { name },
+            update: {
+              ...fields, type: model.type ?? undefined, heightU: asOptionalFinite(model.heightU) ?? undefined,
+              glbPath: model.glbPath, authorAttribution: model.authorAttribution,
+            },
+            create: {
+              ...fields, name, type: model.type || 'SERVER', heightU: asFiniteNumber(model.heightU, 2),
+              glbPath: model.glbPath || null, authorAttribution: model.authorAttribution || null,
+            },
+            select: { id: true },
+          });
+          modelMap.set(name, saved.id);
         }
 
         let roomsCreated = 0;
@@ -486,44 +230,10 @@ export default async function importExportRoutes(app: FastifyInstance) {
 
         /** export device id → db device id (1:1 when ids preserved) */
         const deviceIdMap = new Map<string, string>();
-        /** room::rack::name → device id */
-        const deviceIdByKey = new Map<string, string>();
-
-        const registerDevice = (
-          exportDeviceId: string | undefined,
-          roomName: string,
-          rackName: string | null,
-          name: string,
-          dbId: string,
-        ) => {
-          deviceIdByKey.set(deviceKey(roomName, rackName, name), dbId);
-          if (exportDeviceId) deviceIdMap.set(exportDeviceId, dbId);
-          // Always self-map current id
-          deviceIdMap.set(dbId, dbId);
-        };
 
         // Dedupe rooms in payload by id first, else by name (case-insensitive)
         const roomsSeenById = new Set<string>();
         const roomsSeenByName = new Set<string>();
-        const roomsToImport: any[] = [];
-        for (const roomData of data.rooms || []) {
-          const rid = exportId(roomData?.id);
-          const rname = roomKey(roomData?.name);
-          if (!rname) continue;
-          if (rid && roomsSeenById.has(rid)) continue;
-          if (!rid && roomsSeenByName.has(rname)) continue;
-          if (rid) roomsSeenById.add(rid);
-          roomsSeenByName.add(rname);
-          roomsToImport.push(roomData);
-        }
-
-        /** Never fall back to an arbitrary model — wrong U-height/ports break cabling. */
-        const resolveAssetModelId = (deviceData: any): string | undefined => {
-          const modelName = trimStr(deviceData.assetModelName || deviceData.assetModel);
-          if (!modelName) return undefined;
-          return modelMap.get(modelName);
-        };
-
         const noteSkippedDevice = (deviceData: any, reason: string) => {
           skippedDevices++;
           if (skipDeviceSamples.length < 8) {
@@ -535,59 +245,29 @@ export default async function importExportRoutes(app: FastifyInstance) {
           }
         };
 
-        for (const roomData of roomsToImport) {
+        for (const roomData of data.rooms) {
           const roomName = trimStr(roomData.name);
           const roomExportId = exportId(roomData.id);
-          let room: { id: string; name: string };
+          const key = normalizedName(roomName);
+          if (roomExportId ? roomsSeenById.has(roomExportId) : roomsSeenByName.has(key)) continue;
+          if (roomExportId) roomsSeenById.add(roomExportId);
+          roomsSeenByName.add(key);
 
-          // Match existing: id → name (case-insensitive)
-          let existingRoom =
-            roomExportId
-              ? await tx.room.findUnique({ where: { id: roomExportId } })
-              : null;
-          if (!existingRoom && mode === 'merge') {
-            const allRooms = await tx.room.findMany();
-            existingRoom =
-              allRooms.find((r) => roomKey(r.name) === roomKey(roomName)) || null;
-          }
-
-          if (existingRoom && mode === 'merge') {
-            room = await tx.room.update({
-              where: { id: existingRoom.id },
-              data: {
-                name: roomName,
-                width: asFiniteNumber(roomData.width, existingRoom.width),
-                depth: asFiniteNumber(roomData.depth, existingRoom.depth),
-                height: asFiniteNumber(roomData.height, existingRoom.height),
-              },
-            });
-            roomsUpdated++;
-          } else if (existingRoom && mode === 'replace') {
-            // After wipe, existingRoom by id should only happen if we re-import same id
-            // within one transaction after create — shouldn't hit. Still safe path:
-            room = await tx.room.update({
-              where: { id: existingRoom.id },
-              data: {
-                name: roomName,
-                width: asFiniteNumber(roomData.width, 10),
-                depth: asFiniteNumber(roomData.depth, 8),
-                height: asFiniteNumber(roomData.height, 3),
-              },
-            });
-            roomsUpdated++;
-          } else {
-            // Create with preserved export id when possible
-            room = await tx.room.create({
-              data: {
-                ...(roomExportId ? { id: roomExportId } : {}),
-                name: roomName,
-                width: asFiniteNumber(roomData.width, 10),
-                depth: asFiniteNumber(roomData.depth, 8),
-                height: asFiniteNumber(roomData.height, 3),
-              },
-            });
-            roomsCreated++;
-          }
+          const existingRoom = mode === 'merge'
+            ? (roomExportId && await tx.room.findUnique({where:{id:roomExportId}})) ||
+              (await tx.room.findMany()).find(r => normalizedName(r.name) === key)
+            : null;
+          const dimensions = {
+            name: roomName,
+            width: asFiniteNumber(roomData.width, existingRoom?.width ?? 10),
+            depth: asFiniteNumber(roomData.depth, existingRoom?.depth ?? 8),
+            height: asFiniteNumber(roomData.height, existingRoom?.height ?? 3),
+          };
+          const room = existingRoom
+            ? await tx.room.update({where:{id:existingRoom.id}, data:dimensions})
+            : await tx.room.create({data:{id:roomExportId, ...dimensions}});
+          if (existingRoom) roomsUpdated++;
+          else roomsCreated++;
 
           // Preserve stable bag ids on merge. If the layout has changed, the
           // renderer keeps obstructed bags in the reposition list, never inside a rack.
@@ -608,123 +288,48 @@ export default async function importExportRoutes(app: FastifyInstance) {
             }
           }
 
-          // ── Floor devices ──
-          for (const deviceData of roomData.devices || []) {
-            const devName = trimStr(deviceData.name);
-            if (!devName) {
-              noteSkippedDevice(deviceData, 'missing_name');
-              continue;
-            }
-            const assetModelId = resolveAssetModelId(deviceData);
-            if (!assetModelId) {
-              noteSkippedDevice(deviceData, 'unknown_asset_model');
-              continue;
-            }
+          // Omitted values leave the stored field intact. Explicit null clears it.
+          // Prisma applies schema defaults when creating a new row.
+          const saveDevice = async (input: any, rack: { id: string; name: string } | null) => {
+            const name = trimStr(input.name);
+            if (!name) return noteSkippedDevice(input, 'missing_name');
+            const assetModelId = modelMap.get(trimStr(input.assetModelName || input.assetModel));
+            if (!assetModelId) return noteSkippedDevice(input, 'unknown_asset_model');
 
-            const devExportId = exportId(deviceData.id);
-            const forceNotes = notesForCreate(deviceData.notes);
-            const hasNotesField = Object.prototype.hasOwnProperty.call(deviceData, 'notes');
-            const hasPurchaseDate = Object.prototype.hasOwnProperty.call(deviceData, 'purchaseDate');
-            const hasContractStartDate = Object.prototype.hasOwnProperty.call(deviceData, 'contractStartDate');
-            const hasContractEndDate = Object.prototype.hasOwnProperty.call(deviceData, 'contractEndDate');
-            const hasServiceMethod = Object.prototype.hasOwnProperty.call(deviceData, 'serviceMethod');
-            const hasContractNotes = Object.prototype.hasOwnProperty.call(deviceData, 'contractNotes');
-            const hasPinsField = Object.prototype.hasOwnProperty.call(deviceData, 'pinnedMetricKeys');
-            const forcePins = hasPinsField ? pinnedKeysForWrite(deviceData.pinnedMetricKeys) : undefined;
-
-            let existingDev =
-              devExportId
-                ? await tx.device.findUnique({ where: { id: devExportId } })
-                : null;
-            if (!existingDev && mode === 'merge') {
-              existingDev = await tx.device.findFirst({
-                where: { roomId: room.id, rackId: null, name: devName },
-              });
-            }
-
-            if (existingDev && mode === 'merge') {
-              const contractPatch = normalizeAndValidateContract(deviceData, existingDev);
-              await tx.device.update({
-                where: { id: existingDev.id },
-                data: {
-                  assetModelId,
-                  rackId: null,
-                  roomId: room.id,
-                  name: devName,
-                  uPosition: null,
-                  zabbixHostId:
-                    deviceData.zabbixHostId !== undefined
-                      ? deviceData.zabbixHostId || null
-                      : existingDev.zabbixHostId,
-                  zabbixHostName:
-                    deviceData.zabbixHostName !== undefined
-                      ? deviceData.zabbixHostName || null
-                      : existingDev.zabbixHostName,
-                  x: deviceData.x !== undefined ? asOptionalFinite(deviceData.x) ?? 0 : existingDev.x,
-                  y: deviceData.y !== undefined ? asOptionalFinite(deviceData.y) ?? 0 : existingDev.y,
-                  z: deviceData.z !== undefined ? asOptionalFinite(deviceData.z) ?? 0 : existingDev.z,
-                  rotation:
-                    deviceData.rotation !== undefined
-                      ? normalizeRotation(deviceData.rotation, existingDev.rotation ?? 0)
-                      : existingDev.rotation,
-                  width:
-                    deviceData.width !== undefined
-                      ? asOptionalFinite(deviceData.width) ?? null
-                      : existingDev.width,
-                  depth:
-                    deviceData.depth !== undefined
-                      ? asOptionalFinite(deviceData.depth) ?? null
-                      : existingDev.depth,
-                  height:
-                    deviceData.height !== undefined
-                      ? asOptionalFinite(deviceData.height) ?? null
-                      : existingDev.height,
-                  notes: hasNotesField ? forceNotes : existingDev.notes,
-                  purchaseDate: hasPurchaseDate ? contractPatch.purchaseDate : existingDev.purchaseDate,
-                  contractStartDate: hasContractStartDate ? contractPatch.contractStartDate : existingDev.contractStartDate,
-                  contractEndDate: hasContractEndDate ? contractPatch.contractEndDate : existingDev.contractEndDate,
-                  serviceMethod: hasServiceMethod ? contractPatch.serviceMethod : existingDev.serviceMethod,
-                  contractNotes: hasContractNotes ? contractPatch.contractNotes : existingDev.contractNotes,
-                  ...(forcePins !== undefined ? { pinnedMetricKeys: forcePins } : {}),
-                },
-              });
-              if (hasNotesField && forceNotes) notesUpdated++;
-              registerDevice(devExportId || existingDev.id, roomName, null, devName, existingDev.id);
-              devicesUpdated++;
-              continue;
-            }
-
-            const contractFields = normalizeAndValidateContract(deviceData);
-            const created = await tx.device.create({
-              data: {
-                ...(devExportId ? { id: devExportId } : {}),
-                rackId: null,
-                roomId: room.id,
-                assetModelId,
-                name: devName,
-                uPosition: null,
-                zabbixHostId: deviceData.zabbixHostId || null,
-                zabbixHostName: deviceData.zabbixHostName || null,
-                x: asFiniteNumber(deviceData.x, 0),
-                y: asFiniteNumber(deviceData.y, 0),
-                z: asFiniteNumber(deviceData.z, 0),
-                rotation: normalizeRotation(deviceData.rotation, 0),
-                width: asOptionalFinite(deviceData.width) ?? null,
-                depth: asOptionalFinite(deviceData.depth) ?? null,
-                height: asOptionalFinite(deviceData.height) ?? null,
-                notes: forceNotes,
-                purchaseDate: contractFields.purchaseDate ?? null,
-                contractStartDate: contractFields.contractStartDate ?? null,
-                contractEndDate: contractFields.contractEndDate ?? null,
-                serviceMethod: contractFields.serviceMethod ?? null,
-                contractNotes: contractFields.contractNotes ?? null,
-                pinnedMetricKeys: forcePins !== undefined ? forcePins : null,
-              },
-            });
-            if (forceNotes) notesUpdated++;
-            registerDevice(devExportId || created.id, roomName, null, devName, created.id);
-            devicesCreated++;
-          }
+            const id = exportId(input.id);
+            const place = {roomId: room.id, rackId: rack?.id ?? null};
+            const existing = mode === 'merge'
+              ? (id && await tx.device.findUnique({where:{id}})) ||
+                await tx.device.findFirst({where: rack ? {rackId:rack.id, name} : {...place, name}})
+              : null;
+            const optional = (value: unknown) => value === undefined ? undefined : asOptionalFinite(value) ?? null;
+            const notes = input.notes === undefined ? undefined : trimStr(input.notes) || null;
+            const fields = {
+              ...place, name, assetModelId,
+              uPosition: !rack ? null : input.uPosition === undefined && existing
+                ? existing.uPosition : asFiniteNumber(input.uPosition, 1),
+              zabbixHostId: input.zabbixHostId === undefined ? undefined : input.zabbixHostId || null,
+              zabbixHostName: input.zabbixHostName === undefined ? undefined : input.zabbixHostName || null,
+              width: optional(input.width), depth: optional(input.depth), height: optional(input.height),
+              notes, ...normalizeAndValidateContract(input, existing ?? undefined),
+              pinnedMetricKeys: input.pinnedMetricKeys === undefined ? undefined : serializePinnedMetricKeys(input.pinnedMetricKeys),
+              ...(!rack && {
+                x: input.x === undefined && existing ? existing.x : asFiniteNumber(input.x, 0),
+                y: input.y === undefined && existing ? existing.y : asFiniteNumber(input.y, 0),
+                z: input.z === undefined && existing ? existing.z : asFiniteNumber(input.z, 0),
+                rotation: input.rotation === undefined && existing ? existing.rotation :
+                  normalizeRotation(input.rotation, existing?.rotation ?? 0),
+              }),
+            };
+            const saved = existing
+              ? await tx.device.update({where:{id:existing.id}, data:fields})
+              : await tx.device.create({data:{id, ...fields}});
+            if (id) deviceIdMap.set(id, saved.id);
+            if (notes) notesUpdated++;
+            if (existing) devicesUpdated++;
+            else devicesCreated++;
+          };
+          for (const device of roomData.devices || []) await saveDevice(device, null);
 
           // ── Racks ──
           const racksSeen = new Set<string>();
@@ -735,163 +340,27 @@ export default async function importExportRoutes(app: FastifyInstance) {
             if (racksSeen.has(rackDedupeKey)) continue;
             racksSeen.add(rackDedupeKey);
 
-            let existingRack =
-              rackExportId
-                ? await tx.rack.findUnique({ where: { id: rackExportId } })
-                : null;
-            if (!existingRack && mode === 'merge') {
-              existingRack = await tx.rack.findFirst({
-                where: { roomId: room.id, name: rackName },
-              });
+            let existingRack = rackExportId ? await tx.rack.findUnique({where:{id:rackExportId}}) : null;
+            if (mode === 'merge' && existingRack?.roomId !== room.id) {
+              existingRack = await tx.rack.findFirst({where:{roomId:room.id, name:rackName}});
             }
-            // If id exists but belongs to another room after merge, fall back to name
-            if (existingRack && existingRack.roomId !== room.id && mode === 'merge') {
-              existingRack = await tx.rack.findFirst({
-                where: { roomId: room.id, name: rackName },
-              });
-            }
+            const fields = {
+              roomId: room.id, name: rackName,
+              x: asFiniteNumber(rackData.x, existingRack?.x ?? 0),
+              y: asFiniteNumber(rackData.y, existingRack?.y ?? 0),
+              width: asFiniteNumber(rackData.width, existingRack?.width ?? .6),
+              depth: asFiniteNumber(rackData.depth, existingRack?.depth ?? 1),
+              heightU: asFiniteNumber(rackData.heightU, existingRack?.heightU ?? 42),
+              rotation: normalizeRotation(rackData.rotation, existingRack?.rotation ?? 0),
+            };
+            const update = existingRack?.roomId === room.id ? existingRack : null;
+            const rack = update
+              ? await tx.rack.update({where:{id:update.id}, data:fields})
+              : await tx.rack.create({data:{id:rackExportId, ...fields}});
+            if (update) racksUpdated++;
+            else racksCreated++;
 
-            let rack: { id: string; name: string };
-            if (existingRack && (mode === 'merge' || existingRack.roomId === room.id)) {
-              rack = await tx.rack.update({
-                where: { id: existingRack.id },
-                data: {
-                  roomId: room.id,
-                  name: rackName,
-                  x: asFiniteNumber(rackData.x, existingRack.x),
-                  y: asFiniteNumber(rackData.y, existingRack.y),
-                  width: asFiniteNumber(rackData.width, existingRack.width),
-                  depth: asFiniteNumber(rackData.depth, existingRack.depth),
-                  heightU: asFiniteNumber(rackData.heightU, existingRack.heightU),
-                  rotation: normalizeRotation(rackData.rotation, existingRack.rotation),
-                },
-              });
-              racksUpdated++;
-            } else {
-              rack = await tx.rack.create({
-                data: {
-                  ...(rackExportId ? { id: rackExportId } : {}),
-                  roomId: room.id,
-                  name: rackName,
-                  x: asFiniteNumber(rackData.x, 0),
-                  y: asFiniteNumber(rackData.y, 0),
-                  width: asFiniteNumber(rackData.width, 0.6),
-                  depth: asFiniteNumber(rackData.depth, 1.0),
-                  heightU: asFiniteNumber(rackData.heightU, 42),
-                  rotation: normalizeRotation(rackData.rotation, 0),
-                },
-              });
-              racksCreated++;
-            }
-
-            for (const deviceData of rackData.devices || []) {
-              const devName = trimStr(deviceData.name);
-              if (!devName) {
-                noteSkippedDevice(deviceData, 'missing_name');
-                continue;
-              }
-              const assetModelId = resolveAssetModelId(deviceData);
-              if (!assetModelId) {
-                noteSkippedDevice(deviceData, 'unknown_asset_model');
-                continue;
-              }
-
-              const devExportId = exportId(deviceData.id);
-              const forceNotes = notesForCreate(deviceData.notes);
-              const hasNotesField = Object.prototype.hasOwnProperty.call(deviceData, 'notes');
-              const hasPurchaseDate = Object.prototype.hasOwnProperty.call(deviceData, 'purchaseDate');
-              const hasContractStartDate = Object.prototype.hasOwnProperty.call(deviceData, 'contractStartDate');
-              const hasContractEndDate = Object.prototype.hasOwnProperty.call(deviceData, 'contractEndDate');
-              const hasServiceMethod = Object.prototype.hasOwnProperty.call(deviceData, 'serviceMethod');
-              const hasContractNotes = Object.prototype.hasOwnProperty.call(deviceData, 'contractNotes');
-              const hasPinsField = Object.prototype.hasOwnProperty.call(deviceData, 'pinnedMetricKeys');
-              const forcePins = hasPinsField ? pinnedKeysForWrite(deviceData.pinnedMetricKeys) : undefined;
-
-              let existingDev =
-                devExportId
-                  ? await tx.device.findUnique({ where: { id: devExportId } })
-                  : null;
-              if (!existingDev && mode === 'merge') {
-                existingDev = await tx.device.findFirst({
-                  where: { rackId: rack.id, name: devName },
-                });
-              }
-
-              if (existingDev && mode === 'merge') {
-                const contractPatch = normalizeAndValidateContract(deviceData, existingDev);
-                await tx.device.update({
-                  where: { id: existingDev.id },
-                  data: {
-                    assetModelId,
-                    rackId: rack.id,
-                    roomId: room.id,
-                    name: devName,
-                    uPosition:
-                      deviceData.uPosition !== undefined
-                        ? asFiniteNumber(deviceData.uPosition, 1)
-                        : existingDev.uPosition,
-                    zabbixHostId:
-                      deviceData.zabbixHostId !== undefined
-                        ? deviceData.zabbixHostId || null
-                        : existingDev.zabbixHostId,
-                    zabbixHostName:
-                      deviceData.zabbixHostName !== undefined
-                        ? deviceData.zabbixHostName || null
-                        : existingDev.zabbixHostName,
-                    width:
-                      deviceData.width !== undefined
-                        ? asOptionalFinite(deviceData.width) ?? null
-                        : existingDev.width,
-                    depth:
-                      deviceData.depth !== undefined
-                        ? asOptionalFinite(deviceData.depth) ?? null
-                        : existingDev.depth,
-                    height:
-                      deviceData.height !== undefined
-                        ? asOptionalFinite(deviceData.height) ?? null
-                        : existingDev.height,
-                    notes: hasNotesField ? forceNotes : existingDev.notes,
-                    purchaseDate: hasPurchaseDate ? contractPatch.purchaseDate : existingDev.purchaseDate,
-                    contractStartDate: hasContractStartDate ? contractPatch.contractStartDate : existingDev.contractStartDate,
-                    contractEndDate: hasContractEndDate ? contractPatch.contractEndDate : existingDev.contractEndDate,
-                    serviceMethod: hasServiceMethod ? contractPatch.serviceMethod : existingDev.serviceMethod,
-                    contractNotes: hasContractNotes ? contractPatch.contractNotes : existingDev.contractNotes,
-                    ...(forcePins !== undefined ? { pinnedMetricKeys: forcePins } : {}),
-                  },
-                });
-                if (hasNotesField && forceNotes) notesUpdated++;
-                registerDevice(devExportId || existingDev.id, roomName, rack.name, devName, existingDev.id);
-                devicesUpdated++;
-                continue;
-              }
-
-              const contractFields = normalizeAndValidateContract(deviceData);
-              const created = await tx.device.create({
-                data: {
-                  ...(devExportId ? { id: devExportId } : {}),
-                  rackId: rack.id,
-                  roomId: room.id,
-                  assetModelId,
-                  name: devName,
-                  uPosition: asFiniteNumber(deviceData.uPosition, 1),
-                  zabbixHostId: deviceData.zabbixHostId || null,
-                  zabbixHostName: deviceData.zabbixHostName || null,
-                  width: asOptionalFinite(deviceData.width) ?? null,
-                  depth: asOptionalFinite(deviceData.depth) ?? null,
-                  height: asOptionalFinite(deviceData.height) ?? null,
-                  notes: forceNotes,
-                  purchaseDate: contractFields.purchaseDate ?? null,
-                  contractStartDate: contractFields.contractStartDate ?? null,
-                  contractEndDate: contractFields.contractEndDate ?? null,
-                  serviceMethod: contractFields.serviceMethod ?? null,
-                  contractNotes: contractFields.contractNotes ?? null,
-                  pinnedMetricKeys: forcePins !== undefined ? forcePins : null,
-                },
-              });
-              if (forceNotes) notesUpdated++;
-              registerDevice(devExportId || created.id, roomName, rack.name, devName, created.id);
-              devicesCreated++;
-            }
+            for (const device of rackData.devices || []) await saveDevice(device, rack);
           }
         }
 
@@ -901,93 +370,43 @@ export default async function importExportRoutes(app: FastifyInstance) {
         await validateStoredRacks(tx, {});
         await reconcileBags(tx);
 
-        // ── Rebuild indexes from DB (authoritative) ──
-        const allDevsNow = await tx.device.findMany({
-          include: {
-            room: true,
-            rack: { include: { room: true } },
-          },
-        });
-        const idsByDeviceName = new Map<string, string[]>();
-        for (const d of allDevsNow) {
-          const rName = resolveDeviceRoomName(d);
-          if (rName) {
-            deviceIdByKey.set(deviceKey(rName, d.rack?.name ?? null, d.name), d.id);
-          }
-          if (!deviceIdMap.has(d.id)) deviceIdMap.set(d.id, d.id);
-          const n = trimStr(d.name).toLowerCase();
-          if (!n) continue;
-          const arr = idsByDeviceName.get(n) || [];
-          arr.push(d.id);
-          idsByDeviceName.set(n, arr);
-        }
-
-        const findDeviceIdByName = (
-          room: string,
-          rack: string | null,
-          device: string,
-        ): string | undefined => {
-          const roomNorm = trimStr(room).toLowerCase();
-          const rackNorm = normalizeRackName(rack);
-          const rackKey = rackNorm ? rackNorm.toLowerCase() : null;
-          const devNorm = trimStr(device).toLowerCase();
-          if (!devNorm) return undefined;
-
-          const direct = deviceIdByKey.get(deviceKey(room, rack, device));
-          if (direct) return direct;
-
-          for (const [key, id] of deviceIdByKey) {
-            const parts = key.split('::');
-            if (parts.length < 3) continue;
-            const kRoom = parts[0];
-            const kRack = parts[1];
-            const kDev = parts.slice(2).join('::');
-            if (kDev !== devNorm) continue;
-            if (roomNorm && kRoom !== roomNorm) continue;
-            if (rackKey == null) {
-              if (!roomNorm || kRoom === roomNorm) return id;
-            } else if (kRack === rackKey) {
-              return id;
-            }
-          }
-          if (roomNorm) {
-            for (const [key, id] of deviceIdByKey) {
-              const parts = key.split('::');
-              if (parts.length < 3) continue;
-              if (parts[0] === roomNorm && parts.slice(2).join('::') === devNorm) return id;
-            }
-          }
-          // Globally unique name only — refuse ambiguous duplicates (wrong cable endpoint)
-          const byName = idsByDeviceName.get(devNorm);
-          if (byName && byName.length === 1) return byName[0];
-          return undefined;
+        // Index the final locations, using structural keys. A name may
+        // contain any delimiter and a partial scope must have a unique match.
+        const byName = new Map<string, string | null>();
+        const addName = (id: string, ...parts: (string | null)[]) => {
+          const key = JSON.stringify(parts);
+          byName.set(key, byName.has(key) && byName.get(key) !== id ? null : id);
         };
-
-        /**
-         * Resolve cable endpoint:
-         * 1) export→db id map (v2 preserve)
-         * 2) id still present in DB
-         * 3) name+room+rack (legacy v1.x exports without device ids)
-         * Always try name when id fails — stale UUIDs from old files are common.
-         */
-        const resolveEndpointId = async (
-          rawId: unknown,
-          room: string,
-          rack: string | null,
-          device: string,
-        ): Promise<string | undefined> => {
-          const idStr = exportId(rawId);
-          if (idStr && deviceIdMap.has(idStr)) return deviceIdMap.get(idStr);
-          if (idStr) {
-            const hit = await tx.device.findUnique({
-              where: { id: idStr },
-              select: { id: true },
-            });
-            if (hit) return hit.id;
+        const devices = await tx.device.findMany({select: {
+          id: true, name: true, room: {select:{name:true}},
+          rack: {select:{name:true, room:{select:{name:true}}}},
+        }});
+        for (const d of devices) {
+          if (!deviceIdMap.has(d.id)) deviceIdMap.set(d.id, d.id);
+          const room = normalizedName(d.rack?.room.name ?? d.room?.name ?? '');
+          const rack = d.rack ? normalizedName(d.rack.name) : null;
+          const name = normalizedName(d.name);
+          addName(d.id, name);
+          addName(d.id, name, room);
+          addName(d.id, name, room, rack);
+          if (rack) addName(d.id, name, null, rack);
+        }
+        const endpoint = (wire: any, side: 'source'|'target') => {
+          const nested = wire[side];
+          const ref = wire[side+'Device'];
+          const name = trimStr(nested?.device ?? (typeof ref === 'string' ? ref : ref?.name) ?? wire[side+'_device']);
+          const room = trimStr(nested?.room ?? wire[side+'Room'] ?? wire[side+'_room']);
+          const rack = nested?.rack ?? wire[side+'Rack'] ?? wire[side+'_rack'] ?? null;
+          const id = exportId(wire[side+'DeviceId'] ?? wire[side+'_device_id']);
+          const mapped = id && deviceIdMap.get(id);
+          if (mapped || !name) return {id:mapped, name, room, rack};
+          const key = normalizedName(name), r = normalizedName(room), k = normalizedName(rack) || null;
+          const scopes = [[key, r || null, k], ...(r ? [[key,r]] : []), [key]];
+          for (const parts of scopes) {
+            const match = byName.get(JSON.stringify(parts));
+            if (match !== undefined) return {id:match, name, room, rack};
           }
-          const byName = findDeviceIdByName(room, rack, device);
-          if (byName) return byName;
-          return undefined;
+          return {id:undefined, name, room, rack};
         };
 
         const parsePortsFromLabel = (label: unknown): { s: string; t: string } | null => {
@@ -1007,31 +426,16 @@ export default async function importExportRoutes(app: FastifyInstance) {
             : [];
 
         const skipSamples: Array<Record<string, unknown>> = [];
-        const seenConnKeys = new Set<string>();
-
+        const cableKey = (c: {sourceDeviceId:string; targetDeviceId:string; sourcePort:string; targetPort:string}) =>
+          JSON.stringify([c.sourceDeviceId, c.targetDeviceId, c.sourcePort, c.targetPort]);
+        const existing = mode === 'merge' && rawConnections.length
+          ? await tx.deviceConnection.findMany({select:{sourceDeviceId:true,targetDeviceId:true,sourcePort:true,targetPort:true}})
+          : [];
+        const seen = new Set(existing.map(cableKey));
+        const pending = [];
         for (const conn of rawConnections) {
-          const src = (conn && typeof conn.source === 'object' && conn.source) || {};
-          const tgt = (conn && typeof conn.target === 'object' && conn.target) || {};
-          const srcDevObj = conn.sourceDevice;
-          const tgtDevObj = conn.targetDevice;
-
-          const srcRoom = trimStr(src.room ?? conn.sourceRoom ?? conn.source_room ?? '');
-          const srcRack = src.rack ?? conn.sourceRack ?? conn.source_rack ?? null;
-          const srcDev = trimStr(
-            src.device
-              ?? (typeof srcDevObj === 'string' ? srcDevObj : srcDevObj?.name)
-              ?? conn.source_device
-              ?? '',
-          );
-          const tgtRoom = trimStr(tgt.room ?? conn.targetRoom ?? conn.target_room ?? '');
-          const tgtRack = tgt.rack ?? conn.targetRack ?? conn.target_rack ?? null;
-          const tgtDev = trimStr(
-            tgt.device
-              ?? (typeof tgtDevObj === 'string' ? tgtDevObj : tgtDevObj?.name)
-              ?? conn.target_device
-              ?? '',
-          );
-
+          const {id:srcId, room:srcRoom, rack:srcRack, name:srcDev} = endpoint(conn,'source');
+          const {id:tgtId, room:tgtRoom, rack:tgtRack, name:tgtDev} = endpoint(conn,'target');
           let sourcePort = trimStr(conn.sourcePort ?? conn.source_port ?? '');
           let targetPort = trimStr(conn.targetPort ?? conn.target_port ?? '');
           if (!sourcePort || !targetPort) {
@@ -1043,19 +447,6 @@ export default async function importExportRoutes(app: FastifyInstance) {
           }
           if (!sourcePort) sourcePort = 'Port ?';
           if (!targetPort) targetPort = 'Port ?';
-
-          const srcId = await resolveEndpointId(
-            conn.sourceDeviceId ?? conn.source_device_id,
-            srcRoom,
-            srcRack,
-            srcDev,
-          );
-          const tgtId = await resolveEndpointId(
-            conn.targetDeviceId ?? conn.target_device_id,
-            tgtRoom,
-            tgtRack,
-            tgtDev,
-          );
 
           if (!srcId || !tgtId) {
             skippedConnections++;
@@ -1084,38 +475,15 @@ export default async function importExportRoutes(app: FastifyInstance) {
             continue;
           }
 
-          const dedupeKey = `${srcId}|${tgtId}|${sourcePort}|${targetPort}`;
-          if (seenConnKeys.has(dedupeKey)) {
-            connectionCount++;
-            continue;
-          }
-          seenConnKeys.add(dedupeKey);
-
-          const dup = await tx.deviceConnection.findFirst({
-            where: {
-              sourceDeviceId: srcId,
-              targetDeviceId: tgtId,
-              sourcePort,
-              targetPort,
-            },
-            select: { id: true },
-          });
-          if (dup) {
-            connectionCount++;
-            continue;
-          }
-
-          await tx.deviceConnection.create({
-            data: {
-              sourceDeviceId: srcId,
-              targetDeviceId: tgtId,
-              sourcePort,
-              targetPort,
-              portLabel: conn.portLabel ?? conn.port_label ?? null,
-            },
-          });
           connectionCount++;
+          const wire = {sourceDeviceId:srcId, targetDeviceId:tgtId, sourcePort, targetPort,
+            portLabel:conn.portLabel ?? conn.port_label ?? null};
+          const key = cableKey(wire);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          pending.push(wire);
         }
+        if (pending.length) await tx.deviceConnection.createMany({data:pending});
 
         const finalRoomCount = await tx.room.count();
         const finalRackCount = await tx.rack.count();
@@ -1130,9 +498,9 @@ export default async function importExportRoutes(app: FastifyInstance) {
 
         return {
           // Back-compat counts (UI historically showed "created" only)
-          rooms: mode === 'replace' ? roomsCreated : roomsCreated,
-          racks: mode === 'replace' ? racksCreated : racksCreated,
-          devices: mode === 'replace' ? devicesCreated : devicesCreated,
+          rooms: roomsCreated,
+          racks: racksCreated,
+          devices: devicesCreated,
           // New detailed stats
           roomsCreated,
           roomsUpdated,
@@ -1166,7 +534,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
         imported: result,
       };
     } catch (err) {
-      if (err instanceof RackPlacementError) {
+      if (err instanceof RackPlacementError || err instanceof ContractValidationError) {
         return reply.code(400).send({ error: `Invalid import: ${err.message}` });
       }
       throw err;

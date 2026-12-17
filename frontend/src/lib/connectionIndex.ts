@@ -1,3 +1,4 @@
+import { occupiedPorts } from './devicePorts';
 import { buildGraph } from './connectionGraph';
 
 export type DeviceConnectionRow = {
@@ -24,6 +25,7 @@ const EMPTY: DeviceConnections = { outbound: [], inbound: [], incident: [] };
 export type ConnectionIndex = {
   forDevice(id: string | null | undefined): DeviceConnections;
   byId(id: string): DeviceConnectionRow | undefined;
+  occupied(): ReturnType<typeof occupiedPorts>;
   getGraph(): ReturnType<typeof buildGraph>;
 };
 
@@ -59,10 +61,12 @@ export function indexDeviceConnections(cables: readonly DeviceConnectionRow[]): 
     }
   }
 
+  let ports: ReturnType<typeof occupiedPorts> | undefined;
   let graph: ReturnType<typeof buildGraph> | undefined;
   return {
     forDevice: id => (id ? byDevice.get(id) : undefined) ?? EMPTY,
     byId: id => byId.get(id),
+    occupied: () => ports ??= occupiedPorts(cables),
     getGraph: () => graph ??= buildGraph(cables),
   };
 }

@@ -1,11 +1,11 @@
-import type { DeviceConnectionRow } from './connectionIndex';
+import type { ConnectionIndex, DeviceConnectionRow } from './connectionIndex';
 import type { DeviceData } from '../components/Device3D';
 import { computePortLocalOffsetWithTotal, parsePortLayout, portFaceLocalNormal } from './portLayout';
 
 type Model = DeviceData['assetModel'];
 export type Wire = DeviceConnectionRow;
 
-export function occupiedPorts(wires: Wire[]) {
+export function occupiedPorts(wires: readonly Wire[]) {
   const ports = new Map<string, Set<string>>();
   function mark(id?: string, port?: string) {
     if (!id || !port) return;
@@ -17,6 +17,61 @@ export function occupiedPorts(wires: Wire[]) {
     mark(wire.targetDeviceId, wire.targetPort);
   }
   return ports;
+}
+
+const portGroups = {
+  INPUT: ['powerInputs', 'Power Input '],
+  OUTLET: ['powerOutlets', 'Outlet '],
+  NET: ['networkPorts', 'Port '],
+} as const;
+export type PairPortType = keyof typeof portGroups;
+type PortModel = Partial<Record<typeof portGroups[PairPortType][0], unknown>>;
+type Candidate = { id: string; assetModel?: PortModel };
+
+export function neededPeerType(type: PairPortType): PairPortType {
+  return type === 'INPUT' ? 'OUTLET' : type === 'OUTLET' ? 'INPUT' : 'NET';
+}
+
+function portNames(model: PortModel, type: PairPortType, used?: Set<string>) {
+  const [field, prefix] = portGroups[type];
+  const value = model[field];
+  const count = typeof value === 'number' ? value : parseInt(String(value), 10);
+  const names: string[] = [];
+  if (Number.isFinite(count)) {
+    for (let i = 1; i <= count; i++) {
+      const name = prefix + i;
+      if (!used?.has(name)) names.push(name);
+    }
+  }
+  return names;
+}
+
+export function listAllPorts(model: PortModel) {
+  return (Object.keys(portGroups) as PairPortType[]).flatMap(type =>
+    portNames(model, type).map(name => ({ name, type })));
+}
+
+export function freePortsOfType(device: Candidate, type: PairPortType, wires: Wire[]) {
+  return device?.assetModel ? portNames(device.assetModel, type, occupiedPorts(wires ?? []).get(device.id)) : [];
+}
+
+export function deviceHasFreeCompatiblePort(device: Candidate, type: PairPortType, wires: Wire[]) {
+  return !!device?.id && freePortsOfType(device, neededPeerType(type), wires).length > 0;
+}
+
+// Snapshot both ends once. Never keep a stale occupancy index across cable refreshes.
+export function compatiblePeers<D extends Candidate>(
+  devices: D[], source: { deviceId: string; type: PairPortType }, wires: Wire[] | ConnectionIndex,
+) {
+  const used = Array.isArray(wires) ? occupiedPorts(wires) : wires.occupied();
+  const type = neededPeerType(source.type);
+  const peers: { device: D; freePorts: string[] }[] = [];
+  for (const device of devices) {
+    if (!device?.id || device.id === source.deviceId || !device.assetModel) continue;
+    const freePorts = portNames(device.assetModel, type, used.get(device.id));
+    if (freePorts.length) peers.push({ device, freePorts });
+  }
+  return peers;
 }
 
 // Legacy floor banks have one row of twelve in the database. Keep every original

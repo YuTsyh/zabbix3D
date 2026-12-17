@@ -7,7 +7,7 @@ import { ConnectedPorts, SocketPanel } from './scene/SocketPanel';
 import { DeviceFace } from './scene/RoomSurfaces';
 import { useContractReminder } from '../utils/contractReminder';
 import React, { useCallback, useState, useRef, Suspense, useEffect, useMemo } from 'react';
-import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import { ModelErrorBoundary } from './ModelErrorBoundary';
@@ -21,6 +21,11 @@ const LABEL_FRONT_GAP_FLOOR = 0.018;
 // Pre-allocate temporary ThreeJS objects to avoid garbage collection overhead
 const _dragHit = new THREE.Vector3();
 const _planeNormal = new THREE.Vector3();
+// Only this invisible mesh handles picking. Visual descendants, including custom
+// models and outlines, must never intercept a neighbouring unit's gesture.
+const hitBox = new THREE.BoxGeometry();
+const hitMaterial = new THREE.MeshBasicMaterial({visible: false, depthWrite: false});
+
 export type DeviceTransformPatch = {
   x?: number;
   y?: number;
@@ -133,7 +138,7 @@ export interface DeviceData {
   } | null;
 }
 
-interface Device3DProps {
+export interface Device3DProps {
   device: DeviceData;
   status: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
   isSelected: boolean;
@@ -144,14 +149,15 @@ interface Device3DProps {
   opacity?: number;
   /** Admin 3D manipulate: drag rack U or floor XY */
   allowDrag?: boolean;
-  /** rack = vertical U; floor = horizontal plane (parent handles floor world pos) */
-  dragMode?: 'rack' | 'floor' | null;
+  floorDrag?: {
+    width: number;
+    depth: number;
+    preview: (position: {x: number; y: number} | null) => void;
+  };
   rackHeightU?: number;
   onDragStart?: () => void;
   onDragEnd?: () => void;
   onTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
-  /** Live floor position override while parent group is dragged */
-  floorDragOffset?: [number, number, number] | null;
 }
 
 interface GLBModelProps {
@@ -347,7 +353,7 @@ function DeviceNameLabel({
   );
 }
 
-export default function Device3D({
+function Device3D({
   device,
   status,
   isSelected,
@@ -356,7 +362,7 @@ export default function Device3D({
   onHoverDevice,
   opacity = 1,
   allowDrag = false,
-  dragMode = null,
+  floorDrag,
   rackHeightU = 42,
   onDragStart,
   onDragEnd,
@@ -365,8 +371,6 @@ export default function Device3D({
   const [hover, setHover] = useState(false);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
   const groupRef = useRef<THREE.Group>(null);
-  const hoverRef = useRef(false);
-  hoverRef.current = hover;
   const camera = useThree(state => state.camera);
 
   const isFloor = device.uPosition === null || device.uPosition === undefined;
@@ -394,11 +398,15 @@ export default function Device3D({
     ? (height / 2)
     : ((displayU - 1) * U_HEIGHT + height / 2);
 
-  const rackDrag = useRef<{
+  const drag = useRef<{
     plane: THREE.Plane;
-    moved: boolean;
-    startU: number;
+    origin: THREE.Vector3;
+    pointerId: number;
+    patch?: DeviceTransformPatch;
+    release: () => void;
   } | null>(null);
+  // A room switch can unmount the picked device before pointerup.
+  useEffect(() => () => drag.current?.release(), []);
 
   // Related peers stay 1.0; unrelated ~0.1 (must stay < 0.75 for ghost path)
   const meshOpacity = Math.max(0.04, Math.min(1, opacity));
@@ -424,27 +432,6 @@ export default function Device3D({
     if (elapsed < 2400) invalidate();
   });
 
-  const clampU = (u: number) => {
-    const maxStart = Math.max(1, rackHeightU - heightU + 1);
-    return Math.max(1, Math.min(maxStart, Math.round(u)));
-  };
-
-  const endRackDrag = (e: ThreeEvent<PointerEvent>) => {
-    if (!rackDrag.current) return;
-    const { moved, startU } = rackDrag.current;
-    rackDrag.current = null;
-    try {
-      (e.target as any)?.releasePointerCapture?.(e.pointerId);
-    } catch { /* ignore */ }
-    onDragEnd?.();
-    document.body.style.cursor = hoverRef.current ? 'grab' : 'default';
-    if (moved && liveU != null && liveU !== startU && onTransform) {
-      onTransform(device.id, { uPosition: liveU });
-    }
-    // keep liveU until props update; clear next frame if same
-    if (!moved || liveU === startU) setLiveU(null);
-  };
-
   const { remaining } = useContractReminder(device.contractEndDate);
   const statusColor = React.useMemo(() => {
     // Ghost: almost no status color so the shell stays translucent
@@ -463,86 +450,107 @@ export default function Device3D({
     ? 0
     : isSelected ? .07 : hover ? .05 : status === 'WARNING' || status === 'CRITICAL' ? .14 : 0;
 
-  const canRackDrag = allowDrag && dragMode === 'rack' && !isFloor;
+  const canDrag = allowDrag && (isFloor === !!floorDrag);
 
   // Dimmed devices draw later without writing depth → solid peers remain visible behind glass
   const ghostRenderOrder = isDimmed ? 2 : 10;
+  const chassis = (
+    <mesh renderOrder={10} raycast={() => null}>
+      <boxGeometry args={[width, height, depth]} />
+      <meshStandardMaterial ref={materialRef} color={chassisColor} emissive={statusColor}
+        emissiveIntensity={initialEmissiveIntensity} roughness={.65} metalness={.28} />
+    </mesh>
+  );
 
   return (
-    <group
-      ref={groupRef}
-      position={[0, yPosition, 0]}
-      renderOrder={ghostRenderOrder}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        setHover(true);
-        document.body.style.cursor = canRackDrag ? 'grab' : 'pointer';
-        if (onHoverDevice) onHoverDevice(device, e.clientX, e.clientY);
-      }}
-      onPointerOut={(e) => {
-        e.stopPropagation();
-        if (rackDrag.current) return;
-        setHover(false);
-        document.body.style.cursor = 'default';
-        if (onHoverDevice) onHoverDevice(null, 0, 0);
-      }}
-      onPointerMove={(e) => {
-        e.stopPropagation();
-        if (onHoverDevice) onHoverDevice(device, e.clientX, e.clientY);
-
-        if (!rackDrag.current || !canRackDrag) return;
-        if (e.ray.intersectPlane(rackDrag.current.plane, _dragHit)) {
-          // Convert world hit to parent-local Y (rack group)
-          const parent = groupRef.current?.parent;
-          if (!parent) return;
-          parent.worldToLocal(_dragHit);
-          // center Y → U
-          const centerY = _dragHit.y;
-          const nextU = clampU((centerY - height / 2) / U_HEIGHT + 1);
-          if (nextU !== liveU) {
-            rackDrag.current.moved = true;
-            setLiveU(nextU);
-          }
-        }
-      }}
-      onPointerDown={(e) => {
-        // Select only here — not onClick. Stacked devices re-raycast after re-render;
-        // pointerDown(Node B) + onClick(Node A) was flipping selection back when meshes overlap.
-        e.stopPropagation();
-        onSelect(device);
-        if (!canRackDrag) return;
-        // Vertical plane facing camera through device
-        camera.getWorldDirection(_planeNormal);
-        _planeNormal.y = 0;
-        if (_planeNormal.lengthSq() < 1e-6) _planeNormal.set(0, 0, 1);
-        else _planeNormal.normalize().negate();
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(_planeNormal, e.point);
-        rackDrag.current = {
-          plane,
-          moved: false,
-          startU: device.uPosition || 1,
-        };
-        setLiveU(device.uPosition || 1);
-        onDragStart?.();
-        document.body.style.cursor = 'grabbing';
-        try {
-          (e.target as any)?.setPointerCapture?.(e.pointerId);
-        } catch { /* ignore */ }
-      }}
-      onPointerUp={(e) => {
-        if (canRackDrag && rackDrag.current) {
+    <group ref={groupRef} position={[0, yPosition, 0]} renderOrder={ghostRenderOrder}>
+      <mesh geometry={hitBox} material={hitMaterial} scale={[width, height, depth]} dispose={null}
+        onPointerOver={(e) => {
           e.stopPropagation();
-          endRackDrag(e);
-        }
-      }}
-      onPointerCancel={(e) => {
-        if (canRackDrag && rackDrag.current) endRackDrag(e as any);
-      }}
-      onClick={(e) => {
-        // Stop bubble only — selection already applied on pointerDown
-        e.stopPropagation();
-      }}
-    >
+          setHover(true);
+          document.body.style.cursor = canDrag ? 'grab' : 'pointer';
+          if (onHoverDevice) onHoverDevice(device, e.clientX, e.clientY);
+        }}
+        onPointerOut={(e) => {
+          e.stopPropagation();
+          if (drag.current) return;
+          setHover(false);
+          document.body.style.cursor = 'default';
+          if (onHoverDevice) onHoverDevice(null, 0, 0);
+        }}
+        onPointerMove={(e) => {
+          e.stopPropagation();
+          if (onHoverDevice) onHoverDevice(device, e.clientX, e.clientY);
+
+          const active = drag.current;
+          if (!active || active.pointerId !== e.pointerId || !e.ray.intersectPlane(active.plane, _dragHit)) return;
+          // Preserve the grab offset so pressing on the edge never recentres the device.
+          _dragHit.sub(active.origin);
+          if (floorDrag) {
+            const bounded = (value: number, limit: number) => Number(THREE.MathUtils.clamp(value, 0, limit).toFixed(3));
+            const x = bounded((device.x ?? 0) + _dragHit.x, floorDrag.width);
+            const y = bounded((device.y ?? 0) + _dragHit.z, floorDrag.depth);
+            active.patch = x === (device.x ?? 0) && y === (device.y ?? 0) ? undefined : {x, y};
+            floorDrag.preview({x, y});
+          } else {
+            const uPosition = THREE.MathUtils.clamp((device.uPosition ?? 1) + Math.round(_dragHit.y / U_HEIGHT),
+              1, Math.max(1, rackHeightU - heightU + 1));
+            active.patch = uPosition === device.uPosition ? undefined : {uPosition};
+            setLiveU(uPosition);
+          }
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (drag.current) return;
+          onSelect(device);
+          if (!canDrag) return;
+          if (floorDrag) _planeNormal.set(0, 1, 0);
+          else {
+            camera.getWorldDirection(_planeNormal);
+            _planeNormal.y = 0;
+            if (_planeNormal.lengthSq() < 1e-6) _planeNormal.set(0, 0, 1);
+            _planeNormal.normalize();
+          }
+          const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(_planeNormal, e.point);
+          const { pointerId } = e;
+          const target = e.target as Element;
+          const canvas = e.nativeEvent.target as Element;
+          const release = () => {
+            drag.current = null;
+            canvas.removeEventListener('pointercancel', cancel);
+            if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+            onDragEnd?.();
+            document.body.style.cursor = 'default';
+          };
+          // R3F routes native pointercancel to hover cleanup only.
+          const cancel = (event: Event) => {
+            if ((event as PointerEvent).pointerId !== pointerId) return;
+            release();
+            setLiveU(null);
+            floorDrag?.preview(null);
+          };
+          target.setPointerCapture(pointerId);
+          canvas.addEventListener('pointercancel', cancel);
+          drag.current = { plane, origin: e.point.clone(), pointerId, release };
+          onDragStart?.();
+          document.body.style.cursor = 'grabbing';
+        }}
+        onPointerUp={(e) => {
+          const active = drag.current;
+          if (!active || e.pointerId !== active.pointerId) return;
+          e.stopPropagation();
+          active.release();
+          if (active.patch && canDrag) onTransform?.(device.id, active.patch);
+          else {
+            setLiveU(null);
+            floorDrag?.preview(null);
+          }
+        }}
+        onClick={(e) => {
+          // Stop bubble only — selection already applied on pointerDown
+          e.stopPropagation();
+        }}
+      />
       {/*
         Cable-focus ghost: meshBasicMaterial (unlit) + low alpha + depthWrite=false.
         meshStandardMaterial stayed visually opaque gray even at opacity 0.16.
@@ -564,25 +572,8 @@ export default function Device3D({
         </mesh>
       ) : (
         <>
-          <ModelErrorBoundary
-            key={device.assetModel.glbPath || 'fallback'}
-            fallback={
-              <mesh renderOrder={ghostRenderOrder}>
-                <boxGeometry args={[width, height, depth]} />
-                <meshStandardMaterial
-                  ref={materialRef}
-                  color={chassisColor}
-                  emissive={statusColor}
-                  emissiveIntensity={initialEmissiveIntensity}
-                  roughness={.65}
-                  metalness={.28}
-                  depthWrite
-                  depthTest
-                />
-              </mesh>
-            }
-          >
-            {device.assetModel.glbPath ? (
+          {device.assetModel.glbPath ? (
+            <ModelErrorBoundary key={device.assetModel.glbPath} fallback={chassis}>
               <Suspense
                 fallback={
                   <mesh renderOrder={ghostRenderOrder}>
@@ -615,24 +606,10 @@ export default function Device3D({
                   />
                 </mesh>
               </Suspense>
-            ) : (
-              <mesh renderOrder={ghostRenderOrder} raycast={() => null}>
-                <boxGeometry args={[width, height, depth]} />
-                <meshStandardMaterial
-                  ref={materialRef}
-                  color={chassisColor}
-                  emissive={statusColor}
-                  emissiveIntensity={initialEmissiveIntensity}
-                  roughness={.65}
-                  metalness={.28}
-                  depthWrite
-                  depthTest
-                />
-              </mesh>
-            )}
-          </ModelErrorBoundary>
+            </ModelErrorBoundary>
+          ) : chassis}
 
-          <ConnectedPorts device={device} />
+          <ConnectedPorts device={device} chassis={groupRef} />
           {duplex ? <SocketPanel width={width} height={height} depth={depth} />
             : !device.assetModel.glbPath && <DeviceFace type={device.assetModel.type} width={width} height={height}
             depth={depth} color={statusColor} />}
@@ -642,12 +619,6 @@ export default function Device3D({
               <meshBasicMaterial color={finish.contract} toneMapped={false} />
             </mesh>
           )}
-          {/* Exact U chassis pick volume (sole solid hit target for non-dimmed) */}
-          <mesh renderOrder={ghostRenderOrder}>
-            <boxGeometry args={[width, height, depth]} />
-            <meshBasicMaterial visible={false} depthWrite={false} />
-          </mesh>
-
           {/* Edge outline only — no raycast; slightly larger so stroke sits outside chassis */}
           <mesh renderOrder={ghostRenderOrder + 1} raycast={() => null}>
             <boxGeometry args={[width * 1.012, height * 1.04, depth * 1.012]} />
@@ -690,3 +661,5 @@ export default function Device3D({
     </group>
   );
 }
+
+export default React.memo(Device3D);
