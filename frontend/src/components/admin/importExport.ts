@@ -1,3 +1,4 @@
+import { restoreDiff } from './restoreDiff';
 import styles from '../AdminEditor.module.css';
 
 const downloadBlob = (blob: Blob, filename: string) => {
@@ -104,9 +105,21 @@ export function importLayoutJson(opts: {
       const mode = await chooseMode(data, zh);
       if (mode !== 'replace' && mode !== 'merge') return;
       const replace = mode === 'replace';
-      if (replace && !window.confirm(zh ? '確定覆蓋現有資料？請先保留目前的備份。' : 'Replace current data? Keep a backup before proceeding.')) return;
+      let expectedChecksum: string | undefined;
+      let preview = '';
+      if (replace && data.version === '3.0') {
+        const res = await fetch('/api/export/json', {cache:'no-store'});
+        if (!res.ok) throw new Error();
+        const current = await res.json();
+        if (!current.checksum) throw new Error();
+        expectedChecksum = current.checksum;
+        const {added,changed,removed} = restoreDiff(current,data);
+        preview = (zh ? '含設定 · 新增 '+added+'、修改 '+changed+'、刪除 '+removed
+          : 'Including settings · Add '+added+', change '+changed+', remove '+removed)+'\n\n';
+      }
+      if (replace && !window.confirm(preview + (zh ? '確定覆蓋現有資料？請先保留目前的備份。' : 'Replace current data? Keep a backup before proceeding.'))) return;
       const fileConnections = data.connections ?? data.cables ?? [];
-      const payload = { ...data, connections: fileConnections, mode, replace };
+      const payload = { ...data, connections: fileConnections, mode, replace, expectedChecksum };
       const res = await fetch('/api/import/json', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -154,6 +167,9 @@ export function importLayoutJson(opts: {
         onSuccess();
         onRefreshModels();
       } else {
+        if (res.status===409 && expectedChecksum) {
+          onError(zh?'資料已異動，請重新預覽再還原。':'Inventory changed. Preview the restore again.'); return;
+        }
         const err = await res.json().catch(() => ({}));
         onError(err.error || (language === 'zh' ? '匯入失敗' : 'Import failed'));
       }

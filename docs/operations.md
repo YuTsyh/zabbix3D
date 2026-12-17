@@ -63,7 +63,7 @@ Export the destination before importing. Use the administrator export to get a v
 | --- | --- |
 | Rooms, racks, models, asset IDs, timestamps, placement, port layout and connections | External GLB files. The backup stores their paths. |
 | Device notes, contracts, reminder days, inspection order, snack positions and orientations | Users, password hashes, system logs and bug reports |
-| Zabbix bindings, pinned metrics, sync options, mappings, per-host rules, tables and guide edits | API credentials, encryption and signing keys, monitoring cache and browser preferences |
+| Zabbix bindings, pinned metrics, sync options, mappings, per-host rules, VM pins, tables and guide edits | API credentials, encryption and signing keys, monitoring cache and browser preferences |
 
 **Replace** writes the complete inventory and portable settings in one transaction. The server checks a SHA-256 checksum on input and reads back the stored inventory before commit. Differences cause a rollback. A checksum detects changes, but cannot establish who created a file. Import only backups from trusted sources.
 
@@ -96,5 +96,5 @@ Keep development servers private. For production, use HTTPS and one backend proc
 | No demo room | Setup only seeds the first eligible installation. Use a separate empty deployment to try it. |
 | Sign-in fails on plain HTTP | Use the documented loopback setup for testing. A secure cookie needs HTTPS. |
 | Connection works but charts are empty | Check the bound host ID, numeric items, history permissions and retention window. |
-| Import returns HTTP 413 | The API accepts 32 MiB. The bundled Nginx configuration limits requests to 16 MiB. Check each proxy before restoring a large file. |
+| Import returns HTTP 413 | The API and bundled Nginx accept up to 32 MiB. Check each proxy before restoring a large file. |
 | Need to investigate an administrative change | Use **Ctrl + Shift + F8** (macOS **⌘ + Shift + F8**) as an administrator. Filter the log by account, asset, import or monitoring events. |

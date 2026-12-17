@@ -1,3 +1,4 @@
+import { registerVmPins, vmPinsForRooms } from '../services/vmPins.js';
 import { reconcileBags,snackLayout } from '../services/snackLayout.js';
 import { bagBox, supported, sceneBoxes, isPose, roomSolids, readSnacks, snackPrefix,settleBags } from '../utils/kuai.js';
 import { demoTick } from '../services/demoTelemetry.js';
@@ -210,6 +211,7 @@ const contractPatchSchema = {
 
 export default async function assetRoutes(app: FastifyInstance) {
   
+  registerVmPins(app);
   const reminderKey = 'contractReminderDays';
   app.put<{ Body: { days: number } }>('/api/settings/contract-reminder', {
     preHandler: requireAdmin as any,
@@ -290,6 +292,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       }
     });
 
+    const pinsFor = await vmPinsForRooms();
     const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
     const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
     const caches = await prisma.zabbixStatusCache.findMany();
@@ -303,10 +306,10 @@ export default async function assetRoutes(app: FastifyInstance) {
         const state=snacks.get(snackPrefix+room.id) ?? readSnacks();
         return state.items.length ? {...state,items:settleBags(room,state.items)} : state;
       })(),
-      devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
+      devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
       racks: room.racks.map(rack => ({
         ...rack,
-        devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap))
+        devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap))
       }))
     }));
   });

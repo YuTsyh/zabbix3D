@@ -387,5 +387,5 @@ export default async function statusRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get('/api/version', async () => ({ name: 'digital-twin-backend', exportFormatVersion: '2.0' }));
+  app.get('/api/version', async () => ({ name: 'digital-twin-backend', exportFormatVersion: '3.0' }));
 }

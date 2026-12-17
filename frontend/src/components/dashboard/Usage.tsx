@@ -1,3 +1,4 @@
+import { sampleTime } from './sampleTime';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OrderDialog } from '../OrderDialog';
@@ -132,9 +133,11 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     const pair = (n: number) => capacity(n, source, rate, zh);
     const missing = rate ? (zh ? '未提供頻寬' : 'Link speed unavailable')
       : (zh ? '未提供總容量' : 'Capacity unavailable');
-    const detail = field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
+    const sampled = sampleTime(metrics.items?.find(item=>item.key===source?.key),zh);
+    const comparison = field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
       : pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
-    return [{ field, name: labels[field], key: source?.key, rate, pct, reading, detail, pair, source, units: units || '' }];
+    const detail = sampled ? comparison + ' · ' + sampled.text : comparison;
+    return [{ field, stale: sampled?.stale, name: labels[field], key: source?.key, rate, pct, reading, detail, pair, source, units: units || '' }];
   });
   const available = rows.filter(row => row.key);
   const incoming = available.find(row => row.field === 'netIn');
@@ -188,15 +191,15 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   return <>
     {!available.length && configure}
     {rows.length > 0 && <span className={css.usage} data-compact={compact}>
-      {rows.map(({ field, name, key, reading, detail, pct, rate }) => {
+      {rows.map(({ field, name, key, reading, detail, pct, rate, stale }) => {
         const Wrapper = rate ? 'small' : 'span';
         const content = <>
-          {rate ? (field === 'netIn' ? '↓' : '↑') : name} <b>{reading}</b>
+          {rate ? (field === 'netIn' ? '↓' : '↑') : name} <b>{reading}{stale && ' ◷'}</b>
           {!compact && pct != null && <span className={css.track}>
             <i style={{ width: Math.min(100, pct) + '%', background: getMetricFillColor(pct) }} />
           </span>}
         </>;
-        return <Wrapper key={field}>
+        return <Wrapper key={field} data-stale={stale || undefined}>
           {device && hostId && key ? <button type="button" data-usage={field} aria-haspopup="dialog"
             aria-label={[name, reading, detail, zh ? '查看趨勢' : 'View trend'].join(' · ')}
             onPointerEnter={e => { if (e.pointerType !== 'touch') reveal(e.currentTarget, field); }}

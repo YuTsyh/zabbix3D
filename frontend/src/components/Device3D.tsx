@@ -100,6 +100,7 @@ export interface DeviceData {
   serviceMethod?: string | null;
   contractNotes?: string | null;
   /** JSON string or string[] of pinned Zabbix item keys (常用監控) */
+  vmPins?: Record<string, string[]>;
   pinnedMetricKeys?: string | string[] | null;
   status?: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
   metrics?: {
@@ -126,6 +127,7 @@ export interface DeviceData {
       _hostId?: string;
     }> | null;
     items?: Array<{
+      lastclock?: number; delay?: string;
       numeric?: boolean;
       name: string;
       key: string;

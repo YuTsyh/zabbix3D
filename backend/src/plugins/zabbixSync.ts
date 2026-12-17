@@ -192,6 +192,8 @@ async function runSync(options: Options, connection?: WebConnection) {
         name: item.name,
         key: item.key_,
         numeric: ['0', '3'].includes(String(item.value_type)),
+        lastclock: Number(item.lastclock) || undefined,
+        delay: item.delay,
         value: item.lastvalue,
         units: item.units,
       }));

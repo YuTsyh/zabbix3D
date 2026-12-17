@@ -244,6 +244,7 @@ export class ZabbixClient {
       'state',
       'status',
       'lastclock',
+      'delay',
       'error',
     ];
     const size = Math.max(1, batchSize);

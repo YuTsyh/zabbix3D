@@ -158,7 +158,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
   ],
   panelTelemetry: [
     step('info-header h4', '核對主機', 'Check the host', '先確認設備。綁定多台主機時，資源用量顯示主要主機的資料。', 'Check the device first. Usage shows the primary linked host.'),
-    step('info-metrics [data-compact="false"] > :is(span,small)', '讀取資源用量', 'Read usage', '百分比與長條顯示最近一次同步的使用率，箭頭表示網路收發速率。', 'Percentages and bars show the latest usage. Arrows mark network rates.'),
+    step('info-metrics [data-compact="false"] > :is(span,small)', '讀取資源用量', 'Read usage', '滑鼠移至數值可查看採集時間。◷ 代表讀值可能過期，點數值開啟趨勢。', 'Hover for sample time. ◷ flags delayed readings. Select a value for trends.'),
   ],
   panelPinned: [
     step('info-items', '打開監控項目', 'Open items', '按這裡列出可釘選的項目。', 'Open the list of metrics you can pin.'),
@@ -178,7 +178,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
     step('info-vms button[aria-expanded]', '展開虛擬機', 'Show VMs', '按總數查看全部。若有告警，也可用旁邊的按鈕只看異常。', 'Open the full list. When available, Alerts shows only affected VMs.'),
     step('info-vms input', '搜尋虛擬機', 'Find a VM', '輸入名稱、ID 或告警內容縮小範圍。', 'Filter by name, ID or alarm.'),
     step('vm-row', '查看單台狀態', 'Inspect one VM', '點名稱旁的加號查看該台監控與告警，再點一次收合。', 'Select the row to see its metrics and alerts. Select again to collapse.'),
-    step('vm-detail', '查看虛擬機監控', 'Inspect VM metrics', '展開後可查看這台虛擬機的監控項目，有告警時也會列出事件。', 'Check this VM’s own metrics and any active alerts.'),
+    step('vm-detail', '查看虛擬機監控', 'Inspect VM metrics', '查看告警與採集時間。編輯釘選後會與其他使用者共用，並納入管理員備份。', 'Check alerts and sample times. Edited pins are shared and included in admin backups.'),
   ],
   cabling: [
     step('info-cabling summary', '展開接線與連接埠', 'Open cables and ports', '點這一列查看已接線的孔位和對端設備。', 'Open this row to see connected ports and peers.'),
@@ -238,7 +238,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
   ],
   importExport: [
     step('admin-export-json', '匯出 JSON', 'Export', '備份 v3.0，含設備、線路與非機密設定。', 'Back up inventory and portable settings (v3.0).'),
-    step('admin-import-json', '匯入 JSON', 'Import', '覆蓋還原會核對 v3.0 備份。合併只更新資產。', 'Replace or merge restore.'),
+    step('admin-import-json', '匯入 JSON', 'Import', '覆蓋前先核對 v3.0 增刪與修改筆數。合併只更新資產。', 'Replace or merge restore.'),
   ],
   undo: [
     step('admin-undo', '復原', 'Undo', '還原上一步變更。', 'Undo last change.'),

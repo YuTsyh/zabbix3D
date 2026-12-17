@@ -1,3 +1,4 @@
+import { useVmPins } from './dashboard/useVmPins';
 import { flushSync } from 'react-dom';
 import { PendantLamp } from './PendantLamp';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
@@ -128,7 +129,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [keysSearchQuery, setKeysSearchQuery] = useState('');
   const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
-  const [vmPinnedKeys, setVmPinnedKeys] = useState<Record<string, string[]>>({});
+
   const [pinnedCableId, setPinnedCableId] = useState<string | null>(null);
   const [pairingSource, setPairingSource] = useState<PairingSource | null>(null);
   const pairingSourceRef = useRef<PairingSource | null>(null);
@@ -277,28 +278,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
   useEffect(() => {
     if (!selectedDevice) {
       setPinnedKeys([]);
-      setVmPinnedKeys({});
+
       // Pairing cleared only on explicit deselect (floor click) — not when switching A→B
       setTopologyRelatedIds([]);
       return;
     }
-
-    // Load VM pinned keys for linked virtual machines
-    const vms = selectedDevice.metrics?.virtualMachines || [];
-    const vmMap: Record<string, string[]> = {};
-    for (const vm of vms) {
-      const hId = vm.hostId;
-      if (!hId) continue;
-      const raw = localStorage.getItem(`vmPinnedKeys_${hId}`);
-      if (raw) {
-        try {
-          vmMap[hId] = parsePinnedMetricKeys(JSON.parse(raw));
-        } catch {
-          vmMap[hId] = [];
-        }
-      }
-    }
-    setVmPinnedKeys(vmMap);
 
     // Prefer server field; migrate legacy browser-only pins once
     const fromServer = parsePinnedMetricKeys(selectedDevice.pinnedMetricKeys);
@@ -351,17 +335,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     }
   }, [selectedDevice?.id, selectedDevice?.metrics?.virtualMachines]);
 
-  const toggleVmPinKey = useCallback((hostId: string, key: string) => {
-    if (!hostId) return;
-    setVmPinnedKeys((prev) => {
-      const current = prev[hostId] || [];
-      const next = current.includes(key)
-        ? current.filter((k) => k !== key)
-        : [...current, key];
-      localStorage.setItem(`vmPinnedKeys_${hostId}`, JSON.stringify(next));
-      return { ...prev, [hostId]: next };
-    });
-  }, []);
+  const {vmPinnedKeys,toggleVmPinKey} = useVmPins(selectedDevice,isFallback,fetchDashboardData,language==='zh');
 
   const togglePinKey = (key: string) => {
     if (isFallback || !selectedDevice) return;

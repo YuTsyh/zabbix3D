@@ -146,6 +146,8 @@ export default async function importExportRoutes(app: FastifyInstance) {
       if (mode === 'replace') {
         try {
           const imported = await prisma.$transaction(async tx => {
+            if (data.expectedChecksum !== undefined && checksum(await readInventory(tx,true)) !== data.expectedChecksum)
+              return null;
             const result = await replaceInventory(tx, data);
             await tx.systemLog.create({ data: {
               category: 'import', action: 'import.replace', userId: request.user.id,
@@ -154,6 +156,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
             } });
             return result;
           }, { maxWait: 15000, timeout: 60000 });
+          if (!imported) return reply.code(409).send({error:'Inventory changed. Preview again.'});
           const options = data.settings.find((s: { key:string }) => s.key === settingsKey)?.value;
           app.rescheduleSync(validOptions(options) ? options : defaults());
           return { status: 'ok', imported };

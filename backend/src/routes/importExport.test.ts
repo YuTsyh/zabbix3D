@@ -869,6 +869,7 @@ test('Import/Export APIs (JSON only)', async (t) => {
       sourceDeviceId:first.id,targetDeviceId:floor.id,sourcePort:'',targetPort:'eth3',portLabel:'custom',
     }});
     const settings = [
+      {key:'vm.pins.v1.18',value:'["system.cpu.util"]'},
       {key:'contractReminderDays',value:'60'},
       {key:'inspectionOrder',value:JSON.stringify([first.id])},
       {key:'user_guide_overrides',value:'{"room":{"titleZh":"測試機房"}}'},
@@ -882,6 +883,12 @@ test('Import/Export APIs (JSON only)', async (t) => {
     await prisma.appSetting.createMany({data:[...settings,
       {key:'room.snacks.'+room.id,value:JSON.stringify({revision:'old',items:[bag]})},
       {key:connection,value:'secret-source'},{key:'future.private',value:'secret-other'}]});
+    const pin = (host:string) => app.inject({method:'PATCH',url:'/api/devices/'+first.id+'/vm-pins',headers:admin,
+      payload:{host,keys:['system.cpu.util']}});
+    assert.equal((await pin('17')).statusCode,404);
+    assert.equal((await pin('18')).statusCode,200);
+    const rooms = await app.inject({method:'GET',url:'/api/rooms',headers:admin});
+    assert.deepEqual(rooms.json()[0].racks[0].devices[0].vmPins,{'18':['system.cpu.util']});
     const data = await snapshot();
     assert.equal(data.settings.length,settings.length);
     assert.equal(JSON.stringify(data).includes('secret-'),false);
@@ -916,6 +923,7 @@ test('Import/Export APIs (JSON only)', async (t) => {
       assert.deepStrictEqual(after.rooms[0].snacks,[bag]);
     }
     const marker=await prisma.room.create({data:{name:'Rollback',width:4,depth:4,height:3}});
+    assert.equal((await replace({...data,expectedChecksum:data.checksum})).statusCode,409);
     const altered=structuredClone(data);
     altered.connections=[];
     assert.equal((await replace(altered)).statusCode,400);
