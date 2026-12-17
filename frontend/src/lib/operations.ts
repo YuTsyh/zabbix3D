@@ -1,3 +1,5 @@
+import {displayTime,zoneLabel} from './displayTime';
+export {displayTime as taipeiTime} from './displayTime';
 import type { CameraViewState } from '../components/scene/cameraTypes';
 import type { DeviceData } from '../components/Device3D';
 import type { RackData } from '../components/Rack3D';
@@ -156,13 +158,6 @@ export function deviceView({ rack, device }: Pick<OperationRow, 'rack' | 'device
   };
 }
 
-export function taipeiTime(iso: string | number, date = false) {
-  const value = new Date(iso);
-  if (!Number.isFinite(value.getTime())) return '—';
-  const local = new Date(value.getTime() + 8 * 3600000).toISOString();
-  return date ? local.slice(0, 16).replace('T', ' ') : local.slice(11, 19);
-}
-
 // Only translate timestamps from this application's clock, never Zabbix sample times.
 export function syncClock(last: string | null | undefined, offset = 0, zh = true) {
   const raw = last ? Date.parse(last) : NaN;
@@ -173,14 +168,14 @@ export function syncClock(last: string | null | undefined, offset = 0, zh = true
     ? '應用伺服器比本機' + (drift > 0 ? '快' : '慢') + '約 ' + minutes + ' 分鐘'
     : 'App server is ~' + minutes + ' min ' + (drift > 0 ? 'ahead of' : 'behind') + ' this device';
   const title = (zh ? '應用伺服器上次成功同步 Zabbix 的時間 ' : 'Last successful Zabbix sync on the app server ')
-    + taipeiTime(raw, true) + ' (UTC+8)' + (drift ? (zh ? '，畫面已依本機時鐘換算。' : '. Display adjusted to this device’s clock.') : '');
+    + displayTime(raw, true) + ' ('+zoneLabel+')' + (drift ? (zh ? '，畫面已依本機時鐘換算。' : '. Display adjusted to this device’s clock.') : '');
   return { last: new Date(raw - drift).toISOString(), warning, title };
 }
 
 export function handoverText(data: Operations, zh: boolean, snapshot: string, days: number, time: number) {
   const { lists, counts } = data;
   const lines = [
-    (zh ? '機房交班摘要' : 'Operations handover') + ' · ' + taipeiTime(time, true) + ' (UTC+8)',
+    (zh ? '機房交班摘要' : 'Operations handover') + ' · ' + displayTime(time, true) + ' ('+zoneLabel+')',
     snapshot,
     zh ? `監控 ${lists.all.length} 台，嚴重 ${counts.critical}、警告 ${counts.warning}、未知 ${counts.unknown}、正常 ${counts.ok}`
        : `${lists.all.length} monitored devices · ${counts.critical} critical · ${counts.warning} warnings · ${counts.unknown} unknown · ${counts.ok} OK`,

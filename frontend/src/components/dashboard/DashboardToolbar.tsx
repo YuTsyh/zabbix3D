@@ -4,6 +4,7 @@ import styles from '../DashboardView.module.css';
 import { SearchIcon, RefreshIcon } from '../Icons';
 
 export interface DashboardToolbarProps {
+  tools?: React.ReactNode;
   t: (key: string) => string;
   rooms: Array<{ id: string; name: string; width: number; depth: number }>;
   selectedRoomId: string;
@@ -34,7 +35,7 @@ export interface DashboardToolbarProps {
 }
 
 export default function DashboardToolbar({
-  t,
+  t, tools,
   rooms,
   selectedRoomId,
   onSelectRoom,
@@ -90,6 +91,7 @@ export default function DashboardToolbar({
             </option>
           ))}
         </select>
+        {tools}
       </div>
 
       <div className={styles.topControlItem} data-tour="toolbar-labels">

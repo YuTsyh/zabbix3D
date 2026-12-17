@@ -122,7 +122,7 @@ export interface DeviceData {
       name: string;
       severity: number;
       clock: number;
-      eventid?: string;
+      eventid?: string; objectid?: string;
       _hostName?: string;
       _hostId?: string;
     }> | null;

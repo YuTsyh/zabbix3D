@@ -1,3 +1,4 @@
+import { registerHistory, recordAsset, recordWire, record } from '../services/deviceHistory.js';
 import { registerVmPins, vmPinsForRooms } from '../services/vmPins.js';
 import { reconcileBags,snackLayout } from '../services/snackLayout.js';
 import { bagBox, supported, sceneBoxes, isPose, roomSolids, readSnacks, snackPrefix,settleBags } from '../utils/kuai.js';
@@ -212,6 +213,7 @@ const contractPatchSchema = {
 export default async function assetRoutes(app: FastifyInstance) {
   
   registerVmPins(app);
+  registerHistory(app);
   const reminderKey = 'contractReminderDays';
   app.put<{ Body: { days: number } }>('/api/settings/contract-reminder', {
     preHandler: requireAdmin as any,
@@ -546,6 +548,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         });
         await validateStoredRacks(tx, { id: rackId });
         await reconcileBags(tx,[currentRack.roomId]);
+        await recordAsset(tx,request,created);
         return created;
       });
       return reply.code(201).send(device);
@@ -587,6 +590,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         }
       });
         await reconcileBags(tx,[roomId]);
+        await recordAsset(tx,request,saved);
         return saved;
       });
       return reply.code(201).send(device);
@@ -777,6 +781,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         });
         await validateStoredRacks(tx, { id: targetRackId });
         await reconcileBags(tx,[currentRack.roomId,existingDevice.roomId]);
+        await recordAsset(tx,request,saved,existingDevice);
         return saved;
       });
 
@@ -822,6 +827,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         include: { assetModel: true }
       });
         await reconcileBags(tx,[targetRoomId,existingDevice.roomId]);
+        await recordAsset(tx,request,saved,existingDevice);
         return saved;
       });
       return device;
@@ -904,7 +910,8 @@ export default async function assetRoutes(app: FastifyInstance) {
         throw error;
       }
 
-      return prisma.device.update({
+      return prisma.$transaction(async tx=>{
+        const updated=await tx.device.update({
         where: { id },
         data: {
           ...(patch.purchaseDate !== undefined ? { purchaseDate: patch.purchaseDate } : {}),
@@ -921,6 +928,11 @@ export default async function assetRoutes(app: FastifyInstance) {
           serviceMethod: true,
           contractNotes: true,
         },
+      });
+        const fields=Object.keys(patch).filter(key=>key in updated && updated[key as keyof typeof updated]!==existing[key as keyof typeof existing]);
+        if(fields.length)await record(tx,request,[id],'contract',existing.name+' · '+fields.join(', ')+
+          (fields.includes('contractEndDate')?' · '+(existing.contractEndDate||'—')+' → '+(updated.contractEndDate||'—'):''));
+        return updated;
       });
     }
   );
@@ -1061,7 +1073,7 @@ export default async function assetRoutes(app: FastifyInstance) {
         select: { id: true },
       });
       if (portBusy) return null;
-      return tx.deviceConnection.create({
+      const wire=await tx.deviceConnection.create({
         data: {
           sourceDeviceId,
           targetDeviceId,
@@ -1070,6 +1082,8 @@ export default async function assetRoutes(app: FastifyInstance) {
           portLabel: portLabel || `${srcPort} ➔ ${tgtPort}`,
         },
       });
+      await recordWire(tx,request,wire,true);
+      return wire;
     });
     if (!connection) {
       return reply.code(409).send({ error: 'One or both ports are already connected' });
@@ -1079,7 +1093,10 @@ export default async function assetRoutes(app: FastifyInstance) {
 
   app.delete('/api/device-connections/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    await prisma.deviceConnection.delete({ where: { id } });
+    await prisma.$transaction(async tx=>{
+      const wire=await tx.deviceConnection.delete({where:{id}});
+      await recordWire(tx,request,wire,false);
+    });
     return { status: 'ok' };
   });
 }

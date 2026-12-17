@@ -1,3 +1,4 @@
+import {siteLinks,browserEndpoint} from '../services/siteLinks.js';
 import { parseZabbixItemsToMetrics, usageReading, type NetworkPort, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
 import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type Choice } from '../services/hostSummary.js';
@@ -369,7 +370,10 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/sync/zabbix/status — last sync success / error (ops diagnostics)
   app.get('/api/sync/zabbix/status', { preHandler: requireAuth as any }, async () => {
-    return { ...getZabbixSyncStatus(), serverTime: Date.now(), intervalSec: app.syncOptions().intervalSec, configured: app.monitoring.info().configured };
+    const web=app.monitoring.info().configured ?
+      browserEndpoint(app.monitoring.get()?.url || process.env.ZABBIX_URL,process.env.ZABBIX_WEB_URL):undefined;
+    const sites=siteLinks(process.env.TWIN_SITES);
+    return { ...getZabbixSyncStatus(), web, sites, serverTime: Date.now(), intervalSec: app.syncOptions().intervalSec, configured: app.monitoring.info().configured };
   });
 
   // POST /api/sync/zabbix - Trigger immediate sync job

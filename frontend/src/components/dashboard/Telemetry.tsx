@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import {zoneLabel} from '../../lib/displayTime';
+import { ZabbixWeb, eventLink } from './viewLinks';
+import { useContext, useState } from 'react';
 import { taipeiTime } from '../../lib/operations';
 import type { DeviceData } from '../Device3D';
 import css from './Telemetry.module.css';
@@ -23,6 +25,7 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
   preview?: boolean;
   problems: Alarm[]; zh: boolean; vms?: Set<string>; onOpen?: (id: string) => void;
 }) {
+  const web = useContext(ZabbixWeb);
   const [filter, setFilter] = useState<'alerts' | 'critical' | 'warning' | 'info' | 'pending' | 'ack' | 'muted' | 'maintenance'>('alerts');
   const [limit, setLimit] = useState(2);
   const groups = {
@@ -60,17 +63,18 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
     </div>}
     </>}
     {entries.slice(0, limit).map(p => {
+      const href = eventLink(web,p.objectid,p.eventid);
       const host = p._hostName || p._hostId;
       const jump = p._hostId && vms?.has(p._hostId) && onOpen;
       return <article key={[p._hostId, p.eventid, p.clock, p.name].join('|')}
         data-level={p.severity >= 4 ? 'critical' : p.severity >= 2 ? 'warning' : 'info'}>
         <div className={css.line}>
           <b>{severityNames[p.severity]?.[zh ? 0 : 1] || labels.info}</b>
-          {p.clock > 0 && <time title={taipeiTime(p.clock * 1000, true) + ' UTC+8'}>
+          {p.clock > 0 && <time title={taipeiTime(p.clock * 1000, true) + ' '+zoneLabel}>
             {taipeiTime(p.clock * 1000, true).slice(5)} · {elapsed(p.clock, zh)}
           </time>}
         </div>
-        <div>{p.name}</div>
+        <div>{p.name} {href && <a className={css.link} href={href} rel="noreferrer" target="_blank">Zabbix ↗</a>}</div>
         {p.acknowledged && <small>{zh ? '已確認 ' : 'Acknowledged '}</small>}
         {p.maintenance && <small>{zh ? '主機維護中 ' : 'Host in maintenance '}</small>}
         {p.suppressed && <small>{zh ? '已抑制' : 'Suppressed'}</small>}

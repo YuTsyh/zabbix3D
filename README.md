@@ -76,3 +76,7 @@ Accounts, connection credentials, system logs, bug reports, monitoring cache and
 React, TypeScript and Three.js render the room. Fastify serves the API and Prisma stores inventory in SQLite. The backend polls Zabbix and fetches metric history on demand. The application is an independent project with optional Zabbix integration.
 
 [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) · [Report a security concern](SECURITY.md)
+
+## Views and operations
+
+Use **Views** beside the room selector to save camera angles, share a device link, choose a time zone or compare free rack units and contiguous space. Admins can review device changes. Open Zabbix from an alert or check for shared power and network peers in the 2D impact preview. See [operations and deployment](docs/operations.md) for configuration.

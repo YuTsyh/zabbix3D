@@ -1,0 +1,25 @@
+.trigger,.panel :is(button,a,input) {
+  display:inline-flex; align-items:center; justify-content:center; min-height:34px;
+  padding:5px 10px; font:inherit; font-size:.82rem; color:var(--text-primary);
+  background:var(--surface-control); border:1px solid var(--stroke-control); border-radius:7px;
+  text-decoration:none; cursor:pointer; overflow-wrap:anywhere;
+}
+.trigger:hover,.panel :is(button,a):hover { color:var(--accent); border-color:var(--accent); }
+.panel { padding:0; margin:auto; width:min(26rem,94vw); max-height:80dvh; color:var(--text-primary);
+  background:var(--surface-card); border:1px solid var(--stroke-control); border-radius:14px; }
+.panel::backdrop { background:rgb(0 10 20 / .48); }
+.panel>div { display:grid; gap:14px; padding:18px; overflow-wrap:anywhere; }
+.panel :is(section,form,header) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.panel header { justify-content:space-between; }
+.panel input { min-width:0; flex:1; cursor:text; }
+.panel button:disabled { opacity:.5; cursor:default; }
+.panel small { color:var(--text-muted); }
+
+.insight { border-top:1px solid var(--stroke-control); padding-top:10px; font-size:.82rem; line-height:1.8; }
+.insight summary { cursor:pointer; color:var(--accent); }
+.insight select { color:inherit; background:var(--surface-control); border:1px solid var(--stroke-control); padding:6px; margin:8px 0; border-radius:6px; max-width:100%; }
+.insight meter { width:100%; }
+.insight ol { padding-inline-start:1.4em; }
+.insight li { margin-bottom:8px; }
+
+.panel[data-preview] { position:fixed; inset:0; z-index:1000; pointer-events:none; }

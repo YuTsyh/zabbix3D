@@ -58,7 +58,7 @@ jobs:
             const data = await response.json();
             stage = 'sample room';
             assert.equal(data.rooms[0].name,'Demo Lab');
-            stage = 'sample room';
+            stage = 'sample racks';
             assert.equal(data.rooms[0].racks.length,3);
             stage = 'sample connections';
             assert.equal(data.connections.length,29);
@@ -74,3 +74,29 @@ jobs:
           NODE
       - if: always()
         run: docker compose down --volumes
+  images:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: compose
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build versioned images
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          docker compose -p release build
+      - name: Publish API and web to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for service in api web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$service:$GITHUB_REF_NAME"
+            docker tag "release-$service:latest" "$image"
+            docker push "$image"
+          done

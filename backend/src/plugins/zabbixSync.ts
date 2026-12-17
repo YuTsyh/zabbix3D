@@ -120,7 +120,7 @@ async function runSync(options: Options, connection?: WebConnection) {
     const problemsByHost = new Map<string, Problem[]>();
     for (const problem of problems) {
       const summary = {
-        eventid: problem.eventid,
+        eventid: problem.eventid, objectid: problem.objectid,
         acknowledged: String(problem.acknowledged) === '1',
         suppressed: String(problem.suppressed) === '1',
         name: problem.name,

@@ -150,6 +150,11 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
     step('ops-location', '確認位置', 'Check the location', '查看機房、機櫃與起始 U 位，地板設備則顯示所在位置。', 'Read the room and rack slot or the floor location.'),
     step('ops-locate', '定位設備', 'Locate', '把 3D 鏡頭移到設備前方。', 'Bring the camera to the device.'),
     step('ops-fit', '回到全景', 'Fit the room', '保留設備資訊，拉遠查看整個機房。', 'Zoom out to see the room while keeping the details open.'),
+    step('view-tools','收藏與分享','Save and share','在「視角」切換正面、背面或俯視。輸入名稱可收藏目前角度，複製連結可讓同仁登入後直接定位。','Use Views for Front, Rear or Top. Name the current view to save it, or copy a link for a signed-in colleague.'),
+    step('view-presets','切換鏡頭','Switch cameras','從機櫃正面、背面或上方檢視。','Inspect the front, rear or top of the selected device or room.'),
+    step('view-favorite','收藏目前角度','Save this angle','輸入名稱並按收藏。每間機房最多八組。','Enter a name and save up to eight views per room.'),
+    step('view-settings summary','顯示時區','Time zone','選擇時區後會重新載入，趨勢、告警與登入紀錄會一併換算。','Changing time zone reloads the page and updates charts, alerts and sign-in times.'),
+    step('rack-capacity','機櫃容量','Rack capacity','按視角後展開機櫃容量，可切換機櫃查看最大連續空間和已用埠。管理員另可查設備異動。','Expand Rack capacity under Views to compare free blocks and used ports. Admins can also review device history.'),
   ],
   panelNotes: [
     step('info-notes summary', '展開備註', 'Open notes', '點這一列展開設備備註。', 'Select this row to open the notes.'),
@@ -187,6 +192,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
   topo: [
     step('info-topo button', '展開連接關係', 'Open topology', '點這裡列出供電與網路關係。', 'Open the power and network relationships.'),
     step('topo-peer', '追到對端設備', 'Follow a peer', '按對端名稱可跳到該設備，繼續追查供電或網路路徑。', 'Select a peer to continue tracing power or network connections.'),
+    step('open-map','追查共同告警','Trace shared peers','開啟 2D 線路圖並按「影響預覽」。若多台告警設備連到相同插座設備或網路鄰居，會列出共同點。仍需確認實際路由和備援。','Open the map and select Impact preview to find shared power or network peers of alerting devices. Verify routing and failover separately.'),
   ],
   // ——— Admin ———
   adminEnter: [

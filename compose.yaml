@@ -8,6 +8,8 @@ services:
       TWIN_EMPTY: "${TWIN_EMPTY:-false}"
       TWIN_LOGIN_FILE: /keys/first-login.txt
       TWIN_ENV_FILE: /keys/server.env
+      TWIN_SITES: "${TWIN_SITES:-}"
+      ZABBIX_WEB_URL: "${ZABBIX_WEB_URL:-}"
       ZABBIX_ALLOWED_ORIGINS: "${ZABBIX_ALLOWED_ORIGINS:-}"
       ZABBIX_URL: "${ZABBIX_URL:-}"
       ZABBIX_API_TOKEN: "${ZABBIX_API_TOKEN:-}"
@@ -24,6 +26,8 @@ services:
     build:
       context: .
       target: web
+      args:
+        VITE_TIME_ZONE: "${VITE_TIME_ZONE:-Asia/Taipei}"
     depends_on:
       api:
         condition: service_healthy

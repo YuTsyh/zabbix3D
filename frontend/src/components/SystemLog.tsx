@@ -1,3 +1,4 @@
+import {timeZone,zoneLabel} from '../lib/displayTime';
 import { usePanelDialog } from './usePanelDialog';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
@@ -9,6 +10,9 @@ const labels: Record<string, [string, string]> = {
   'account.disable': ['停用帳號', 'Disabled account'], 'account.enable': ['啟用帳號', 'Enabled account'],
   'account.reset': ['重設密碼', 'Reset password'], 'account.password': ['變更密碼', 'Changed password'],
   login: ['登入成功', 'Signed in'], 'delete.room': ['刪除機房', 'Deleted room'], 'delete.rack': ['刪除機櫃', 'Deleted rack'],
+  'device.create':['新增設備','Added device'], 'device.update':['變更設備','Updated device'],
+  'device.connect':['接線','Connected'], 'device.disconnect':['拆線','Disconnected'],
+  'device.contract':['合約變更','Updated contract'],
   'delete.device': ['刪除設備', 'Deleted device'], 'delete.assetModel': ['刪除型號', 'Deleted model'],
   'import.replace': ['覆蓋匯入', 'Replaced inventory'], 'import.merge': ['合併匯入', 'Merged inventory'],
   'assets.importHosts': ['批次匯入主機', 'Imported Zabbix hosts'],
@@ -59,9 +63,12 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
   }, [category, before, refresh]);
 
   const time = new Intl.DateTimeFormat(zh ? 'zh-TW' : 'en-GB', {
-    timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'medium', hour12: false
+    timeZone, dateStyle: 'short', timeStyle: 'medium', hour12: false
   });
   const detail = (row: LogRow) => {
+    if (row.detail && row.action.startsWith('device.')) {
+      try { return JSON.parse(row.detail).text } catch { return row.detail }
+    }
     if (!row.detail || row.category !== 'import') return row.detail;
     try {
       const n = JSON.parse(row.detail);
@@ -73,8 +80,8 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
     <header><h2 id="system-log-title">{zh ? '系統日誌' : 'System log'}</h2>
       <button type="button" onClick={dismiss}>{zh ? '關閉' : 'Close'} · Esc</button></header>
     {guided && <p className={styles.walkthrough}>{zh
-      ? '點選下方分類即可篩選。試試「登入與帳號」，由上往下查看最近登入的台北時間、帳號與來源 IP。按 Esc 回到使用手冊。'
-      : 'Choose a category below. Try Access to see recent sign-ins, newest first, with Taipei time, account and source IP. Press Esc to return to the guide.'}</p>}
+      ? '點選下方分類即可篩選。試試「登入與帳號」，由上往下查看最近登入的時間、帳號與來源 IP。按 Esc 回到使用手冊。'
+      : 'Choose a category below. Try Access to see recent sign-ins, newest first, with time, account and source IP. Press Esc to return to the guide.'}</p>}
     <section>
       <div className={styles.categories} role="group" aria-label={zh ? '日誌分類' : 'Log categories'}>
         {['', 'access', 'assets', 'import', 'monitoring'].map(key => <button key={key} type="button"
@@ -86,7 +93,7 @@ function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
       <button type="button" onClick={() => { setBefore(null); setRefresh(n => n + 1); }}>{zh ? '重新整理' : 'Refresh'}</button>
     </section>
     <div className={styles.scroll}>
-      <table><thead><tr>{(zh ? ['時間（台北）', '分類', '事件', '使用者', '來源 IP'] : ['Time (Taipei)', 'Category', 'Event', 'User', 'Source IP']).map(s => <th key={s}>{s}</th>)}</tr></thead>
+      <table><thead><tr>{(zh ? ['時間（'+zoneLabel+'）', '分類', '事件', '使用者', '來源 IP'] : ['Time ('+zoneLabel+')', 'Category', 'Event', 'User', 'Source IP']).map(s => <th key={s}>{s}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.id}><td>{time.format(new Date(r.occurredAt))}</td><td>{label(r.category)}</td>
           <td>{label(r.action)}{r.detail && <small>{detail(r)}</small>}</td><td>{r.username ?? (zh ? '系統' : 'System')}</td><td>{r.ip ?? '—'}</td>
         </tr>)}</tbody></table>

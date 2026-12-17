@@ -1,3 +1,5 @@
+import {ViewTools} from './dashboard/ViewTools';
+import {ActiveAlerts,ZabbixWeb,useViewLinks} from './dashboard/viewLinks';
 import { useVmPins } from './dashboard/useVmPins';
 import { flushSync } from 'react-dom';
 import { PendantLamp } from './PendantLamp';
@@ -139,7 +141,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [practice, setPractice] = useState<{
     initial: CameraViewState | null; full: boolean; inspect?: boolean; deviceId?: string;
   } | null>(null);
-  const [firstVisit, setFirstVisit] = useState(() => needsPractice(user.username));
+  const [firstVisit, setFirstVisit] = useState(() => !/^#(device|host|room)=/.test(location.hash) && needsPractice(user.username));
   const rememberTour = () => {
     setFirstVisit(false);
     try { localStorage.setItem(practiceKey(user.username), 'seen'); } catch { /* Private browsing */ }
@@ -173,7 +175,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [zabbixSyncStatus, setZabbixSyncStatus] = useState<{
-    configured?: boolean;
+    sites?: {name:string;url:string}[]; web?: string; configured?: boolean;
     intervalSec?: number;
     clockOffset?: number;
     lastError: string | null;
@@ -545,7 +547,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         const data = await res.json();
         if (signal.aborted) return;
         setZabbixSyncStatus({
-          configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
+          sites:data.sites, web: data.web, configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
           lastError: data.lastError ?? null,
           lastSuccessAt: data.lastSuccessAt ?? null,
         });
@@ -619,6 +621,18 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setPinnedCableId(null);
     sidebar.current?.scrollTo({ top: 0 });
   };
+  const [invalidLink,setInvalidLink]=useState(false);
+  useViewLinks(rooms,operations,(row,room,view)=>{
+    setInvalidLink(false);
+    if(row) openRow(row);
+    else {
+      setSelectedRoom(rooms.find(r=>r.id===room.id)??null);
+      setSelectedDevice(null);
+      setPinnedCableId(null);
+      selectStatusReqRef.current++;
+    }
+    if(view || !row)setCameraRequest({roomId:room.id,view:view??null});
+  },()=>setInvalidLink(true));
   const showQueue = (filter: QueueFilter, restore = false) => {
     setRoute(undefined);
     if (!restore) lastOpened.current = null;
@@ -739,6 +753,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
     ? parsePinnedMetricKeys(example.device.pinnedMetricKeys) : pinnedKeys;
 
   return (
+    <ActiveAlerts.Provider value={operations}>
+    <ZabbixWeb.Provider value={zabbixSyncStatus?.web}>
     <div data-dashboard="" className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
       <header className={styles.dashboardHeader} data-tour="header">
         <div>
@@ -875,7 +891,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
         />
       )}
 
+      {invalidLink && <div role="status" className={styles.notice}>
+        {zh?'找不到唯一的設備或機房，請確認連結。':'Room or device missing or ambiguous.'}
+        <button type="button" onClick={()=>setInvalidLink(false)}>×</button>
+      </div>}
       <DashboardToolbar
+        tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} zh={zh} username={user.username}
+          insights={{operations,days,admin:isAdmin,wires:connectionsReady && !connectionError ? allConnections:undefined}}
+          preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
+          web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}
+          go={view=>setCameraRequest({roomId:viewRoom.id,view})}/>}
         t={t}
         rooms={rooms}
         selectedRoomId={viewRoom?.id || ''}
@@ -1239,6 +1264,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             }
             if (!row) notice ??= zh ? '請先建立一台設備，再開始示範。' : 'Add a device to start the preview.';
           }
+          if (tourId === 'panelBasic' && !row?.room.racks.length) steps.pop();
           if (tourId === 'operations') {
             if (isFallback) steps.pop();
             if (!lists.all.length) steps.splice(2, 1);
@@ -1291,5 +1317,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           });
         }} />}
     </div>
+    </ZabbixWeb.Provider>
+    </ActiveAlerts.Provider>
   );
 }

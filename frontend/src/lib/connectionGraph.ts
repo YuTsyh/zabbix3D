@@ -59,3 +59,16 @@ export function impact(graph: Graph, id: string) {
   }
   return { lost, alternate, segments: segments.sort((a,b) => b.length - a.length) };
 }
+
+// Direct peers only. A shared network neighbour does not imply traffic direction.
+export function sharedPeers(graph:Graph,active:Set<string>){
+  const counts=new Map<string,{id:string;kind:Edge['kind'];devices:Set<string>}>();
+  for(const device of active)for(const edge of graph.get(device)??[]){
+    if(edge.kind==='load')continue;
+    const key=edge.kind+'/'+edge.id;
+    const group=counts.get(key)??{id:edge.id,kind:edge.kind,devices:new Set<string>()};
+    group.devices.add(device);
+    counts.set(key,group);
+  }
+  return [...counts.values()].filter(g=>g.devices.size>=2).sort((a,b)=>b.devices.size-a.devices.size);
+}

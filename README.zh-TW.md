@@ -86,3 +86,7 @@ npm run dev --prefix backend
 前端採用 React、TypeScript 與 Three.js，後端使用 Fastify、Prisma 和 SQLite。這是支援 Zabbix 整合的獨立專案。
 
 [參與開發](CONTRIBUTING.md) · [MIT 授權](LICENSE) · [安全問題回報](SECURITY.md)
+
+## 視角與維運
+
+從機房旁的「視角」收藏角度、複製設備定位連結、切換顯示時區，或比較機櫃剩餘 U 位與可用連續空間。選取設備後，管理員可查異動紀錄。告警能跳轉至 Zabbix 事件，2D 影響預覽可協助追查多台告警設備共用的供電及網路連接點。詳見[設定與部署說明](docs/operations.md)。

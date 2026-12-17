@@ -1,3 +1,4 @@
+import {zoneLabel} from '../../lib/displayTime';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import { taipeiTime } from '../../lib/operations';
 import { byteLikeScale } from './deviceMetricUtils';
@@ -87,16 +88,16 @@ function Plot({ series, units, zh, pair }: { series: Data; units: string; zh: bo
     const sample = rows.length ? rows[nearestPoint(rows, clock)] : null;
     return { label, sample, text: sample ? value(sample[1]) + (sample[0] === clock ? '' : ' · ' + stamp(sample[0])) : '—' };
   });
-  const readout = [stamp(clock) + ' UTC+8', samples ? samples.map(s => s.label + ' ' + s.text).join(' · ') : value(reading), comparison].filter(Boolean).join(' · ');
+  const readout = [stamp(clock) + ' '+zoneLabel, samples ? samples.map(s => s.label + ' ' + s.text).join(' · ') : value(reading), comparison].filter(Boolean).join(' · ');
   return <>
     <div className={css.reading}>
       {samples ? <>
         {samples.map(({ label, text }, i) => <strong key={label} data-direction={i}>{label} {text}</strong>)}
-        <span>{stamp(clock)} UTC+8</span>
+        <span>{stamp(clock)} {zoneLabel}</span>
       </> : <>
       <strong>{value(reading)}</strong>
       {comparison && <span>{comparison}</span>}
-      <span>{stamp(clock)} UTC+8</span>
+      <span>{stamp(clock)} {zoneLabel}</span>
       <span className={css.jump}>
         {([[low, zh ? '最低' : 'Min'], [high, zh ? '最高' : 'Max'], [points.length - 1, zh ? '末筆' : 'Last']] as const)
           .map(([i, label]) => <button type="button" key={label} onClick={() => select(i)}>{label} {value(points[i][1])}</button>)}

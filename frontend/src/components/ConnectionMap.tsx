@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { buildGraph, impact } from '../lib/connectionGraph';
+import {ActiveAlerts} from './dashboard/viewLinks';
+import { useContext, useMemo, useState } from 'react';
+import { buildGraph, impact, sharedPeers } from '../lib/connectionGraph';
 import { OrderDialog } from './OrderDialog';
 import css from './ConnectionMap.module.css';
 
@@ -17,6 +18,10 @@ export default function ConnectionMap({ zh, id, index, cables, close, locate }: 
   const t = (a: string, b: string) => zh ? a : b;
   const name = (key: string) => index.get(key)?.name ?? t('未知設備','Unknown device');
   const result = useMemo(() => simulate ? impact(graph, current) : null, [graph, current, simulate]);
+  const ops=useContext(ActiveAlerts);
+  const common=useMemo(()=>simulate && ops ? sharedPeers(graph,new Set(ops.inventory
+    .filter(r=>r.status==='CRITICAL'||r.status==='WARNING').map(r=>r.id)))
+    .filter(g=>g.id===current || g.devices.has(current)):[],[simulate,graph,ops,current]);
   const edges = (graph.get(current) ?? []).filter(e => filter === 'all' || (filter === 'network') === (e.kind === 'network'));
   const known = graph.get(current) ?? [];
   const unknown = cables.filter(w => w.sourceDeviceId === current || w.targetDeviceId === current).length - known.length;
@@ -57,6 +62,13 @@ export default function ConnectionMap({ zh, id, index, cables, close, locate }: 
       {result && <section className={css.result} data-tour="impact-results" aria-live="polite">
         <h3>{t('假設此設備離線','If this device goes offline')} · {name(current)}</h3>
         <p>{t('依全部已登錄線路推算，未驗證實際備援、路由或服務狀態。','Based on all recorded cables. Redundancy, routing and service availability are unverified.')}</p>
+        {!!common.length && <details open>
+          <summary>{t('告警設備的共同連接點，需再查證','Peers shared by alerting devices · verify first')}</summary>
+          {common.map(g=><div key={g.kind+g.id}>
+            {g.kind==='feed'?t('供電','Supply'):t('網路','Network')} · {show([g.id])} · {g.devices.size}
+            <div className={css.tools}>{show([...g.devices])}</div>
+          </div>)}
+        </details>}
         <b>{t('失去所有已知電源路徑','No remaining recorded supply')} · {result.lost.length}</b>
         {!!result.lost.length && <div className={css.tools}>{show(result.lost)}</div>}
         {!!result.alternate.length && <><b>{t('另有供電路徑','Alternate supply path')} · {result.alternate.length}</b>

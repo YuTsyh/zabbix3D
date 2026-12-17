@@ -47,7 +47,7 @@ Set both `ZABBIX_URL` and `ZABBIX_API_TOKEN` in the API process environment, or 
 
 Saving these options updates SQLite and the schedule. **Defaults** loads a draft until you save it. Configure the global CPU, memory and disk item keys under diagnostics. Percent readings must be within 0–100. When a key cannot provide a usable value the app falls back to automatic detection.
 
-For a single host or VM, open a trend and use the source editor to search for metrics, select a volume or interface, build a custom readings table or restore automatic selection. The 1h, 24h and 7d charts use up to 12,000 recent history samples. Demo charts use simulated data. Summary and log times use Taipei time (UTC+8).
+For a single host or VM, open a trend and use the source editor to search for metrics, select a volume or interface, build a custom readings table or restore automatic selection. The 1h, 24h and 7d charts use up to 12,000 recent history samples. Demo charts use simulated data. Display times default to Taipei (UTC+8). Set `VITE_TIME_ZONE` before building, or use **Views → Display time zone** for this browser. Calendar dates on contracts stay fixed.
 
 ## Import hosts
 
@@ -98,3 +98,23 @@ Keep development servers private. For production, use HTTPS and one backend proc
 | Connection works but charts are empty | Check the bound host ID, numeric items, history permissions and retention window. |
 | Import returns HTTP 413 | The API and bundled Nginx accept up to 32 MiB. Check each proxy before restoring a large file. |
 | Need to investigate an administrative change | Use **Ctrl + Shift + F8** (macOS **⌘ + Shift + F8**) as an administrator. Filter the log by account, asset, import or monitoring events. |
+
+## Views, alert links and site boundaries
+
+Select **Views** next to the room selector. Save eight camera angles per browser, account and room. **Last view** returns to the position saved at page exit. **Copy view link** includes the room or device ID and camera coordinates. Share it only with authorized colleagues. Login is still required. On a non-secure origin the panel may show a link to copy manually.
+
+Use `/#device=<device-id>` for a device or `/#host=<numeric-host-id>` in notifications, with the site's own base URL. A host must match exactly one device, including VM bindings. URL-encode identifiers. The latest-data link uses the directory containing `api_jsonrpc.php`. Set `ZABBIX_WEB_URL` to the browser-facing frontend directory when the API and UI differ. Event links need both an event and a trigger ID. Access to Zabbix remains independent.
+
+For multiple servers use separate instances, each with its own Zabbix connection, database, secrets, HTTPS hostname and Compose project name. Set distinct `TWIN_PORT` values on a shared machine. Configure `TWIN_SITES` on each API with a JSON array such as `[{"name":"Lab","url":"https://lab.example.org/"}]`. Only HTTPS links without credentials, queries or fragments appear under **Views → Other sites**. No cookies or API tokens are passed by the app. This switcher does not aggregate data across instances.
+
+## Operational checks
+
+- Check a metric's sample timestamp independently of the last successful sync. A clock warns when the sample age exceeds both three regular intervals and 15 minutes. Flexible or unknown schedules show the time without declaring it stale.
+- VM pin changes are shared. Previously local pins become shared on the next edit if no saved list exists. Replacement restore previews additions, changes and removals for v3 backups. Refresh the preview if inventory changed while reviewing it.
+- **Rack capacity** counts occupied units and recorded ports, the largest contiguous opening, alerting devices and contracts due. Port counts describe cabling, not watts or link utilization. **Device history** shows administrators up to 50 recent changes recorded since installation. Bulk imports are logged separately.
+- The 2D impact view lists peers shared by multiple alerting devices. It cannot verify routing, failover or the cause of an incident.
+- To repeat the synthetic 50-rack, 1,000-device, 2,000-cable check, run `npm test --prefix frontend -- largeRoom.test.ts`. The reported median measures label visibility only.
+
+## Container releases
+
+Push a version tag such as `v1.2.3` only when ready to release. After verification and the clean Compose smoke test, CI publishes `ghcr.io/<owner>/<repository>-api:<tag>` and `ghcr.io/<owner>/<repository>-web:<tag>` using lowercase package names. Branch pushes never publish images. Set package visibility separately. The standard Compose file builds from source.

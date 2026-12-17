@@ -58,17 +58,26 @@ export function labelVisibility(room:RoomData) {
     const local=new THREE.Matrix4().makeRotationY(-s.rotation*Math.PI/180)
       .multiply(new THREE.Matrix4().makeTranslation(-s.x,-s.z,-s.y));
     const box=new THREE.Box3(new THREE.Vector3(-s.width/2,0,-s.depth/2),new THREE.Vector3(s.width/2,s.height,s.depth/2));
-    return {id,local,box,eye:new THREE.Vector3()};
+    // Broad phase uses the world XZ footprint. Keep the oriented test for every candidate.
+    const world=box.clone().applyMatrix4(local.clone().invert());
+    const half=world.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    return {id,local,box,eye:new THREE.Vector3(),x:s.x,z:s.y,hx:half.x+.00001,hz:half.z+.00001};
   });
-  const ray=new THREE.Ray(),hit=new THREE.Vector3();
+  const ray=new THREE.Ray(),hit=new THREE.Vector3(),origin=new THREE.Vector3();
   return {
     owner:(id:string)=>owners.get(id)??id,
     update(eye:THREE.Vector3){
+      origin.copy(eye);
       for(const b of blockers)b.eye.copy(eye).applyMatrix4(b.local);
     },
     blocked(owner:string,target:THREE.Vector3){
+      const dx=target.x-origin.x,dz=target.z-origin.z;
+      const ax=Math.abs(dx),az=Math.abs(dz);
+      const mx=(target.x+origin.x)*.5,mz=(target.z+origin.z)*.5;
       for(const b of blockers){
-        if(owner===b.id)continue;
+        const x=b.x-mx,z=b.z-mz;
+        if(Math.abs(x)>b.hx+ax*.5 || Math.abs(z)>b.hz+az*.5 ||
+          Math.abs(x*dz-z*dx)>b.hx*az+b.hz*ax || owner===b.id)continue;
         ray.origin.copy(b.eye);
         ray.direction.copy(target).applyMatrix4(b.local).sub(b.eye);
         const distance=ray.direction.length();
@@ -97,12 +106,12 @@ export function NameplateLayout({room,children}:{room:RoomData;children:ReactNod
       normal.setFromMatrixColumn(parent.matrixWorld,2).normalize();
       if(normal.dot(toEye.subVectors(camera.position,point).normalize())<=.025)continue;
       const key=sight.owner(entry.cabinet);
-      if(sight.blocked(key,point))continue;
+      normal.copy(point);
       point.applyMatrix4(camera.matrixWorldInverse);
       entry.d=-point.z;
       if(entry.d<.03 || entry.d>28)continue;
       point.applyMatrix4(camera.projectionMatrix);
-      if(Math.abs(point.x)>1 || Math.abs(point.y)>1)continue;
+      if(Math.abs(point.x)>1 || Math.abs(point.y)>1 || sight.blocked(key,normal))continue;
       entry.x=(1+point.x)*size.width/2;
       entry.y=(1-point.y)*size.height/2;
       entry.h=THREE.MathUtils.clamp(entry.height*focal/entry.d,rank>=4?32:25,rank>=4?42:35);

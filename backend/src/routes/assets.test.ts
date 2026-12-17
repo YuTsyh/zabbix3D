@@ -112,6 +112,16 @@ test('Asset REST APIs', async (t) => {
     assert.equal((await persisted()).items.length,2);
     const created=await add({rackId:rack.id,uPosition:3});
     assert.equal(created.statusCode,201);
+    const history = (cookie:string)=>app.inject({url:'/api/admin/devices/'+created.json().id+'/history',headers:{cookie}});
+    assert.equal((await history(viewerCookie)).statusCode,403);
+    assert.equal((await history(adminCookie)).json()[0].action,'device.create');
+    const contract=await app.inject({method:'PATCH',url:'/api/devices/'+created.json().id+'/contract',
+      headers:{cookie:adminCookie},payload:{contractEndDate:'2030-01-01',contractNotes:'omitted note'}});
+    assert.equal(contract.statusCode,200);
+    const log=(await history(adminCookie)).json();
+    assert.equal(log[0].action,'device.contract');
+    assert.ok(log[0].detail.includes('2030-01-01'));
+    assert.ok(!log[0].detail.includes('omitted note'));
     assert.deepEqual((await persisted()).items,[extra.json().items[1]]);
     assert.equal((await place(adminCookie,{revision:extra.json().revision,pose:flat})).statusCode,409);
     assert.equal((await app.inject({method:'DELETE',url:'/api/devices/'+created.json().id,headers:{cookie:adminCookie}})).statusCode,200);

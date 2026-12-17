@@ -5,6 +5,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/index.html frontend/vite.config.ts frontend/tsconfig.json ./
 COPY frontend/src/ src/
 COPY backend/src/utils/kuai.ts /backend/src/utils/kuai.ts
+ARG VITE_TIME_ZONE=Asia/Taipei
 RUN npm run build
 
 FROM node:24-bookworm AS api
