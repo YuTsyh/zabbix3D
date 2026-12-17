@@ -1,126 +1,151 @@
-import { useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, type PointerEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import styles from './PendantLamp.module.css';
 
-// Orthographic surface of revolution. Shade the enamel from its surface normals
-// once, without a second WebGL context or loading Three.js on the login screen.
-function paintShade(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const { width, height } = canvas;
-  const image = ctx.createImageData(width, height);
-  for (let y = 0; y < height; y++) {
-    const t = (y + .5) / height;
-    const radius = .21 + .79 * Math.sqrt(1 - (1 - t) ** 2);
-    const slope = .79 * (1 - t) / Math.sqrt(1 - (1 - t) ** 2) * width / (2 * height);
-    const scale = 1 / Math.hypot(1, slope);
-    for (let x = 0; x < width; x++) {
-      const u = ((x + .5) * 2 / width - 1) / radius;
-      if (Math.abs(u) > 1) continue;
-      const nx = u * scale, ny = slope * scale, nz = Math.sqrt(1 - u * u) * scale;
-      const key = Math.max(0, -.61 * nx + .68 * ny + .4 * nz);
-      const specular = Math.max(0, -.49 * nx + .61 * ny + .62 * nz) ** 24;
-      const edge = (1 - nz) ** 4;
-      const reflection = 90 * specular + 50 * edge + 55 * Math.exp(-(((u - .8) * 12) ** 2));
-      const i = (y * width + x) * 4;
-      image.data[i] = 6 + key * 23 + reflection * .87;
-      image.data[i + 1] = 28 + key * 78 + reflection;
-      image.data[i + 2] = 40 + key * 88 + reflection;
-      image.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
+interface Pull {
+  id: number; x: number; y: number; anchorX: number; anchorY: number; rest: number;
 }
-
-function Shade() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => {
-    if (ref.current && typeof CanvasRenderingContext2D !== 'undefined') paintShade(ref.current);
-  }, []);
-  return <canvas className={styles.shade} ref={ref} width={352} height={144} />;
-}
-
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function PendantLamp({ login = false }: { login?: boolean }) {
   const { light, toggle } = useTheme();
   const zh = useLanguage().language === 'zh';
-  const handle = useRef<HTMLSpanElement>(null);
-  const fixture = useRef<HTMLSpanElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const steel = useId();
+  const fixture = useRef<SVGSVGElement>(null);
+  const cord = useRef<SVGPathElement>(null);
+  const grip = useRef<HTMLSpanElement>(null);
+  const drag = useRef<Pull | null>(null);
   const ignoreClick = useRef(false);
   const label = light ? (zh ? '切換至深色模式' : 'Switch to dark mode') : (zh ? '切換至亮色模式' : 'Switch to light mode');
-  const hint = zh ? '下拉燈繩或點按吊燈' : 'Pull the cord or tap the lamp';
+  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  function release(pull: number, lean: number, switchLight: boolean) {
-    const cord = handle.current!, lamp = fixture.current!;
-    cord.style.removeProperty('height');
-    lamp.style.removeProperty('transform');
-    if (!reduced() && cord.animate) {
-      const travel = Math.max(pull, switchLight ? 15 : 0);
-      const swing = lean || (switchLight ? (light ? -3 : 3) : 0);
-      // The short chain rebounds faster than the heavier suspended shade.
-      const frames = Array.from({ length: 45 }, (_, i) => {
-        const t = i / 44;
-        const spring = Math.exp(-6 * t) * Math.cos(13 * t);
-        return { height: `calc(.35em + ${travel * spring}px)` };
-      });
-      if (pull < 5) frames.unshift({ height: '.35em' }, { height: 'calc(.35em + 6px)' });
-      cord.animate(frames, { duration: 500 });
-      lamp.animate(Array.from({ length: 61 }, (_, i) => {
-        const t = i / 60;
-        return { transform: `rotate(${swing * Math.exp(-4.8 * t) * Math.cos(12 * t)}deg)` };
-      }), { duration: 870 });
+  const motion = useRef(0);
+  const pending = useRef(false);
+  useEffect(() => () => cancelAnimationFrame(motion.current), []);
+
+  function draw(x: number, y: number, rest: number, bow: number) {
+    const length = Math.hypot(x, y) || 1;
+    // Bend perpendicular to tension. Orient the brass ring along the tangent
+    // at the heavy end, not along the straight line to the ceiling.
+    const bx = -y / length * bow, by = x / length * bow;
+    const scale = 24 / rest;
+    const cx = (x*.44 + bx)*scale, cy = (y*.44 + by)*scale;
+    cord.current!.setAttribute('d', `M0 0 Q${cx} ${cy} ${x*scale} ${y*scale}`);
+    const tilt = -Math.atan2(x*scale-cx, y*scale-cy);
+    grip.current!.style.transform = `translate3d(${x}px,${y-rest}px,0) rotate(${tilt}rad)`;
+  }
+
+  function settle() {
+    if (motion.current) cancelAnimationFrame(motion.current);
+    motion.current = 0;
+    cord.current!.setAttribute('d','M0 0 V24');
+    grip.current!.style.transform = '';
+    if (pending.current) { pending.current=false; toggle(); }
+  }
+
+  function release(x: number, y: number, rest: number, flip: boolean) {
+    settle();
+    const reach = Math.hypot(x,y);
+    if (reduced() || typeof cord.current!.getTotalLength !== 'function') {
+      if (flip) toggle();
+      return;
     }
-    if (switchLight) toggle();
+    const start = performance.now();
+    const angle = Math.atan2(x,y);
+    const direction = Math.abs(x) < 2 ? 1 : Math.sign(x);
+    const speed = Math.min(1,reach/280);
+    // The reel only takes 120ms. Let the heavy ring lag behind the cord
+    // during that stroke, then model a short, underdamped pendulum.
+    const tick = (now: number) => {
+      const t = Math.max(0,(now-start)/1000);
+      if (t >= .72) { settle(); return; }
+      const u = Math.min(1,t/.12);
+      const tail = Math.max(0,t-.12);
+      const decay = Math.exp(-7*tail);
+      const swing = direction*(.28+speed*.46);
+      const tilt = angle*(1-u*u) + swing*u*u*decay*Math.cos(26*tail);
+      const radius = rest+(reach-rest)*(1-u)**2
+        - rest*.36*Math.sin(43*tail)*Math.exp(-12*tail);
+      const bow = direction*(Math.sin(u*Math.PI)*Math.min(90,radius*.65)
+        + rest*.33*decay*Math.sin(31*tail));
+      draw(radius*Math.sin(tilt),radius*Math.cos(tilt),rest,bow);
+      // Don't freeze a fully extended cord in the browser's theme snapshot.
+      if (pending.current && u===1) { pending.current=false; toggle(); }
+      motion.current=requestAnimationFrame(tick);
+    };
+    pending.current=flip;
+    tick(start);
   }
 
   function start(e: PointerEvent<HTMLButtonElement>) {
     if (drag.current || e.button !== 0 || e.isPrimary === false) return;
     ignoreClick.current = false;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    for (const part of [handle.current, fixture.current]) part?.getAnimations?.().forEach(a => a.cancel());
+    settle();
+    const box = fixture.current!.getBoundingClientRect();
+    drag.current = { id:e.pointerId, x:e.clientX, y:e.clientY,
+      anchorX:box.left + box.width/2, anchorY:box.top + box.height*.48, rest:box.height*.37 || 22 };
   }
+
   function move(e: PointerEvent<HTMLButtonElement>, end = false) {
     const origin = drag.current;
     if (!origin || e.pointerId !== origin.id) return;
     const dx = e.clientX - origin.x, dy = e.clientY - origin.y;
-    const pull = Math.max(0, Math.min(dy, 26 + Math.max(0,dy-26) * .15, 45));
-    const lean = Math.min(9, Math.max(-9, -dx / 4));
+    const distance = Math.hypot(dx,dy);
+    const x = e.clientX - origin.anchorX, y = e.clientY - origin.anchorY;
     if (!end) {
-      handle.current!.style.height = `calc(.35em + ${pull}px)`;
-      if (!reduced()) fixture.current!.style.transform = `rotate(${lean}deg)`;
+      if (distance >= 3) draw(x,y,origin.rest,Math.sign(x)*Math.min(Math.abs(x)*.045,24));
       return;
     }
     drag.current = null;
     ignoreClick.current = true;
-    const tap = Math.hypot(dx,dy) < 6;
-    release(pull, lean, tap || (dy >= 15 && dy > Math.abs(dx) * .6));
+    const tap = distance < 6;
+    release(tap ? 0 : x, tap ? origin.rest + 14 : y, origin.rest,
+      tap || distance >= 64 || (dy >= 15 && dy > Math.abs(dx) * .6));
   }
+
   function cancel(e: PointerEvent<HTMLButtonElement>) {
     if (drag.current?.id !== e.pointerId) return;
     drag.current = null;
     ignoreClick.current = true;
-    release(0, 0, false);
+    settle();
   }
+
   return <button type="button" className={styles.lamp} data-tour="header-theme" data-login={login}
-    aria-label={label} aria-pressed={light} title={hint + ' · ' + label}
+    aria-label={label} aria-pressed={light}
+    aria-description={zh ? '任意方向拉動燈繩或點一下吊燈' : 'Pull the cord in any direction or tap the lamp'}
     onPointerDown={start} onPointerMove={e => move(e)} onPointerUp={e => move(e,true)}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => {
-      if (!ignoreClick.current || e.detail === 0) release(0,0,true);
+      if (!ignoreClick.current || e.detail === 0) {
+        const rest = (fixture.current?.getBoundingClientRect().height || 60) * .37;
+        release(0,rest + 14,rest,true);
+      }
       ignoreClick.current = false;
     }}>
-    <span ref={fixture} aria-hidden="true" className={styles.fixture}>
-      <span className={styles.beam} />
-      <span className={styles.wire} />
-      <span className={styles.cap} />
-      <Shade />
-      <span className={styles.rim} />
-      <span className={styles.bulb} />
-      <span ref={handle} className={styles.cord}><span /></span>
-    </span>
+    <span className={styles.beam} />
+    <svg ref={fixture} className={styles.fixture} viewBox="0 0 260 232" aria-hidden="true">
+      <defs><linearGradient id={steel}>
+        {['#223143','#7690a5','#e9f7ff','#50647c','#152239','#8097b3','#25364a'].map((color,i)=>
+          <stop key={color} offset={i/6} stopColor={color}/>)}
+      </linearGradient></defs>
+      <path d="M130 -5V111 M118 25L47 94 M142 25L213 94" stroke={light?'#435875':'#9cafc3'} strokeWidth="3.3" fill="none"/>
+      <rect x="125" y="-2" width="10" height="20" fill={`url(#${steel})`}/>
+      <rect x="112" y="10" width="36" height="18" rx="4" fill={`url(#${steel})`}/>
+      {[18,-18].map(angle=><g key={angle} transform={`rotate(${angle} 130 113)`}>
+        <g className={angle < 0 ? styles.halo : undefined} fill="none">
+          <ellipse cx="130" cy="113" rx="87" ry="27" stroke="#0a1a2e" strokeWidth="15"/>
+          <ellipse cx="130" cy="113" rx="87" ry="27" stroke={`url(#${steel})`} strokeWidth="12"/>
+          <ellipse className={styles.led} cx="130" cy="114" rx="87" ry="27" strokeWidth="5"/>
+        </g>
+      </g>)}
+      <circle cx="130" cy="111" r="10" fill={`url(#${steel})`}/>
+      <circle cx="130" cy="111" r="6" fill="#effaff"/>
+    </svg>
+    <svg className={styles.cord} viewBox="0 0 24 24" aria-hidden="true">
+      <path ref={cord} d="M0 0 V24" stroke={light?'#446281':'#bacee3'} fill="none" strokeWidth="1.65"
+        strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+    </svg>
+    <span ref={grip} className={styles.grip} />
   </button>;
 }

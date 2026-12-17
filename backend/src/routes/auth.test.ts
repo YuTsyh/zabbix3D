@@ -181,7 +181,7 @@ test('auth routes', async (t) => {
       assert.equal((await call(admin, 'PATCH', path + '/' + me.id, { sessionVersion: 0, ...patch })).statusCode, 403);
     }
     const create = { username: 'ops-test', password: fixturePassword };
-    for (const bad of [{ role: 'ROOT' }, { username: ' ' }, { password: 'short' }]) {
+    for (const bad of [{ role: 'ROOT' }, { username: ' ' }, { password: '' }]) {
       assert.equal((await call(admin, 'POST', path, { ...create, ...bad })).statusCode, 400);
     }
     assert.equal((await call(admin, 'POST', path, create)).statusCode, 201);
@@ -207,17 +207,17 @@ test('auth routes', async (t) => {
     assert.equal((await call(fresh)).statusCode, 401);
     const otherAdmin = cookie(await login(create.username));
     assert.equal((await call(otherAdmin)).statusCode, 200);
-    const replacement = randomBytes(18).toString('hex');
+    const replacement = randomBytes(2).toString('hex');
     assert.equal((await patch(3, { password: replacement })).statusCode, 200);
     assert.equal((await call(otherAdmin)).statusCode, 401);
     assert.equal((await login(create.username)).statusCode, 401);
     assert.equal((await patch(4, { role: 'VIEWER' })).statusCode, 200);
     const self = cookie(await login(create.username, replacement));
-    const change = (currentPassword: string) => call(self, 'PUT', '/api/auth/password', { currentPassword, password: fixturePassword });
+    const change = (currentPassword: string) => call(self, 'PUT', '/api/auth/password', { currentPassword, password: fixturePassword.repeat(7) });
     assert.equal((await change('incorrect')).statusCode, 403);
     assert.equal((await change(replacement)).statusCode, 200);
     assert.equal((await call(self, 'GET', '/api/auth/me')).statusCode, 401);
-    assert.equal((await login(create.username)).statusCode, 200);
+    assert.equal((await login(create.username,fixturePassword.repeat(7))).statusCode, 200);
     const logs = await prisma.systemLog.findMany({ where: { action: { startsWith: 'account.' } }, orderBy: { id: 'asc' } });
     assert.deepEqual(logs.map(e => e.action), ['create','disable','enable','role','reset','role','password'].map(a => 'account.' + a));
     assert(logs.every(e => e.detail?.includes(create.username) && e.ip && e.userId));

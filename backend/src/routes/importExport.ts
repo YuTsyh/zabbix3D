@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { isPose, readSnacks, snackPrefix, type Snack } from '../utils/kuai.js';
 import { RackPlacementError, validateRackPlacement, validateStoredRacks, type PlacementDevice } from '../utils/rackPlacement.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
@@ -225,6 +227,8 @@ export default async function importExportRoutes(app: FastifyInstance) {
       };
     };
 
+    const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(r=>snackPrefix+r.id) } } });
+    const bags = new Map(snackRows.map(row=>[row.key,readSnacks(row.value).items]));
     const exportData = {
       version: '2.0',
       exportedAt: new Date().toISOString(),
@@ -252,6 +256,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
         width: room.width,
         depth: room.depth,
         height: room.height,
+        snacks: bags.get(snackPrefix+room.id) ?? [],
         devices: (room.devices || []).map((d) => mapDevice(d, 'floor')),
         racks: room.racks.map((rack) => ({
           id: rack.id,
@@ -536,6 +541,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
           await tx.deviceConnection.deleteMany({});
           await tx.device.deleteMany({});
           await tx.rack.deleteMany({});
+          await tx.appSetting.deleteMany({ where:{ key:{ startsWith:snackPrefix } } });
           await tx.room.deleteMany({});
         }
 
@@ -703,6 +709,25 @@ export default async function importExportRoutes(app: FastifyInstance) {
               },
             });
             roomsCreated++;
+          }
+
+          // Preserve stable bag ids on merge. If the layout has changed, the
+          // renderer keeps obstructed bags in the reposition list, never inside a rack.
+          if (roomData.snacks !== undefined) {
+            if (!Array.isArray(roomData.snacks)) throw new RackPlacementError('invalid snack list');
+            const key = snackPrefix + room.id;
+            const existing = readSnacks((await tx.appSetting.findUnique({ where:{ key } }))?.value);
+            const merged = new Map(existing.items.map(item=>[item.id,item]));
+            for (const bag of roomData.snacks as Snack[]) {
+              if (!isPose(bag) || typeof bag.id !== 'string' || !bag.id || bag.id.length > 64)
+                throw new RackPlacementError('invalid snack placement');
+              const {id,x,y,z,rotation} = bag;
+              merged.set(id,{id,x,y,z,rotation});
+            }
+            if (merged.size) {
+              const value = JSON.stringify({revision:randomUUID(),items:[...merged.values()]});
+              await tx.appSetting.upsert({where:{key},create:{key,value},update:{value}});
+            }
           }
 
           // ── Floor devices ──

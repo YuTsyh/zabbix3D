@@ -70,3 +70,20 @@ test('reduced motion bypasses snapshots and still remembers the setting', () => 
     Reflect.deleteProperty(document,'startViewTransition');
   }
 });
+
+test('long pulls reach all corners and the lamp uses a label without a tooltip', () => {
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  render(<ThemeProvider><PendantLamp /></ThemeProvider>);
+  const lamp = screen.getByRole('button');
+  expect(lamp).not.toHaveAttribute('title');
+  for (const [x,y] of [[1,1],[1200,1],[1,799],[1200,799]]) {
+    const previous = lamp.getAttribute('aria-pressed');
+    fireEvent.pointerDown(lamp, {clientX:600,clientY:50});
+    fireEvent.pointerMove(lamp, {clientX:x,clientY:y});
+    expect(lamp.querySelector('svg:last-of-type path')?.getAttribute('d')).toContain('Q');
+    fireEvent.pointerUp(lamp, {clientX:x,clientY:y});
+    expect(lamp.getAttribute('aria-pressed')).not.toBe(previous);
+    fireEvent.click(lamp, {detail:1});
+    expect(lamp.getAttribute('aria-pressed')).not.toBe(previous);
+  }
+});

@@ -14,7 +14,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsZh: [
       '點標題列的帳號可變更自己的密碼。儲存後需重新登入。',
       '標題列可開啟說明、切換配色、調整文字大小、切換語言、管理或登出。',
-      '下拉頁面頂端中央的燈繩再放開，或點一下吊燈，切換亮色與深色。也可用 Tab 移到吊燈後按 Enter 或空白鍵。瀏覽器會記住選擇。',
+      '把頂端雙環燈的拉繩拉向任意角落再放開，或點一下吊燈，切換亮色與深色。也可用 Tab 移到吊燈後按 Enter 或空白鍵。瀏覽器會記住選擇。',
       '工具列：機房、3D 名稱、同步 Zabbix、搜尋設備、狀態數量。',
       '點選狀態數字即可檢視全部機房的同類設備。',
       '中央是 3D 機房；選到設備後，左側出現資訊面板。',
@@ -25,7 +25,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Select your username to change your password, then sign in again.',
       'Use the header for Help, theme, text size, language, Admin and log out.',
-      'Pull and release the cord at the top centre, or tap the lamp to change themes. Use Tab and Enter or Space with a keyboard. This browser remembers your choice.',
+      'Pull the overhead cord towards any corner and release, or tap the lamp to change themes. Use Tab and Enter or Space with a keyboard. This browser remembers your choice.',
       'Toolbar: room, 3D names, Zabbix sync, search, status counts.',
       'Select a status count to inspect matching devices across all rooms.',
       'Center is the 3D room; selecting a device opens the left info panel.',
@@ -777,12 +777,16 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       '機櫃設備：垂直拖曳改 U 位置。',
       '拖曳中暫停旋轉視角。',
       '放開後寫入，可用復原。',
+      '在 3D 視窗按「放乖乖」，點地板、機櫃或設備即可放置。高度留空會自動吸附，也能指定離地高度或旋轉方向。',
+      '要移動或移除時，從清單選取該包。牆外或與物件重疊的位置無法儲存。若機房變更使原位置被占用，該包會暫時隱藏，請選取標示 ⚠ 的項目重新放置。',
     ],
     pointsEn: [
       'Floor devices: drag to move.',
       'Rack devices: vertical drag changes U.',
       'Orbit pauses while dragging.',
       'Pointer-up saves; undo supported.',
+      'Select Kuai Kuai and click the floor, a rack or a device. Leave height blank to snap to the surface or choose an elevation and rotation.',
+      'Select a bag to move or remove it. Placement outside the room or inside another object is blocked. After layout changes, reposition hidden bags marked ⚠.',
     ],
   },
   {

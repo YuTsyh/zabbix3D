@@ -1,5 +1,5 @@
 import { useHardware, type Hardware } from './hardware';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
 type Paint = (ctx: CanvasRenderingContext2D) => void;
@@ -16,8 +16,24 @@ export function texture(width: number, height: number, paint: Paint) {
 }
 
 export function useMap(make: () => THREE.CanvasTexture, key: string) {
-  const map = useMemo(make, [key]);
-  useEffect(() => () => map.dispose(), [map]);
+  // Retain the last two finishes per mounted surface. The map allocation
+  // is bounded even if the user repeatedly renames or resizes a rack.
+  const cache = useRef(new Map<string,THREE.CanvasTexture>());
+  const map = useMemo(() => cache.current.get(key) ?? make(), [key]);
+  useEffect(() => {
+    const maps = cache.current;
+    maps.delete(key);
+    maps.set(key,map);
+    if (maps.size > 2) {
+      const oldest = maps.keys().next().value!;
+      maps.get(oldest)?.dispose();
+      maps.delete(oldest);
+    }
+  }, [key,map]);
+  useEffect(() => () => {
+    for (const texture of cache.current.values()) texture.dispose();
+    cache.current.clear();
+  }, []);
   return map;
 }
 

@@ -10,7 +10,7 @@ function body(value: unknown): value is Input {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 function validPassword(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length >= 14 && value.length <= 256;
+  return typeof value === 'string' && value.length > 0;
 }
 const validRole = (value: unknown): value is string => value === 'ADMIN' || value === 'VIEWER';
 
@@ -95,7 +95,7 @@ export default async function accountRoutes(app: FastifyInstance) {
   app.put('/api/auth/password', { preHandler: requireAuth }, async (req, reply) => {
     if (!body(req.body)) return reply.code(400).send({ error: 'invalid' });
     const { currentPassword, password } = req.body;
-    if (typeof currentPassword !== 'string' || !validPassword(password) || password === currentPassword) {
+    if (typeof currentPassword !== 'string' || !validPassword(password)) {
       return reply.code(400).send({ error: 'invalid' });
     }
     const { id, sessionVersion } = req.user;

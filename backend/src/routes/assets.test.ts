@@ -60,6 +60,34 @@ test('Asset REST APIs', async (t) => {
     viewerCookie = await loginAs(app, 'viewer');
   });
 
+  await t.test('Room snacks are shared, collision checked, versioned and admin-only', async () => {
+    const room=await prisma.room.create({data:{name:'Snack test',width:4,depth:4,height:3}});
+    await prisma.rack.create({data:{roomId:room.id,name:'Test rack',x:2,y:2,rotation:45}});
+    const place=(cookie:string,body:object)=>app.inject({method:'PUT',url:'/api/rooms/'+room.id+'/snacks',headers:{cookie},payload:body});
+    const pose={x:2,y:2,z:2.192,rotation:45};
+    const request={revision:'',pose};
+    assert.equal((await place(viewerCookie,request)).statusCode,403);
+    assert.equal((await place(adminCookie,{...request,pose:{...pose,z:0}})).statusCode,409);
+    assert.equal((await place(adminCookie,{...request,pose:{...pose,z:2.9}})).statusCode,409);
+    assert.equal((await place(adminCookie,{...request,pose:{...pose,x:.01}})).statusCode,409);
+    const result=await place(adminCookie,request);
+    assert.equal(result.statusCode,200);
+    const {revision,items}=result.json();
+    const backup=await app.inject({url:'/api/export/json',headers:{cookie:adminCookie}});
+    assert.deepEqual(backup.json().rooms.find((r:any)=>r.id===room.id).snacks,items);
+    const list=await app.inject({url:'/api/rooms',headers:{cookie:viewerCookie}});
+    assert.deepEqual(list.json().find((r:any)=>r.id===room.id).snacks, result.json());
+    assert.equal((await place(adminCookie,{...request,pose:{...pose,x:1}})).statusCode,409);
+    assert.equal((await place(adminCookie,{revision,pose})).statusCode,409);
+    const id=items[0].id;
+    const moved=await place(adminCookie,{revision,id,pose:{...pose,x:.5,y:.5,z:0}});
+    assert.equal(moved.statusCode,200);
+    const remove=await place(adminCookie,{revision:moved.json().revision,id,pose:null});
+    assert.deepEqual(remove.json().items,[]);
+    await app.inject({method:'DELETE',url:'/api/rooms/'+room.id,headers:{cookie:adminCookie}});
+    assert.equal(await prisma.appSetting.findUnique({where:{key:'room.snacks.'+room.id}}),null);
+  });
+
   await t.test('Authentication check - blocks unauthenticated requests', async () => {
     const res = await app.inject({
       method: 'GET',

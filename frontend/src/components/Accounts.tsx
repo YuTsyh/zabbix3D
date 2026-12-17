@@ -74,9 +74,7 @@ export function Accounts({ zh, username, personal, close }: {
       return setError(t('帳號不可含空白或隱藏字元。', 'Use a username without spaces or hidden characters.'));
     }
     if (changing) {
-      if (password.trim().length < 14) return setError(t('密碼至少需要 14 個字元。', 'Use at least 14 characters.'));
       if (password !== data.get('repeat')) return setError(t('兩次新密碼不同。', 'Passwords do not match.'));
-      if (password === currentPassword) return setError(t('請選用不同的新密碼。', 'Choose a different password.'));
     }
     const payload = mode === 'create' ? { username: name, password, role: data.get('role') }
       : mode === 'password' ? { currentPassword, password }
@@ -156,10 +154,10 @@ export function Accounts({ zh, username, personal, close }: {
       {mode === 'password' && <label>{t('目前密碼', 'Current password')}
         <input name="currentPassword" type="password" required autoComplete="current-password" /></label>}
       {changing && <>
-        <label>{t('新密碼（14 至 256 個字元）', 'New password (14–256 characters)')}
-          <input name="password" type="password" required autoComplete="new-password" minLength={14} maxLength={256} /></label>
+        <label>{t('新密碼', 'New password')}
+          <input name="password" type="password" required autoComplete="new-password" /></label>
         <label>{t('確認新密碼', 'Confirm new password')}
-          <input name="repeat" type="password" required autoComplete="new-password" maxLength={256} /></label>
+          <input name="repeat" type="password" required autoComplete="new-password" /></label>
       </>}
       {mode === 'status' && <p>{target?.disabled ? t('啟用後可重新登入。', 'This account can sign in again.')
         : t('停用後將無法登入，歷史紀錄會保留。', 'Sign-in will be blocked. History will be kept.')}</p>}

@@ -1,3 +1,4 @@
+import { fits, isPose, roomSolids, readSnacks, snackPrefix } from '../utils/kuai.js';
 import { demoTick } from '../services/demoTelemetry.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { validateStoredRacks } from '../utils/rackPlacement.js';
@@ -288,6 +289,8 @@ export default async function assetRoutes(app: FastifyInstance) {
       }
     });
 
+    const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
+    const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
     const caches = await prisma.zabbixStatusCache.findMany();
     const cacheMap = new Map(caches.map(c => [c.hostId, c]));
 
@@ -295,12 +298,41 @@ export default async function assetRoutes(app: FastifyInstance) {
     if (samples) reply.header('ETag', `W/"${instanceId}-${revision}-${demoTick()}"`);
     return rooms.map(room => ({
       ...room,
+      snacks: snacks.get(snackPrefix + room.id) ?? readSnacks(),
       devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
       racks: room.racks.map(rack => ({
         ...rack,
         devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap))
       }))
     }));
+  });
+
+  app.put<{ Params: { id: string } }>('/api/rooms/:id/snacks', { preHandler: requireAdmin }, async (req, reply) => {
+    const input = req.body as { id?: string; revision?: string; pose?: unknown } | null;
+    if (!input || typeof input.revision !== 'string' || (input.id !== undefined && typeof input.id !== 'string')
+      || (input.pose === null ? !input.id : !isPose(input.pose))) return reply.code(400).send({ error:'invalid' });
+    const key = snackPrefix + req.params.id;
+    const result = await prisma.$transaction(async tx => {
+      const room = await tx.room.findUnique({ where:{ id:req.params.id }, include:{
+        racks:{ include:{ devices:{ select:{ id:true } } } },
+        devices:{ where:{ rackId:null }, include:{ assetModel:true } },
+      } });
+      if (!room) return 'missing';
+      const current = readSnacks((await tx.appSetting.findUnique({ where:{ key } }))?.value);
+      const items = current.items.filter(s => s.id !== input.id);
+      if (input.revision !== current.revision || (input.id !== undefined && items.length === current.items.length)) return 'stale';
+      if (isPose(input.pose)) {
+        if (!fits(room,roomSolids(room),items,input.pose)) return 'collision';
+        const { x,y,z,rotation } = input.pose;
+        items.push({ id:input.id ?? randomUUID(), x,y,z,rotation });
+      }
+      const next = { revision:randomUUID(), items };
+      const value = JSON.stringify(next);
+      await tx.appSetting.upsert({ where:{ key }, create:{ key,value }, update:{ value } });
+      return next;
+    });
+    if (typeof result === 'string') return reply.code(result === 'missing' ? 404 : 409).send({ error:result });
+    return result;
   });
 
   app.post('/api/rooms', { preHandler: requireAdmin as any, schema: roomPostSchema }, async (request, reply) => {
@@ -324,6 +356,7 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/rooms/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
+      await tx.appSetting.deleteMany({ where:{ key:snackPrefix + id } });
       const removed = await tx.room.delete({ where: { id }, select: { name: true } });
       await tx.systemLog.create({ data: {
         category: 'assets', action: 'delete.room', detail: removed.name,

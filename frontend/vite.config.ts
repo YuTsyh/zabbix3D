@@ -25,7 +25,8 @@ export default defineConfig(({ mode }) => {
       three: threeRoot,
     },
   },
-  server: { host: '127.0.0.1', port: 5173, proxy },
+  server: {
+    fs: { allow: [__dirname, path.resolve(__dirname, '../backend/src/utils/kuai.ts')] }, host: '127.0.0.1', port: 5173, proxy },
   preview: { host: '127.0.0.1', port: 4173, proxy },
   build: {
     // three.js alone is ~1MB+ gzipped chunks are still large; split + higher limit

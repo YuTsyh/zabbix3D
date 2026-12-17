@@ -787,7 +787,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
             aria-label={zh ? '說明' : 'Help'}
             onClick={() => { setGuideLoaded(true); setShowUserGuide(true); }}
             className="btn-cyber"
-            title={language === 'zh' ? '使用說明' : 'Help guide'}
           >
             <BookIcon size={16} />
             <span>{language === 'zh' ? '說明' : 'Help'}</span>
@@ -802,21 +801,20 @@ export default function DashboardView({ user }: DashboardViewProps) {
               applyFontScale(next);
             }}
             className="btn-cyber"
-            title={`${t('fontSize')}: ${fontScale === 1 ? t('fontSizeSm') : fontScale === 2 ? t('fontSizeMd') : t('fontSizeLg')}`}
           >
             <FontScaleIcon size={18} active={fontScale} />
           </button>
           <button
             type="button"
             data-tour="header-lang"
-            title={zh ? 'English' : '繁體中文'}
+            aria-label={zh ? 'English' : '繁體中文'}
             onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
             className="btn-cyber"
           >
             {language === 'en' ? '繁中' : 'EN'}
           </button>
           {isAdmin && showAdmin && <button type="button" className="btn-cyber" data-tour="header-accounts"
-            aria-label={zh ? '帳號管理' : 'Accounts'} title={zh ? '帳號管理' : 'Accounts'}
+            aria-label={zh ? '帳號管理' : 'Accounts'}
             onClick={() => setAccounts('manage')}>
             <AccountsIcon />
             <span>{zh ? '帳號管理' : 'Accounts'}</span>
@@ -829,14 +827,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
               aria-expanded={showAdmin}
               className="btn-cyber"
               aria-label={showAdmin ? t('exitAdmin') : t('adminControl')}
-              title={showAdmin ? t('exitAdmin') : t('adminControl')}
             >
               <AdminIcon size={16} />
               <span>{showAdmin ? t('exitAdmin') : t('adminControl')}</span>
             </button>
           )}
           <button type="button" onClick={logout} className="btn-cyber" data-tour="header-logout"
-            title={zh ? '登出' : 'Log out'} aria-label={zh ? '登出' : 'Log out'}>
+            aria-label={zh ? '登出' : 'Log out'}>
             <LogoutIcon />
             <span>{zh ? '登出' : 'Log out'}</span>
           </button>
@@ -1109,6 +1106,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 guideWireId={cableTour && (cableTour.stage === 'trace' || cableTour.stage === 'compare')
                   ? cableTour.sample.id : undefined}
                 allowManipulate={adminMode && !guide && !practice}
+                snackRefresh={adminMode && !guide && !practice && !isFallback ? fetchDashboardData : undefined}
                 pinnedCableId={viewPin}
                 onPinnedCableChange={practice || cableTour ? () => {} : setPinnedCableId}
                 onDeviceTransform={handleDeviceTransform}

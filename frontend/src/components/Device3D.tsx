@@ -277,11 +277,7 @@ function GLBModel({ path, width, height, depth, opacity = 1 }: GLBModelProps) {
 const LABEL_CANVAS_FONT_PX = 88;
 const LABEL_FONT = `700 ${LABEL_CANVAS_FONT_PX}px "Segoe UI", "Microsoft JhengHei", Roboto, Arial, sans-serif`;
 
-function createNameplateTexture(
-  name: string,
-  fill: string,
-  light: boolean,
-): { texture: THREE.CanvasTexture; aspect: number } {
+function createNameplateTexture(name: string): { texture: THREE.CanvasTexture; aspect: number } {
   const fontPx = LABEL_CANVAS_FONT_PX;
   const padX = Math.ceil(fontPx * .72);
   const canvas = document.createElement('canvas');
@@ -296,7 +292,8 @@ function createNameplateTexture(
   canvas.height = h;
 
   // Fade out in both directions to soften vents without a visible rectangular plate.
-  const rim = light ? '246, 251, 255' : '5, 10, 18';
+  // Bake coverage only. Colour uniforms can change without re-uploading every label.
+  const rim = '0, 0, 0';
   const glow = ctx.createLinearGradient(0, 0, 0, h);
   glow.addColorStop(0, 'transparent');
   glow.addColorStop(.36, `rgba(${rim}, .58)`);
@@ -325,11 +322,11 @@ function createNameplateTexture(
     ctx.strokeStyle = `rgba(${rim}, ${alpha})`;
     ctx.strokeText(name, w / 2, baseline, textWidth);
   }
-  ctx.fillStyle = fill;
+  ctx.fillStyle = '#fff';
   ctx.fillText(name, w / 2, baseline, textWidth);
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = THREE.NoColorSpace;
   texture.anisotropy = 8;
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -379,7 +376,7 @@ function DeviceNameLabel({
   }, []);
 
   const { texture, halfTextW, planeH, planeW } = useMemo(() => {
-    const built = createNameplateTexture(name, fill, light);
+    const built = createNameplateTexture(name);
     // Keep tall devices from dominating the row and leave padding around 1U labels.
     const h = Math.min(.082, fontSize * 1.4);
     const w = Math.min(maxWidth, h * built.aspect);
@@ -390,7 +387,7 @@ function DeviceNameLabel({
       planeW: w,
     };
     // fontGen forces rebuild after Roboto loads
-  }, [name, fill, light, fontSize, fontGen, maxWidth]);
+  }, [name, fontSize, fontGen, maxWidth]);
 
   useEffect(() => {
     return () => {
@@ -433,10 +430,24 @@ function DeviceNameLabel({
         raycast={() => null}
       >
         <planeGeometry args={[planeW, planeH]} />
-        <meshBasicMaterial
-          map={texture}
+        <shaderMaterial
+          uniforms={{
+            mask: { value:texture }, ink:{ value:new THREE.Color(fill) },
+            rim:{ value:new THREE.Color(light ? '#f6fbff' : '#050a12') },
+            alpha:{ value:isDimmed ? .8 : .98 },
+          }}
+          vertexShader={`varying vec2 tex;
+            void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`}
+          fragmentShader={`uniform sampler2D mask;
+            uniform vec3 ink, rim;
+            uniform float alpha;
+            varying vec2 tex;
+            void main(){
+              vec4 m = texture2D(mask,tex);
+              gl_FragColor=vec4(mix(rim,ink,smoothstep(.05,.82,m.r)),m.a*alpha);
+              #include <colorspace_fragment>
+            }`}
           transparent
-          opacity={isDimmed ? 0.8 : 0.98}
           depthTest
           depthWrite={false}
           toneMapped={false}

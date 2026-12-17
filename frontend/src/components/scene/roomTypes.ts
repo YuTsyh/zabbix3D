@@ -4,6 +4,7 @@ import type { DeviceData, DeviceTransformPatch } from '../Device3D';
 import type { CameraViewState, CameraRequest } from './cameraTypes';
 
 export interface RoomData {
+  snacks?: { revision: string; items: import('../../../../backend/src/utils/kuai').Snack[] };
   id: string;
   name: string;
   width: number;
@@ -27,6 +28,7 @@ export interface ThreeCanvasProps {
   guideTarget?: CameraViewState['target'];
   cameraStateRef?: React.MutableRefObject<CameraViewState | null>;
   allowManipulate?: boolean;
+  snackRefresh?: () => Promise<void>;
   onDeviceTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
   pinnedCableId?: string | null;
   onPinnedCableChange?: (id: string | null) => void;

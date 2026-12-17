@@ -1,3 +1,6 @@
+import { packet } from '../../../backend/src/utils/kuai';
+import { KuaiBag } from './scene/KuaiBag';
+import { SnackEditor, visibleSnacks, type SnackScene } from './scene/SnackEditor';
 import { useTheme } from '../context/ThemeContext';
 import { hasDuplexFace, occupiedPorts, worldPort } from '../lib/devicePorts';
 import { PortOccupancy } from './scene/SocketPanel';
@@ -88,6 +91,7 @@ export default function ThreeCanvas({
   cameraRequest,
   guideWireId,
   allowManipulate = false,
+  snackRefresh,
   onDeviceTransform,
   pinnedCableId: pinnedCableIdProp,
   onPinnedCableChange,
@@ -96,6 +100,12 @@ export default function ThreeCanvas({
   showPorts = false,
 }: ThreeCanvasProps) {
   const { light } = useTheme();
+  const snackScene = useRef<SnackScene|null>(null);
+  const preview = useRef<THREE.Group|null>(null);
+  const [editBag,setEditBag] = useState<string|null>(null);
+  const placing = !!snackRefresh && editBag !== null;
+  const bags = useMemo(()=>visibleSnacks(room),[room]);
+  useEffect(()=>setEditBag(null),[room.id,!!snackRefresh]);
   /** Track pointer movement so orbit-drag does not clear selection. */
   const pointerGesture = useRef({ x: 0, y: 0, dragged: false });
   /**
@@ -237,7 +247,10 @@ export default function ThreeCanvas({
   // Build each route once per layout/selection change. Hover and pin only change paint.
   const runs = useMemo(() => {
     if (!selectedId || !deviceConnections.length) return [];
-    const obstacles = collectCableObstacles(room);
+    const obstacles = collectCableObstacles({
+      racks: room.racks,
+      devices: [...room.devices ?? [], ...bags.map(bag => ({...bag,...packet}))],
+    });
     const endpoints = deviceConnections.flatMap(conn => {
       const forward = conn.sourceDeviceId === selectedId;
       const port = forward ? conn.sourcePort : conn.targetPort;
@@ -256,7 +269,7 @@ export default function ThreeCanvas({
       });
       return { ...run, points: roundCableCorners(controls).map(p => new THREE.Vector3(p.x, p.y, p.z)) };
     });
-  }, [selectedId, deviceConnections, getPortWorldPosition, room]);
+  }, [selectedId, deviceConnections, getPortWorldPosition, room, bags]);
   const guideRun = guideWireId ? runs.find(run => run.id === guideWireId) : undefined;
   const focusedRun = runs.find(run => run.id === focusCableId);
 
@@ -352,7 +365,8 @@ export default function ThreeCanvas({
           powerPreference: 'high-performance',
           failIfMajorPerformanceCaveat: false,
         }}
-        onCreated={({ gl, raycaster, setEvents }) => {
+        onCreated={({ gl, raycaster, setEvents, camera, invalidate }) => {
+          snackScene.current = { camera, invalidate };
           // Keep fine lines easy to pick without changing the painted width.
           raycaster.params.Line2 = { threshold: 8 };
           // Several hit areas may overlap. Prefer the stroke closest to the
@@ -386,6 +400,12 @@ export default function ThreeCanvas({
       >
         <color attach="background" args={[light ? '#dae7f2' : '#091321']} />
         <RoomLighting light={light} />
+        {bags.map(bag=><group key={bag.id} visible={!placing || editBag!==bag.id}>
+          <KuaiBag pose={bag}/>
+        </group>)}
+        {placing && <group ref={preview} visible={false}>
+          <KuaiBag pose={{x:0,y:0,z:0,rotation:0}} preview/>
+        </group>}
         <RoomWalls light={light} width={room.width} depth={room.depth} height={room.height || 3} />
 
         <mesh
@@ -516,6 +536,8 @@ export default function ThreeCanvas({
           </group>;
         })}
       </Canvas>
+      {snackRefresh && <SnackEditor key={room.id} room={room} scene={snackScene} preview={preview}
+        refresh={snackRefresh} editing={editBag} setEditing={setEditBag}/> }
     </div>
   );
 }

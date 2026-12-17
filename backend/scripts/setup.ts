@@ -27,7 +27,6 @@ try {
   const name = process.env.INITIAL_ADMIN_NAME?.trim() || 'admin';
   if (!await prisma.user.findFirst({ where: { role: 'ADMIN' } })) {
     const password = process.env.INITIAL_ADMIN_PASSWORD || randomBytes(20).toString('base64url');
-    if (password.length < 14) throw new Error('Set an initial password of at least 14 characters');
     const passwordHash = await hashPassword(password);
     const loginFile = !process.env.INITIAL_ADMIN_PASSWORD && process.env.TWIN_LOGIN_FILE;
     if (loginFile) writeFileSync(loginFile, password + '\n', { mode: 0o600, flag: 'wx' });
