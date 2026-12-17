@@ -17,6 +17,9 @@ const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
 const control = process.env.TWIN_CONTROL_FRONTEND && realpathSync(process.env.TWIN_CONTROL_FRONTEND);
 const output = process.env.TWIN_STRESS_EVIDENCE_DIR && resolve(process.env.TWIN_STRESS_EVIDENCE_DIR);
 const count = Number(process.env.TWIN_STRESS_REPEATS ?? '2');
+const candidateDirect = process.env.TWIN_STRESS_DIRECT === '1';
+const reducedMotion = process.env.TWIN_REDUCED_MOTION || 'reduce';
+assert(['reduce','no-preference'].includes(reducedMotion));
 assert(Number.isInteger(count) && count >= 1 && count <= 20, 'TWIN_STRESS_REPEATS must be 1–20');
 assert(!output || count === 1, 'Use a separate single-pass capture; do not mix PNG encoding with timing comparisons');
 for (const root of [frontend, ...(control ? [control] : [])])
@@ -87,7 +90,7 @@ try {
 
   for (let repeat=0; repeat<count; repeat++) for (const version of repeat%2 ? [...versions].reverse() : versions) {
     const context = await browser.newContext({ baseURL: version.baseURL, viewport, deviceScaleFactor:1,
-      reducedMotion:'reduce', serviceWorkers:'block' });
+      reducedMotion, serviceWorkers:'block' });
     try {
       const page = await context.newPage();
       page.setDefaultTimeout(timeout);
@@ -149,15 +152,25 @@ try {
       await search.fill('Synthetic Server 0500');
       await expect(page.getByRole('option',{name:/Synthetic Server 0500/})).toBeVisible();
       const searchDone = performance.now();
-      await search.press('Enter');
-      await expect(page.locator('[data-tour=info-header] h4')).toHaveText('Synthetic Server 0500');
-      const selectDone = performance.now();
-
-      await page.getByRole('button',{name:'2D map'}).click();
+      const direct = candidateDirect && version.name === 'candidate';
+      let selectDone = searchDone;
+      const details = page.locator('[data-tour=info-header] h4');
+      if (direct) {
+        await search.press('Shift+Enter');
+      } else {
+        await search.press('Enter');
+        await expect(details).toHaveText('Synthetic Server 0500');
+        selectDone = performance.now();
+        await page.getByRole('button',{name:'2D map'}).click();
+      }
       const dialog = page.getByRole('dialog',{name:'2D connections'});
       await expect(dialog.getByText(/(?:Synthetic Server 0500 · )?4 links$/)).toBeVisible();
       await expect(dialog.locator('[data-tour="graph"] svg path')).toHaveCount(4);
       const mapDone = performance.now();
+      if (direct) {
+        await expect(details).toHaveCount(0);
+        assert(!paths.some(([,path]) => path === '/api/devices/d500/status'), 'Direct topology selected a 3D device');
+      }
       console.error(version.name + ' / map ready / impact');
       await snap('map','dialog[open]');
 
@@ -197,11 +210,11 @@ try {
         assert(paths.some(([,actual,status]) => actual === path && status === 200), 'Missing successful ' + path);
 
       const ms = Object.fromEntries(Object.entries({
-        cold, search:searchDone-beginSearch, selection:selectDone-searchDone,
-        map:mapDone-selectDone, warm:mapDone-beginSearch,
+        cold, search:searchDone-beginSearch, ...(direct ? {} : { selection:selectDone-searchDone, map:mapDone-selectDone }),
+        resultToMap:mapDone-searchDone, warm:mapDone-beginSearch,
         impact:impactDone-mapDone, expand:expandDone-impactDone,
       }).map(([key,value]) => [key,Math.round(value * 10) / 10]));
-      const data = { name:version.name, sha:version.sha, repeat:repeat+1, viewport, chrome:browser.version(),
+      const data = { name:version.name, sha:version.sha, repeat:repeat+1, viewport, chrome:browser.version(), route:direct ? 'direct' : 'details-then-map', reducedMotion,
         fixtures:{racks:50,devices:1000,cables:2000,shownLinks:4,partitionMembers:999},
         measured:{ms,scene,collapsedMembers,expandedMembers}, screenshotRun:!!output };
       record.push(data);

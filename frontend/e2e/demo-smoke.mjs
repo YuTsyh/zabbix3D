@@ -280,6 +280,36 @@ try {
   await expect(vmPin).toHaveAttribute('aria-pressed', 'false');
   okay('primary and VM pin/unpin persist across reload without browser-only pin cache');
 
+  const mapSearch = page.getByRole('combobox', { name: /搜尋設備/ });
+  const previousSelection = await page.locator('[data-tour=info-header] h4').allTextContents();
+  await mapSearch.fill('Demo Switch-B');
+  await expect(page.getByRole('button', {name:'2D 線路圖 · Demo Switch-B'})).toBeVisible();
+  const quickTimer = performance.now();
+  await mapSearch.press('Shift+Enter');
+  const quickMap = page.getByRole('dialog', {name:'2D 連接圖'});
+  await expect(quickMap).toContainText('7 條線路');
+  console.log('Direct topology (driver to visible links): ' + (performance.now() - quickTimer).toFixed(1) + ' ms');
+  assert.deepEqual(await page.locator('[data-tour=info-header] h4').allTextContents(), previousSelection);
+  await capture(page,'10-desktop-direct-topology','搜尋 Demo Switch-B，按 Shift+Enter 直開。','七條線正確，不改背後設備選取。',true);
+  await page.keyboard.press('Escape');
+  await expect(quickMap).not.toBeVisible();
+  await expect(mapSearch).toBeFocused();
+  await mapSearch.press('Escape');
+  await expect(mapSearch).toHaveValue('');
+  okay('direct keyboard topology keeps previous 3D selection and restores focus');
+  // The retained workflow can locate the map origin, including if it was
+  // already selected before entering the modal. The search trigger is gone.
+  for (let i=0; i<2; i++) {
+    await mapSearch.fill('Demo Switch-B');
+    await expect(page.getByRole('option', {name:/Demo Switch-B/})).toBeVisible();
+    await mapSearch.press('Shift+Enter');
+    await expect(quickMap).toContainText('7 條線路');
+    await quickMap.getByRole('button', {name:'3D 定位', exact:true}).click();
+    await expect(quickMap).not.toBeVisible();
+    await expect(page.locator('[data-tour=info-header] h4')).toHaveText('Demo Switch-B');
+    await expect(page.locator('[data-tour=info-header] h4')).toBeFocused();
+  }
+  okay('direct topology can explicitly locate in 3D, including the existing selection');
   await selectBySearch(page, 'Demo Switch-B');
   await page.getByRole('button', { name: '2D 線路圖' }).click();
   const wires = page.getByRole('dialog', { name: '2D 連接圖' });
@@ -400,6 +430,20 @@ try {
   const { page: mobile, canvas: smallCanvas } = await start(390, 844, true);
   await smallCanvas.scrollIntoViewIfNeeded();
   await capture(mobile, '06-mobile-3d-overview', '以 390×844 觸控 viewport 登入，捲至互動 3D。', '實際 WebGL canvas 可見；頁面不超出 390px。');
+  await mobile.getByRole('combobox', {name:/搜尋設備/}).fill('Demo Switch-B');
+  const mobileTrigger = mobile.getByRole('button',{name:'2D 線路圖 · Demo Switch-B'});
+  const touchTarget = await mobileTrigger.boundingBox();
+  const touchSearch = await mobile.getByRole('combobox', {name:/搜尋設備/}).boundingBox();
+  assert(touchTarget && touchTarget.width >= 44 && touchTarget.height >= 44, 'Direct topology touch target must be at least 44 CSS px');
+  assert(touchSearch && touchTarget.y >= touchSearch.y && touchTarget.y + touchTarget.height <= touchSearch.y + touchSearch.height, 'Direct topology touch target must stay inside the search row');
+  await mobileTrigger.tap();
+  const mobileQuick = mobile.getByRole('dialog', {name:'2D 連接圖'});
+  await expect(mobileQuick).toContainText('7 條線路');
+  await capture(mobile,'11-mobile-direct-topology','觸控搜尋及點按 2D。','從搜尋直開七條線。',true);
+  await mobileQuick.getByRole('button',{name:/^(Esc|關閉|Close)(?:\s|$)/}).tap();
+  await expect(mobileQuick).not.toBeVisible();
+  await expect(mobile.getByRole('button',{name:'2D 線路圖 · Demo Switch-B'})).toBeFocused();
+  await assertViewport(mobile, 390, 'direct topology');
   await selectBySearch(mobile, 'Demo Switch-B');
   await mobile.getByRole('button', { name: '2D 線路圖' }).tap();
   const mobileWires = mobile.getByRole('dialog', { name: '2D 連接圖' });

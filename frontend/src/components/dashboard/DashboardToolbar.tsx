@@ -27,6 +27,8 @@ export interface DashboardToolbarProps {
     uPosition?: number | null;
     status?: string;
   }>;
+  hasTopology?: (id: string) => boolean;
+  onOpenTopology?: (id: string) => void;
   onSelectDeviceFromList: (device: any) => void;
   getStatusColor: (status: string) => string;
   activeStatus?: QueueFilter;
@@ -51,7 +53,7 @@ export default function DashboardToolbar({
   searchQuery,
   onSearchChange,
   filteredDevices,
-  onSelectDeviceFromList,
+  onSelectDeviceFromList, hasTopology, onOpenTopology,
   getStatusColor,
   overview,
   activeStatus,
@@ -61,6 +63,9 @@ export default function DashboardToolbar({
   const [active, setActive] = useState(-1);
   const [focused, setFocused] = useState(false);
   const open = (focused || previewSearch === true) && searchQuery.trim().length > 0;
+  const chosen = !previewSearch && searchQuery.trim() && (filteredDevices[active] ?? filteredDevices[0]);
+  const mapTarget = chosen && hasTopology?.(chosen.id) ? chosen : null;
+  const mapAction = language === 'zh' ? '2D 線路圖' : '2D map';
   const optionId = open && filteredDevices[active] ? `${listId}-${active}` : undefined;
   useEffect(() => {
     if (optionId) document.getElementById(optionId)?.scrollIntoView?.({ block: 'nearest' });
@@ -128,7 +133,8 @@ export default function DashboardToolbar({
         </button>
       </div>}
 
-      <div className={styles.topSearchWrapper} data-tour="toolbar-search">
+      <div className={styles.topSearchWrapper} data-tour="toolbar-search"
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
         <SearchIcon
           size={12}
           style={{
@@ -144,6 +150,8 @@ export default function DashboardToolbar({
           type="text"
           placeholder={t('searchPlaceholder')}
           className={styles.topSearchInput}
+          data-has-map={!!mapTarget}
+          aria-keyshortcuts={mapTarget ? "Shift+Enter" : undefined}
           value={searchQuery}
           role="combobox"
           aria-label={t('searchPlaceholder')}
@@ -152,10 +160,11 @@ export default function DashboardToolbar({
           aria-controls={open ? listId : undefined}
           aria-activedescendant={optionId}
           onFocus={() => setFocused(true)}
-          onBlur={() => { setFocused(false); setActive(-1); }}
-          onChange={(e) => { onSearchChange(e.target.value); setActive(-1); }}
+          onPointerDown={() => setFocused(true)}
+          onChange={(e) => { setFocused(true); onSearchChange(e.target.value); setActive(-1); }}
           onKeyDown={e => {
-            if (!open || e.nativeEvent.isComposing) return;
+            const shortcut = e.key === 'Enter' && e.shiftKey && !!mapTarget && !!onOpenTopology;
+            if (e.nativeEvent.isComposing || (!open && !shortcut && !(e.key === 'Escape' && searchQuery))) return;
             const count = filteredDevices.length;
             if (e.key === 'Escape') {
               onSearchChange('');
@@ -165,12 +174,21 @@ export default function DashboardToolbar({
             } else if (count && e.key === 'ArrowUp') {
               setActive(active <= 0 ? count - 1 : active - 1);
             } else if (count && e.key === 'Enter') {
-              select(optionId ? active : 0);
+              if (e.shiftKey && mapTarget && onOpenTopology) onOpenTopology(mapTarget.id);
+              else if (!e.shiftKey) select(optionId ? active : 0);
+              else return;
             } else return;
             e.preventDefault();
             e.stopPropagation();
           }}
         />
+        {mapTarget && onOpenTopology && <button type="button" data-tour="search-open-map"
+          className={styles.searchMap} aria-haspopup="dialog" aria-label={mapAction + ' · ' + mapTarget.name}
+          title={mapAction + ' · ' + mapTarget.name + ' (Shift+Enter)'}
+          onClick={event => {
+            event.currentTarget.focus({ preventScroll: true });
+            onOpenTopology(mapTarget.id);
+          }}>2D</button>}
         {open && (
           <div role="listbox" id={listId} aria-label={t('searchPlaceholder')} className={styles.topSearchDropdown}>
             {filteredDevices.map((d, index) => (

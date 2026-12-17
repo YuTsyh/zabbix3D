@@ -1,3 +1,5 @@
+import ConnectionMap from './ConnectionMap';
+import { buildDeviceNameIndex } from '../lib/topology';
 import { applyFontScale, readFontScale } from '../lib/preferences';
 import { withDeadline } from '../lib/request';
 import {ViewTools} from './dashboard/ViewTools';
@@ -101,6 +103,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
   const [isFallback, setIsFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchMapId, setSearchMapId] = useState<string>();
+  const searchMapNames = useMemo(() => searchMapId ? buildDeviceNameIndex(rooms) : new Map(), [searchMapId, rooms]);
   const [showPorts, setShowPorts] = useState(false);
   const [expandedVMs, setExpandedVMs] = useState<Record<string, boolean>>({});
   const [showDeviceLabels, setShowDeviceLabels] = useState(true);
@@ -507,6 +511,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
       rackName: [row.room.name, row.rack?.name ?? (zh ? '地板' : 'Floor')].join(' · '),
     })), [operations, query, selectedRoom?.id, zh]);
 
+  const searchMapAvailable = !!searchMapId && operations.byId.has(searchMapId)
+    && !connectionError && !isFallback;
+  useEffect(() => {
+    if (searchMapId && !searchMapAvailable) setSearchMapId(undefined);
+  }, [searchMapId, searchMapAvailable]);
+
   const selectedRow = viewDevice ? operations.byId.get(viewDevice.id) : undefined;
   const cableExample = useMemo(() => showUserGuide && connectionsReady && !connectionError
     ? chooseCableExample(operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId)
@@ -574,7 +584,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     const target = row ?? active;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: 'nearest' });
-  }, [viewDevice?.id, queueFilter]);
+  }, [viewDevice?.id, queueFilter, cameraRequest]);
 
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -847,6 +857,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
         onSearchChange={setSearchQuery}
         filteredDevices={filteredDevices}
         onSelectDeviceFromList={handleSelectDeviceFromList}
+        hasTopology={adminMode || tour || practice || isFallback || !connectionsReady || connectionError
+          ? undefined : id => connectionIndex.forDevice(id).incident.length > 0}
+        onOpenTopology={setSearchMapId}
         getStatusColor={getStatusColor}
         overview={operations.counts}
         activeStatus={viewDevice ? undefined : filter}
@@ -1111,6 +1124,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
           </section>
         </AdminEditor>
       </div>
+
+      {searchMapId && searchMapAvailable &&
+        <ConnectionMap zh={zh} id={searchMapId} index={searchMapNames} cables={allConnections}
+          connectionIndex={connectionIndex} close={() => setSearchMapId(undefined)} locate={id => {
+            setSearchQuery('');
+            const row = operations.byId.get(id);
+            if (!row) return;
+            queueFocusRequest.current = 'locate';
+            openRow(row);
+          }} />}
 
       {/* Keys modal at dashboard root so fixed overlay is not clipped by sidebar */}
       {(showKeysModal || previewKeys) && viewDevice?.metrics?.items && (
