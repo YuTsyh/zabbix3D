@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { bodyOf, fits, roomSolids, slotAt, type Pose, type Snack } from '../../../../backend/src/utils/kuai';
+import { bagBox, bodyOf, sceneBoxes, roomSolids, slotAt, type Pose, type Snack } from '../../../../backend/src/utils/kuai';
 import { useLanguage } from '../../context/LanguageContext';
 import type { RoomData } from './roomTypes';
+import { handPose,makeDrop,warmPhysics } from './snackPhysics';
 import { setBagPose } from './KuaiBag';
 import { locate, pickBag, visibleSnacks } from './snackMotion';
 import styles from './Kuai.module.css';
@@ -13,7 +14,7 @@ type EditorProps = {
   project:RefObject<((camera:THREE.Camera)=>void)|null>;
   refresh:()=>Promise<void>; editing:string|null; setEditing:(id:string|null)=>void;
 };
-type Hand = { id:number; x:number; y:number; time:number; twist:number; bag?:Snack; moved:boolean; revision:string };
+type Hand = { id:number; x:number; y:number; time:number; twist:number; lean:number;velocity:number;pitch:number; bag?:Snack; moved:boolean; revision:string };
 
 export function SnackEditor({room,scene,preview,project,refresh,editing,setEditing}:EditorProps) {
   const zh=useLanguage().language==='zh';
@@ -29,6 +30,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
   const bags=useMemo(()=>visibleSnacks(room),[room]);
   const items=room.snacks?.items ?? [];
   const revision=room.snacks?.revision ?? '';
+  useEffect(()=>{if(!items.length)setRecycle(false)},[items.length]);
   useEffect(()=>{
     if(!notice || recycle || editing!==null)return;
     const timer=window.setTimeout(()=>setNotice(''),2800);
@@ -46,7 +48,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     hand.current=null;
     if(pointer!==undefined && holder.current?.hasPointerCapture(pointer))holder.current.releasePointerCapture(pointer);
     cancelAnimationFrame(frame.current);
-    hide();setEditing(null);setRecycle(false);setNotice(message);
+    last.current=null;hide();setEditing(null);setRecycle(false);setNotice(message);
   }
   async function save(id:string|undefined,pose:Pose|null,version:string) {
     try{
@@ -58,8 +60,10 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
         await refresh();reset(t('空間或資料有變動，請重試','Room changed or occupied. Try again.'));return;
       }
       if(!response.ok)throw new Error();
+      const more=pose===null && (await response.json()).items?.length>0;
       await refresh();
-      reset();
+      if(more){setNotice('');hide()}
+      else reset();
     }catch{reset(t('儲存失敗，請重試','Save failed. Try again.'))}
     finally{saving.current=false;setBusy(false)}
   }
@@ -109,76 +113,105 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     return ray.ray;
   }
 
+  const fixed=useMemo(()=>sceneBoxes(solids),[solids]);
+  const last=useRef<Pose|null>(null);
+  const stopDrop=useRef<(()=>void)|null>(null);
+  const epoch=useRef(0);
+
   function aim(e:PointerEvent,h:Hand|null){
     const bounds=holder.current!.getBoundingClientRect();
     if(e.clientX<bounds.left || e.clientX>bounds.right || e.clientY<bounds.top || e.clientY>bounds.bottom){
-      hide();return;
+      hide();last.current=null;return;
     }
-    const oldTwist=h?.twist ?? 0;
     if(h){
       const elapsed=Math.max(8,e.timeStamp-h.time);
-      const dx=e.clientX-h.x;
-      if(dx || e.clientY!==h.y) {
-        h.twist=THREE.MathUtils.clamp(oldTwist*Math.exp(-elapsed/360)+dx*.20,-42,42);
-        h.x=e.clientX;h.y=e.clientY;h.time=e.timeStamp;
-      }
+      const dx=e.clientX-h.x,dy=e.clientY-h.y;
+      h.twist=THREE.MathUtils.clamp(h.twist*Math.exp(-elapsed/360)+dx*.24,-50,50);
+      h.velocity=THREE.MathUtils.clamp(h.velocity*Math.exp(-elapsed/100)+dx/elapsed*3,-8,8);
+      h.pitch=THREE.MathUtils.clamp(h.pitch*Math.exp(-elapsed/150)+dy*.009,-.85,.85);
+      h.x=e.clientX;h.y=e.clientY;h.time=e.timeStamp;
     }
-    const twist=h?.twist ?? 0;
-    const yaw=(h?.bag?.rotation ?? 0)+twist;
-    const {pose,u}=locate(rayAt(e),solids,yaw,twist);
+    const twist=h?.twist??0;
+    const {pose,u}=locate(rayAt(e),solids,(h?.bag?.rotation??0)+twist,twist);
+    if(!pose || !preview.current){hide();last.current=null;return}
     const others=items.filter(b=>b.id!==h?.bag?.id);
-    if(!pose || !fits(room,solids,others,pose)){
-      hide();
-      setNotice((u?u+'U · ':'')+t('空間不足','No space here'));
-      return;
-    }
-    setNotice(u?u+'U · '+t('橫放','Flat'):'');
+    const blocks=[...fixed,...others.map(bagBox)];
     const ghost=preview.current;
-    if(!ghost)return;
-    // Keep the entire vertical fall clear, even under a low ceiling. A flat
-    // pouch in a 1U slot only has a few mm of travel.
-    let lift=pose.flat ? .002:.095;
-    const envelope=bodyOf(pose);
-    if(!pose.flat){
-      for(const obstacle of [...solids,...others.map(bodyOf)]){
-        if(obstacle.z>=pose.z+envelope.height && obstacle.z<pose.z+envelope.height+lift){
-          const high={...pose,z:obstacle.z-envelope.height+.0001};
-          if(!fits(room,solids,others,high))lift=Math.max(0,obstacle.z-pose.z-envelope.height-.001);
-        }
-      }
-      lift=Math.min(lift,Math.max(0,(room.height??3)-.01-pose.z-envelope.height));
-    }
-    const lean=pose.flat||lift<.05 ? 0 : -twist*.004;
-    const safeLean=lean && [1,-1].every(sign=>fits(room,solids,others,{
-      ...pose,z:pose.z+lift,x:pose.x+sign*.05*Math.cos(pose.rotation*Math.PI/180),
-      y:pose.y-sign*.05*Math.sin(pose.rotation*Math.PI/180)
-    })) ? lean : 0;
-    ghost.visible=true;
-    setBagPose(ghost,pose,lift,safeLean);
-    scene.current?.invalidate();
-    return {pose,lift,lean:safeLean};
-  }
-  function drop(h:Hand,landing:NonNullable<ReturnType<typeof aim>>){
-    const {pose,lift,lean}=landing;
-    saving.current=true;setBusy(true);setNotice('');
-    const start=performance.now(), fall=Math.sqrt(2*lift/9.81);
-    const reduced=window.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
-    function animate(now:number){
-      const t=Math.max(0,(now-start)/1000),after=t-fall;
-      if(!preview.current){ saving.current=false;setBusy(false);return; }
-      if(reduced || after>=(pose.flat ? .05:.16)){
-        setBagPose(preview.current,pose);
-        scene.current?.invalidate();
-        void save(h.bag?.id,pose,h.revision);
-        return;
-      }
-      const height=t<fall ? lift-4.905*t*t : lift*.13*Math.abs(Math.sin(after*37))*Math.exp(-after*19);
-      const angle=t<fall ? lean*(1-t/fall) : 0;
-      setBagPose(preview.current,pose,height,angle);
+    const show=(pitch:number,lean:number)=>{
+      const held=handPose(room,blocks,pose,pitch,lean);
+      if(!held)return false;
+      last.current=held;
+      ghost.visible=true;
+      setBagPose(ghost,held);
       scene.current?.invalidate();
-      frame.current=requestAnimationFrame(animate);
+      return true;
+    };
+    cancelAnimationFrame(frame.current);
+    const pitch=h?.pitch??0,lean=h?.lean??0;
+    if(!show(pitch,lean)){
+      if(!last.current)hide();
+      setNotice(t('附近有障礙物','Blocked'));
+      return last.current ? {pose:last.current,blocks} : undefined;
     }
-    frame.current=requestAnimationFrame(animate);
+    setNotice(u?t('從 '+u+'U 放手','Release at '+u+'U'):'');
+    if(h && hand.current===h && !pose.flat && !window.matchMedia?.('(prefers-reduced-motion:reduce)').matches){
+      // Angular spring while held. The weighted end lags after a reversal,
+      // then settles even when the pointer stops moving.
+      let stamp=performance.now();
+      const swing=(now:number)=>{
+        if(hand.current!==h)return;
+        const dt=Math.min(.035,(now-stamp)/1000);
+        stamp=now;
+        h.velocity+=(-96*h.lean-7*h.velocity)*dt;
+        h.lean+=h.velocity*dt;
+        h.pitch*=Math.exp(-dt*5);
+        show(h.pitch,h.lean);
+        if(Math.abs(h.lean)+Math.abs(h.velocity)+Math.abs(h.pitch)>.012)
+          frame.current=requestAnimationFrame(swing);
+      };
+      frame.current=requestAnimationFrame(swing);
+    }
+    return {pose:last.current!,blocks};
+  }
+
+  async function drop(h:Hand,landing:NonNullable<ReturnType<typeof aim>>){
+    saving.current=true;setBusy(true);setNotice('');
+    cancelAnimationFrame(frame.current);
+    const key=++epoch.current;
+    const fail=()=>{
+      saving.current=false;setBusy(false);
+      reset(t('無法穩定放置，請換個位置','No stable landing. Try another position.'));
+    };
+    try{
+      const simulation=await makeDrop(room,landing.blocks,landing.pose,h.velocity*.12);
+      if(epoch.current!==key){simulation.dispose();return}
+      stopDrop.current=simulation.dispose;
+      let time=performance.now(),accum=0;
+      const reduced=window.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
+      const animate=(now:number)=>{
+        if(key!==epoch.current)return;
+        accum+=reduced?4:Math.min(.12,(now-time)/1000);
+        time=now;
+        while(accum>=simulation.stepTime){
+          accum-=simulation.stepTime;
+          const {pose,done}=simulation.advance();
+          if(done){
+            simulation.dispose();stopDrop.current=null;
+            if(!pose){fail();return}
+            if(preview.current)setBagPose(preview.current,pose);
+            scene.current?.invalidate();
+            void save(h.bag?.id,pose,h.revision);
+            return;
+          }
+          if(accum<simulation.stepTime && preview.current && pose){
+            setBagPose(preview.current,pose);
+            scene.current?.invalidate();
+          }
+        }
+        frame.current=requestAnimationFrame(animate);
+      };
+      frame.current=requestAnimationFrame(animate);
+    }catch{if(key===epoch.current)fail()}
   }
 
   function down(e:PointerEvent) {
@@ -188,7 +221,9 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     if(editing===null && !bag)return;
     e.stopPropagation();e.preventDefault();
     holder.current!.setPointerCapture(e.pointerId);
-    hand.current={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,twist:0,bag,moved:false,revision};
+    last.current=null;
+    void warmPhysics().catch(()=>{});
+    hand.current={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,twist:0,lean:0,velocity:0,pitch:0,bag,moved:false,revision};
     if(!bag)aim(e,hand.current);
   }
   function move(e:PointerEvent){
@@ -230,6 +265,11 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     window.addEventListener('keydown',key);
     return ()=>{
       cancelAnimationFrame(frame.current);
+      epoch.current++;
+      stopDrop.current?.();
+      stopDrop.current=null;
+      if(preview.current)preview.current.visible=false;
+      scene.current?.invalidate();
       host.removeEventListener('pointerdown',begin,true);
       host.removeEventListener('pointermove',drag,true);
       host.removeEventListener('pointerup',end,true);
@@ -237,11 +277,11 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
       host.removeEventListener('lostpointercapture',cancel,true);
       window.removeEventListener('keydown',key);
     };
-  },[]);
+  },[preview,scene]);
   return <div className={styles.holder} ref={holder} data-placing={editing!==null} onPointerLeave={()=>{if(!hand.current&&!saving.current)hide()}}>
     <div className={styles.tools}>
       <button type="button" disabled={busy} aria-pressed={editing!==null} onClick={()=>{
-        reset();if(editing===null)setEditing('');
+        reset();if(editing===null){void warmPhysics().catch(()=>{});setEditing('')}
       }}><i aria-hidden="true"/>{t('放乖乖','Place')}</button>
       <button type="button" disabled={busy||!items.length} aria-pressed={recycle}
         onClick={()=>{reset();setRecycle(!recycle)}}>{t('回收','Collect')} · {items.length}</button>
@@ -255,7 +295,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
       </button>;
     })}
     {(notice||recycle||editing!==null) && <div role="status" className={styles.hint}>
-      {busy?t('儲存中…','Saving…'):notice || (recycle?t('點選標記回收，⚠ 表示位置已被占用','Select a marker to collect. ⚠ means obstructed.')
+      {busy && !recycle?t('儲存中…','Saving…'):notice || (recycle?t('可連續點選標記回收，按 Esc 結束','Collect multiple bags. Esc to finish.')
         :t('點擊放置，拖曳可移動','Click to place, drag to move'))}
     </div>}
   </div>;

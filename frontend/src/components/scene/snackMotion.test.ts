@@ -1,6 +1,8 @@
+import { packRows } from './NameplateLayout';
+import { makeDrop,handPose } from './snackPhysics';
 import { test,expect } from 'vitest';
 import { Ray, Vector3 } from 'three';
-import { fits, roomSolids, slotAt } from '../../../../backend/src/utils/kuai';
+import { fits, roomSolids, slotAt, sceneBoxes, settleBags, bagBox } from '../../../../backend/src/utils/kuai';
 import { locate, pickBag, visibleSnacks } from './snackMotion';
 import type { RoomData } from './roomTypes';
 
@@ -26,7 +28,9 @@ test('either rack face accepts exactly one free U and the bag can be grabbed aga
 });
 test('occupied U, out-of-room and stale positions never render through a device',()=>{
   for(const y of [.025,.075,.175,.225]){
-    const pose=locate(face(y,1),obstacles,0,0).pose!;
+    const outside=locate(face(y,1),obstacles,0,0).pose!;
+    expect(outside.y).toBeGreaterThan(2.5);
+    const pose={x:2,y:2,z:y-.022,flat:true,rotation:0};
     expect(fits(room,obstacles,[],pose)).toBe(false);
     expect(visibleSnacks({...room,snacks:{revision:'x',items:[{id:'bag',...pose}]}})).toEqual([]);
   }
@@ -39,5 +43,40 @@ test('gravity targets the floor or the top surface and preserves drag rotation',
     expect(pose?.z).toBeCloseTo(x===2?2.192:0);
     expect(pose?.rotation).toBe(14);
     expect(pose?.flat).toBeUndefined();
+  }
+});
+
+test('36 adjacent labels stay ordered without dropping rows',()=>{
+  const rows=Array.from({length:36},(_,i)=>({y:200+i*9,h:i===19?32:17,top:0}));
+  packRows(rows,680);
+  for(let i=1;i<rows.length;i++){
+    expect(rows[i].top-rows[i-1].top).toBeGreaterThanOrEqual((rows[i].h+rows[i-1].h)*.275-1e-6);
+  }
+});
+test('a legacy floating packet lowers to the actual device below, without a shelf',()=>{
+  const result=settleBags(room,[{id:'packet',x:2,y:2,z:1.5,rotation:0,flat:true}]);
+  expect(result[0].z).toBeCloseTo(.25);
+  expect(settleBags(room,result)).toEqual(result);
+});
+test('one active body topples on the floor, falls through open air and sleeps in a 1U gap',async()=>{
+  const blocks=sceneBoxes(obstacles);
+  for(const p of [{x:4,y:4,z:0},{x:2,y:2,z:1.2},{x:2,y:2,z:.103,flat:true}]){
+    const start=handPose(room,blocks,{...p,rotation:0},0,0)!;
+    const sim=await makeDrop(room,blocks,start,0);
+    try{
+      let frames=0,midway=false,step;
+      do{
+        step=sim.advance();frames++;
+        const axis=Math.abs(step.pose?.q?.[0]??0);
+        if(axis>.25 && axis<.57)midway=true;
+      }while(!step.done && frames<361);
+      expect(frames).toBeLessThan(360);
+      expect(step.pose).toBeTruthy();
+      if(!p.flat)expect(midway).toBe(true);
+      const rest=step.pose!;
+      expect(rest.z).toBeCloseTo(p.flat ? .1:p.x===4?0:.25,4);
+      expect(bagBox(rest).extent[1]).toBeLessThan(.05);
+      expect(fits(room,obstacles,[],rest)).toBe(true);
+    }finally{sim.dispose()}
   }
 });

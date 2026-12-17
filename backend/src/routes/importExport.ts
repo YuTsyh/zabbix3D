@@ -1,3 +1,4 @@
+import { reconcileBags } from '../services/snackLayout.js';
 import { randomUUID } from 'node:crypto';
 import { isPose, readSnacks, snackPrefix, type Snack } from '../utils/kuai.js';
 import { RackPlacementError, validateRackPlacement, validateStoredRacks, type PlacementDevice } from '../utils/rackPlacement.js';
@@ -722,7 +723,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
               if (!isPose(bag) || typeof bag.id !== 'string' || !bag.id || bag.id.length > 64)
                 throw new RackPlacementError('invalid snack placement');
               const {id,x,y,z,rotation} = bag;
-              merged.set(id,{id,x,y,z,rotation,...(bag.flat ? {flat:true} : {})});
+              merged.set(id,{id,x,y,z,rotation,...(bag.q?{q:bag.q}:{}),...(bag.flat ? {flat:true} : {})});
             }
             if (merged.size) {
               const value = JSON.stringify({revision:randomUUID(),items:[...merged.values()]});
@@ -1021,6 +1022,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
         // model/rack/device updates are validated against the exact state that
         // will be committed. Throwing here rolls back every import write above.
         await validateStoredRacks(tx, {});
+        await reconcileBags(tx);
 
         // ── Rebuild indexes from DB (authoritative) ──
         const allDevsNow = await tx.device.findMany({

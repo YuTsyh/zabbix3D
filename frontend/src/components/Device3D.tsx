@@ -339,6 +339,7 @@ function DeviceNameLabel({
   isDimmed,
   fontSize,
   priority,
+  cabinet,
   maxWidth = .68,
 }: {
   name: string;
@@ -346,6 +347,7 @@ function DeviceNameLabel({
   isDimmed: boolean;
   fontSize: number;
   priority: number;
+  cabinet:string;
   maxWidth?: number;
   alert: boolean;
   light: boolean;
@@ -371,12 +373,12 @@ function DeviceNameLabel({
 
   const { texture, aspect } = useMemo(() => createNameplateTexture(name), [name,fontGen]);
   useEffect(() => () => texture.dispose(), [texture]);
-  useNameplate(plateRef,aspect,maxWidth,Math.min(.09,fontSize*1.5),priority);
+  useNameplate(plateRef,aspect,maxWidth,Math.min(.09,fontSize*1.5),priority,cabinet);
 
   return (
     <group ref={plateRef}>
       <mesh
-        renderOrder={20+priority}
+        renderOrder={1000+priority}
         frustumCulled={false}
         // Labels are visual only — do not steal raycasts from the chassis
         // (missed chassis + floor pointerUp was clearing selection / connect mode).
@@ -395,9 +397,6 @@ function DeviceNameLabel({
               vec4 center=modelViewMatrix[3];
               center.xy+=position.xy*vec2(length(modelViewMatrix[0].xyz),length(modelViewMatrix[1].xyz));
               gl_Position=projectionMatrix*center;
-              center.z+=length(modelViewMatrix[2].xyz);
-              vec4 biased=projectionMatrix*center;
-              gl_Position.z=biased.z/biased.w*gl_Position.w;
             }`}
           fragmentShader={`uniform sampler2D mask;
             uniform vec3 ink, rim;
@@ -409,12 +408,9 @@ function DeviceNameLabel({
               #include <colorspace_fragment>
             }`}
           transparent
-          depthTest
+          depthTest={false}
           depthWrite={false}
           toneMapped={false}
-          polygonOffset
-          polygonOffsetFactor={-2}
-          polygonOffsetUnits={-2}
           side={THREE.DoubleSide}
           forceSinglePass
         />
@@ -739,7 +735,7 @@ export default function Device3D({
       )}
 
       {/*
-        3D Text labels: base at chassis front; screen-facing with a depth bias for oblique views.
+        3D Text labels: base at chassis front; screen-facing in the final transparent pass.
       */}
       {showLabel && (
         <group
@@ -753,6 +749,7 @@ export default function Device3D({
             name={remaining === null ? device.name : `${device.name} · ${remaining > 0 ? `Exp ${remaining}d` : remaining === 0 ? 'Exp today' : `Late ${-remaining}d`}`}
             alert={remaining !== null}
             light={lightLabel}
+            cabinet={isFloor ? device.id : device.rackId ?? ''}
             priority={hover ? 6 : isSelected ? 5 : status==='CRITICAL' ? 3 :
               status==='WARNING' ? 2 : remaining!==null ? 1 : isDimmed ? -1 : 0}
             isSelected={isSelected}

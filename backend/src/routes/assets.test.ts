@@ -89,7 +89,7 @@ test('Asset REST APIs', async (t) => {
     const remove=await place(adminCookie,{revision:moved.json().revision,id,pose:null});
     assert.deepEqual(remove.json().items,[]);
     const empty=remove.json().revision;
-    for(const z of [.003,.053,.101,.153,.203]){
+    for(const z of [.003,.053,.097,.153,.203]){
       const denied=await place(adminCookie,{revision:empty,pose:{...pose,flat:true,z}});
       assert.equal(denied.statusCode,409);
     }
@@ -97,12 +97,31 @@ test('Asset REST APIs', async (t) => {
     const slot=await place(adminCookie,{revision:empty,pose:flat});
     assert.equal(slot.statusCode,200);
     assert.equal(slot.json().items[0].flat,true);
+    assert.ok(Math.abs(slot.json().items[0].z-.1)<1e-6);
     assert.equal((await place(adminCookie,{revision:slot.json().revision,pose:flat})).statusCode,409);
     const snapshot=await app.inject({url:'/api/export/json',headers:{cookie:adminCookie}});
     assert.equal(snapshot.json().rooms.find((r:any)=>r.id===room.id).snacks[0].flat,true);
+    const extra=await place(adminCookie,{revision:slot.json().revision,pose:{x:.8,y:.8,z:1,rotation:0,q:[0,0,0,1]}});
+    assert.equal(extra.statusCode,200);
+    assert.equal(extra.json().items[1].z,0);
+    const one=await prisma.assetModel.create({data:{name:'Snack replacement',type:'SERVER',heightU:1}});
+    const add=(data:object)=>app.inject({method:'POST',url:'/api/devices',headers:{cookie:adminCookie},
+      payload:{assetModelId:one.id,name:'Fill slot',...data}});
+    const persisted=async()=>JSON.parse((await prisma.appSetting.findUniqueOrThrow({where:{key:'room.snacks.'+room.id}})).value);
+    assert.equal((await add({rackId:rack.id,uPosition:1})).statusCode,400);
+    assert.equal((await persisted()).items.length,2);
+    const created=await add({rackId:rack.id,uPosition:3});
+    assert.equal(created.statusCode,201);
+    assert.deepEqual((await persisted()).items,[extra.json().items[1]]);
+    assert.equal((await place(adminCookie,{revision:extra.json().revision,pose:flat})).statusCode,409);
+    assert.equal((await app.inject({method:'DELETE',url:'/api/devices/'+created.json().id,headers:{cookie:adminCookie}})).statusCode,200);
+    assert.equal((await persisted()).items.length,1);
+    assert.equal((await add({roomId:room.id,x:.8,y:.8})).statusCode,201);
+    assert.equal((await persisted()).items.length,0);
     await app.inject({method:'DELETE',url:'/api/rooms/'+room.id,headers:{cookie:adminCookie}});
     assert.equal(await prisma.appSetting.findUnique({where:{key:'room.snacks.'+room.id}}),null);
     await prisma.assetModel.delete({where:{id:model.id}});
+    await prisma.assetModel.delete({where:{id:one.id}});
   });
 
   await t.test('Authentication check - blocks unauthenticated requests', async () => {

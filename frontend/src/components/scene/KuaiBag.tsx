@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useEffect, type RefObject } from 'react';
-import { packet, compressed, bodyOf, type Snack, type Pose } from '../../../../backend/src/utils/kuai';
+import { packet, compressed, bagBox, type Snack, type Pose } from '../../../../backend/src/utils/kuai';
 import { useMap, texture } from './RoomSurfaces';
 
 // Pillow pack with curved shoulders, vertical foil creases and heat-sealed ends.
@@ -101,14 +101,11 @@ function printBag(c: CanvasRenderingContext2D) {
 
 // A shared mesh and packaging texture per room. The selected bag uses a transient
 // group so pointer movement never causes a re-render of the room.
-export function setBagPose(group: THREE.Group, pose: Pose, lift=0, lean=0) {
-  group.position.set(pose.x,pose.z+lift,pose.y);
-  group.rotation.set(pose.flat ? -Math.PI/2 : 0,pose.rotation*Math.PI/180,lean,'YXZ');
+export function setBagPose(group: THREE.Group, pose: Pose) {
+  const {center,q}=bagBox(pose);
+  group.position.fromArray(center);
+  group.quaternion.fromArray(q);
   group.scale.z=pose.flat ? compressed.height/packet.depth : 1;
-  if(pose.flat) {
-    group.position.y+=compressed.height*.5;
-    group.translateY(-packet.height*.5);
-  }
 }
 
 export function SnackLayer({bags,selected,preview,project}:{
@@ -119,25 +116,16 @@ export function SnackLayer({bags,selected,preview,project}:{
   useEffect(()=>()=>geometry.dispose(),[geometry]);
   const map=useMap(()=>texture(544,684,printBag),'kuai');
   useFrame(({camera})=>project.current?.(camera));
-  const bag=(ghost:boolean)=><mesh geometry={geometry} raycast={()=>null}>
+  const bag=(ghost:boolean)=><mesh position={[0,-packet.height/2,0]} geometry={geometry} raycast={()=>null}>
     <meshStandardMaterial map={map} side={THREE.DoubleSide} roughness={.47}
       transparent={ghost} opacity={ghost ? .83 : 1} emissive="#57922e" emissiveIntensity={ghost ? .4 : .045}/>
   </mesh>;
   return <>
     {bags.map(item=>{
-      const shape=bodyOf(item);
-      return <group key={item.id} visible={item.id!==selected}
-        position={[item.x,item.z,item.y]} rotation={[0,item.rotation*Math.PI/180,0]}>
-        <group position={item.flat ? [0,shape.height/2,packet.height/2] : [0,0,0]}
-          rotation={[item.flat ? -Math.PI/2 : 0,0,0]}
-          scale={[1,1,item.flat ? shape.height/packet.depth : 1]}>
-          {bag(false)}
-        </group>
-        {item.flat ? <mesh position={[0,-.0015,0]} raycast={()=>null}>
-          <boxGeometry args={[shape.width,.003,shape.depth]}/><meshStandardMaterial color="#364758"/>
-        </mesh> : <mesh position={[0,.001,0]} rotation={[-Math.PI/2,0,0]} scale={[.092,.042,1]} raycast={()=>null}>
-          <circleGeometry args={[1,24]}/><meshBasicMaterial transparent opacity={.32} color="#081413" depthWrite={false}/>
-        </mesh>}
+      const {center,q}=bagBox(item);
+      return <group key={item.id} visible={item.id!==selected} position={center} quaternion={q}
+        scale={[1,1,item.flat ? compressed.height/packet.depth : 1]}>
+        {bag(false)}
       </group>
     })}
     <group ref={preview} visible={false}>{bag(true)}</group>

@@ -1,4 +1,5 @@
-import { fits, isPose, roomSolids, readSnacks, snackPrefix } from '../utils/kuai.js';
+import { reconcileBags,snackLayout } from '../services/snackLayout.js';
+import { bagBox, supported, sceneBoxes, isPose, roomSolids, readSnacks, snackPrefix,settleBags } from '../utils/kuai.js';
 import { demoTick } from '../services/demoTelemetry.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { validateStoredRacks } from '../utils/rackPlacement.js';
@@ -298,7 +299,10 @@ export default async function assetRoutes(app: FastifyInstance) {
     if (samples) reply.header('ETag', `W/"${instanceId}-${revision}-${demoTick()}"`);
     return rooms.map(room => ({
       ...room,
-      snacks: snacks.get(snackPrefix + room.id) ?? readSnacks(),
+      snacks: (() => {
+        const state=snacks.get(snackPrefix+room.id) ?? readSnacks();
+        return state.items.length ? {...state,items:settleBags(room,state.items)} : state;
+      })(),
       devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
       racks: room.racks.map(rack => ({
         ...rack,
@@ -313,20 +317,18 @@ export default async function assetRoutes(app: FastifyInstance) {
       || (input.pose === null ? !input.id : !isPose(input.pose))) return reply.code(400).send({ error:'invalid' });
     const key = snackPrefix + req.params.id;
     const result = await prisma.$transaction(async tx => {
-      const room = await tx.room.findUnique({ where:{ id:req.params.id }, include:{
-        racks:{ include:{ devices:{ select:{ uPosition:true, assetModel:{ select:{ heightU:true } } } } } },
-        devices:{ where:{ rackId:null }, include:{ assetModel:true } },
-      } });
+      const room = await tx.room.findUnique({ where:{ id:req.params.id }, include:snackLayout });
       if (!room) return 'missing';
       const current = readSnacks((await tx.appSetting.findUnique({ where:{ key } }))?.value);
-      const items = current.items.filter(s => s.id !== input.id);
+      const items = settleBags(room,current.items).filter(s => s.id !== input.id);
       if (input.revision !== current.revision || (input.id !== undefined && items.length === current.items.length)) return 'stale';
       if (isPose(input.pose)) {
-        if (!fits(room,roomSolids(room),items,input.pose)) return 'collision';
-        const { x,y,z,rotation } = input.pose;
-        items.push({ id:input.id ?? randomUUID(), x,y,z,rotation, ...(input.pose.flat ? {flat:true} : {}) });
+        const landing=supported(room,[...sceneBoxes(roomSolids(room)),...items.map(bagBox)],input.pose);
+        if(!landing)return 'collision';
+        const { x,y,z,rotation,q } = landing;
+        items.push({ id:input.id ?? randomUUID(), x,y,z,rotation, ...(q?{q}:{}), ...(input.pose.flat ? {flat:true} : {}) });
       }
-      const next = { revision:randomUUID(), items };
+      const next = { revision:randomUUID(), items:settleBags(room,items) };
       const value = JSON.stringify(next);
       await tx.appSetting.upsert({ where:{ key }, create:{ key,value }, update:{ value } });
       return next;
@@ -406,6 +408,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       if (roomId !== undefined) {
         await tx.device.updateMany({ where: { rackId: id }, data: { roomId: rack.roomId } });
       }
+      await reconcileBags(tx,roomId ? undefined : [rack.roomId]);
       return rack;
     });
   });
@@ -413,7 +416,8 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/racks/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
-      const removed = await tx.rack.delete({ where: { id }, select: { name: true } });
+      const removed = await tx.rack.delete({ where: { id }, select: { name: true,roomId:true } });
+      await reconcileBags(tx,[removed.roomId]);
       await tx.systemLog.create({ data: {
         category: 'assets', action: 'delete.rack', detail: removed.name,
         userId: request.user.id, username: request.user.username, ip: request.ip
@@ -447,6 +451,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       if (heightU !== undefined) {
         await validateStoredRacks(tx, { devices: { some: { assetModelId: id } } });
       }
+      if([width,depth,height,heightU].some(v=>v!==undefined)) await reconcileBags(tx);
       return model;
     });
   });
@@ -537,6 +542,7 @@ export default async function assetRoutes(app: FastifyInstance) {
           }
         });
         await validateStoredRacks(tx, { id: rackId });
+        await reconcileBags(tx,[currentRack.roomId]);
         return created;
       });
       return reply.code(201).send(device);
@@ -556,7 +562,8 @@ export default async function assetRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: 'Device coordinates are out of bounds for the room' });
       }
 
-      const device = await prisma.device.create({
+      const device = await prisma.$transaction(async tx=>{
+        const saved=await tx.device.create({
         data: {
           rackId: null,
           roomId,
@@ -575,6 +582,9 @@ export default async function assetRoutes(app: FastifyInstance) {
           notes,
           ...(pinnedStored !== undefined ? { pinnedMetricKeys: pinnedStored } : {}),
         }
+      });
+        await reconcileBags(tx,[roomId]);
+        return saved;
       });
       return reply.code(201).send(device);
     }
@@ -763,6 +773,7 @@ export default async function assetRoutes(app: FastifyInstance) {
           }
         });
         await validateStoredRacks(tx, { id: targetRackId });
+        await reconcileBags(tx,[currentRack.roomId,existingDevice.roomId]);
         return saved;
       });
 
@@ -783,7 +794,8 @@ export default async function assetRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: 'Device coordinates are out of bounds for the room' });
       }
 
-      const device = await prisma.device.update({
+      const device = await prisma.$transaction(async tx=>{
+        const saved=await tx.device.update({
         where: { id },
         data: {
           rackId: null,
@@ -806,6 +818,9 @@ export default async function assetRoutes(app: FastifyInstance) {
         },
         include: { assetModel: true }
       });
+        await reconcileBags(tx,[targetRoomId,existingDevice.roomId]);
+        return saved;
+      });
       return device;
     }
   });
@@ -813,7 +828,8 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/devices/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
-      const removed = await tx.device.delete({ where: { id }, select: { name: true } });
+      const removed = await tx.device.delete({ where: { id }, select: { name: true,roomId:true } });
+      await reconcileBags(tx,[removed.roomId]);
       await tx.systemLog.create({ data: {
         category: 'assets', action: 'delete.device', detail: removed.name,
         userId: request.user.id, username: request.user.username, ip: request.ip
