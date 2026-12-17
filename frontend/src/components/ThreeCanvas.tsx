@@ -438,7 +438,7 @@ export default function ThreeCanvas({
           sceneKey={room.id}
         />
 
-        <NameplateLayout>
+        <NameplateLayout room={room}>
         <PortOccupancy.Provider value={occupancy}>
           {room.racks.map((rack) => (
             <Rack3D

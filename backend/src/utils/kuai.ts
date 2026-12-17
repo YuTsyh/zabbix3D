@@ -87,6 +87,13 @@ export function bodyOf(p:Pose):Solid {
   const [x,y,z]=bagBox(p).extent;
   return {...p,rotation:0,width:2*x,height:2*y,depth:2*z};
 }
+// The same chassis faces drive pointer aiming, physics and server validation.
+export function chassisSurfaces(r:Rack) {
+  return r.devices.map(d=>{
+    const bottom=((d.uPosition??1)-1)*unit;
+    return {bottom,top:bottom+(d.assetModel.heightU||1)*unit};
+  });
+}
 export function sceneBoxes(solids:Obstacle[]) {
   const result:Box[]=[];
   for(const s of solids){
@@ -101,8 +108,8 @@ export function sceneBoxes(solids:Obstacle[]) {
       result.push(box({...s,x:r.x+offset*Math.cos(r.rotation*rad),y:r.y-offset*Math.sin(r.rotation*rad)},
         [.006,height/2,r.depth/2]));
     }
-    for(const d of r.devices)result.push(box({...s,z:((d.uPosition??1)-1)*unit},
-      [.27,(d.assetModel.heightU||1)*unit/2,.45],true));
+    for(const {bottom,top} of chassisSurfaces(r))result.push(box({...s,z:bottom},
+      [.27,(top-bottom)/2,.45],true));
   }
   return result;
 }
@@ -130,12 +137,6 @@ function interval(a:Box,b:Box){
 export function intersects(a:Box,b:Box,tolerance=.0001){
   const hit=interval(a,b),z=a.center[1]-a.extent[1];
   return !!hit && z>hit.lo+tolerance && z<hit.hi-tolerance;
-}
-export function slotAt(s:Obstacle,p:Pose):number|null {
-  if(!s.rack || p.z>=s.rack.heightU*unit)return null;
-  const local=localXY(p,s);
-  if(Math.abs(local.x)>s.width/2 || Math.abs(local.y)>s.depth/2)return null;
-  return Math.floor((p.z+.0001)/unit)+1;
 }
 export function inRoom(room:Layout,bag:Box,tol=.00001){
   const [x,y,z]=bag.center,[w,h,d]=bag.extent;
@@ -169,8 +170,18 @@ export function supported<T extends Pose>(room:Layout,blocks:Box[],pose:T,tol=.0
 export function settleBags(room:Layout,items:Snack[],removeConflicts=false) {
   const blocks=sceneBoxes(roomSolids(room));
   const result=new Map<string,Snack>();
-  for(const item of [...items].sort((a,b)=>a.z-b.z)){
-    const next=supported(room,blocks,item);
+  const ordered=[...items].sort((a,b)=>a.z-b.z);
+  for(const [i,item] of ordered.entries()){
+    let next=supported(room,blocks,item);
+    // Restore old squeezed packets where there is headroom. Preserve the
+    // lying orientation even for legacy records without a quaternion.
+    if(next?.flat){
+      const full={...next,q:attitude(next)};
+      delete full.flat;
+      const shape=bagBox(full);
+      if(inRoom(room,shape) && !blocks.some(b=>intersects(shape,b)) &&
+        !ordered.slice(i+1).some(other=>intersects(shape,bagBox(other))))next=full;
+    }
     if(next){result.set(item.id,next);blocks.push(bagBox(next))}
     else if(!removeConflicts || !blocks.some(b=>b.device && intersects(bagBox(item),b)))result.set(item.id,item);
   }

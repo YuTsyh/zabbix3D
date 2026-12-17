@@ -735,21 +735,21 @@ export default function Device3D({
       )}
 
       {/*
-        3D Text labels: base at chassis front; screen-facing in the final transparent pass.
+        Whole-label occlusion runs in NameplateLayout so the chassis cannot cut letters in half.
       */}
       {showLabel && (
         <group
           position={[
             duplex ? -width * .41 : 0,
             0,
-            depth / 2 + labelGap,
+            depth / 2 + labelGap + .024,
           ]}
         >
           <DeviceNameLabel
             name={remaining === null ? device.name : `${device.name} · ${remaining > 0 ? `Exp ${remaining}d` : remaining === 0 ? 'Exp today' : `Late ${-remaining}d`}`}
             alert={remaining !== null}
             light={lightLabel}
-            cabinet={isFloor ? device.id : device.rackId ?? ''}
+            cabinet={device.id}
             priority={hover ? 6 : isSelected ? 5 : status==='CRITICAL' ? 3 :
               status==='WARNING' ? 2 : remaining!==null ? 1 : isDimmed ? -1 : 0}
             isSelected={isSelected}

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { bagBox, bodyOf, sceneBoxes, roomSolids, slotAt, type Pose, type Snack } from '../../../../backend/src/utils/kuai';
+import { bagBox, bodyOf, sceneBoxes, roomSolids, type Pose, type Snack } from '../../../../backend/src/utils/kuai';
 import { useLanguage } from '../../context/LanguageContext';
 import type { RoomData } from './roomTypes';
-import { handPose,makeDrop,warmPhysics } from './snackPhysics';
+import { handPose,makeDrop,releaseSpin,warmPhysics } from './snackPhysics';
 import { setBagPose } from './KuaiBag';
 import { locate, pickBag, visibleSnacks } from './snackMotion';
 import styles from './Kuai.module.css';
@@ -14,7 +14,7 @@ type EditorProps = {
   project:RefObject<((camera:THREE.Camera)=>void)|null>;
   refresh:()=>Promise<void>; editing:string|null; setEditing:(id:string|null)=>void;
 };
-type Hand = { id:number; x:number; y:number; time:number; twist:number; lean:number;velocity:number;pitch:number; bag?:Snack; moved:boolean; revision:string };
+type Hand = { id:number; x:number; y:number; time:number; since:number; twist:number; lean:number;velocity:number;pitch:number; bag?:Snack; moved:boolean; revision:string };
 
 export function SnackEditor({room,scene,preview,project,refresh,editing,setEditing}:EditorProps) {
   const zh=useLanguage().language==='zh';
@@ -132,7 +132,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
       h.x=e.clientX;h.y=e.clientY;h.time=e.timeStamp;
     }
     const twist=h?.twist??0;
-    const {pose,u}=locate(rayAt(e),solids,(h?.bag?.rotation??0)+twist,twist);
+    const {pose}=locate(rayAt(e),solids,(h?.bag?.rotation??0)+twist,twist);
     if(!pose || !preview.current){hide();last.current=null;return}
     const others=items.filter(b=>b.id!==h?.bag?.id);
     const blocks=[...fixed,...others.map(bagBox)];
@@ -153,8 +153,8 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
       setNotice(t('附近有障礙物','Blocked'));
       return last.current ? {pose:last.current,blocks} : undefined;
     }
-    setNotice(u?t('從 '+u+'U 放手','Release at '+u+'U'):'');
-    if(h && hand.current===h && !pose.flat && !window.matchMedia?.('(prefers-reduced-motion:reduce)').matches){
+    setNotice('');
+    if(h && hand.current===h && !pose.q && !window.matchMedia?.('(prefers-reduced-motion:reduce)').matches){
       // Angular spring while held. The weighted end lags after a reversal,
       // then settles even when the pointer stops moving.
       let stamp=performance.now();
@@ -183,7 +183,8 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
       reset(t('無法穩定放置，請換個位置','No stable landing. Try another position.'));
     };
     try{
-      const simulation=await makeDrop(room,landing.blocks,landing.pose,h.velocity*.12);
+      const swing=h.velocity*.12;
+      const simulation=await makeDrop(room,landing.blocks,landing.pose,swing,releaseSpin(swing,h.time-h.since));
       if(epoch.current!==key){simulation.dispose();return}
       stopDrop.current=simulation.dispose;
       let time=performance.now(),accum=0;
@@ -223,7 +224,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     holder.current!.setPointerCapture(e.pointerId);
     last.current=null;
     void warmPhysics().catch(()=>{});
-    hand.current={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,twist:0,lean:0,velocity:0,pitch:0,bag,moved:false,revision};
+    hand.current={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,since:e.timeStamp,twist:0,lean:0,velocity:0,pitch:0,bag,moved:false,revision};
     if(!bag)aim(e,hand.current);
   }
   function move(e:PointerEvent){
@@ -287,11 +288,10 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
         onClick={()=>{reset();setRecycle(!recycle)}}>{t('回收','Collect')} · {items.length}</button>
     </div>
     {recycle && items.map((s,i)=>{
-      const u=solids.map(ob=>slotAt(ob,s)).find(v=>v!==null);
       return <button key={s.id} className={styles.pin} type="button" disabled={busy}
         ref={el=>{if(el)markers.current.set(s.id,el);else markers.current.delete(s.id)}}
         aria-label={t('回收乖乖','Collect bag')+' '+(i+1)} onClick={()=>remove(s)}>
-        <span aria-hidden="true"/><b>#{i+1}{u?' · '+u+'U':''}{bags.includes(s)?'':' ⚠'}</b>
+        <span aria-hidden="true"/><b>#{i+1}{bags.some(b=>b.id===s.id)?'':' ⚠'}</b>
       </button>;
     })}
     {(notice||recycle||editing!==null) && <div role="status" className={styles.hint}>

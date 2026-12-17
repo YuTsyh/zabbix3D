@@ -1,5 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import type { RoomData } from './roomTypes';
+import { roomSolids } from '../../../../backend/src/utils/kuai';
 import * as THREE from 'three';
 
 interface Entry {
@@ -46,10 +48,44 @@ export function packRows(rows:Row[],height:number) {
   }
 }
 
-export function NameplateLayout({children}:{children:ReactNode}) {
+// Intersect the sight line with oriented enclosures, including glass and
+// cabinets with labels disabled. Ignore the label's own chassis and rails.
+export function labelVisibility(room:RoomData) {
+  const owners=new Map<string,string>();
+  for(const rack of room.racks)for(const d of rack.devices)owners.set(d.id,rack.id);
+  const blockers=roomSolids(room).map((s,i)=>{
+    const id=i<room.racks.length?room.racks[i].id:room.devices![i-room.racks.length].id;
+    const local=new THREE.Matrix4().makeRotationY(-s.rotation*Math.PI/180)
+      .multiply(new THREE.Matrix4().makeTranslation(-s.x,-s.z,-s.y));
+    const box=new THREE.Box3(new THREE.Vector3(-s.width/2,0,-s.depth/2),new THREE.Vector3(s.width/2,s.height,s.depth/2));
+    return {id,local,box,eye:new THREE.Vector3()};
+  });
+  const ray=new THREE.Ray(),hit=new THREE.Vector3();
+  return {
+    owner:(id:string)=>owners.get(id)??id,
+    update(eye:THREE.Vector3){
+      for(const b of blockers)b.eye.copy(eye).applyMatrix4(b.local);
+    },
+    blocked(owner:string,target:THREE.Vector3){
+      for(const b of blockers){
+        if(owner===b.id)continue;
+        ray.origin.copy(b.eye);
+        ray.direction.copy(target).applyMatrix4(b.local).sub(b.eye);
+        const distance=ray.direction.length();
+        ray.direction.normalize();
+        if(ray.intersectBox(b.box,hit) && hit.distanceTo(b.eye)<distance-.002)return true;
+      }
+      return false;
+    }
+  };
+}
+
+export function NameplateLayout({room,children}:{room:RoomData;children:ReactNode}) {
+  const sight=useMemo(()=>labelVisibility(room),[room]);
   const entries=useMemo(()=>new Set<Entry>(),[]);
   useFrame(({camera,size})=>{
     if(!entries.size || size.height<10)return;
+    sight.update(camera.position);
     const columns=new Map<string,Entry[]>();
     const focal=size.height*camera.projectionMatrix.elements[5]/2;
     for(const entry of entries){
@@ -60,6 +96,8 @@ export function NameplateLayout({children}:{children:ReactNode}) {
       parent.getWorldPosition(point);
       normal.setFromMatrixColumn(parent.matrixWorld,2).normalize();
       if(normal.dot(toEye.subVectors(camera.position,point).normalize())<=.025)continue;
+      const key=sight.owner(entry.cabinet);
+      if(sight.blocked(key,point))continue;
       point.applyMatrix4(camera.matrixWorldInverse);
       entry.d=-point.z;
       if(entry.d<.03 || entry.d>28)continue;
@@ -68,16 +106,18 @@ export function NameplateLayout({children}:{children:ReactNode}) {
       entry.x=(1+point.x)*size.width/2;
       entry.y=(1-point.y)*size.height/2;
       entry.h=THREE.MathUtils.clamp(entry.height*focal/entry.d,rank>=4?32:25,rank>=4?42:35);
-      const key=entry.cabinet || parent.parent?.parent?.uuid || group.uuid;
       if(!columns.has(key))columns.set(key,[]);
       columns.get(key)!.push(entry);
     }
-    const lanes=[...columns.values()].map(rows=>{
+    for(const [owner,rows] of columns){
       rows.sort((a,b)=>a.y-b.y);
-      const mid=rows[rows.length>>1];
       for(let i=0;i<rows.length;i++){
         const row=rows[i];
         const spacing=Math.min((rows[i+1]?.y??Infinity)-row.y,row.y-(rows[i-1]?.y??-Infinity));
+        // A single scale for both axes. Neighbouring cabinets crossing in
+        // screen space must never squeeze the glyphs horizontally.
+        const maxWidth=row.rank>=4?360:THREE.MathUtils.clamp(row.width*focal/row.d*1.24,100,360);
+        row.h=Math.min(row.h,Math.min(maxWidth,size.width*.93)/row.aspect);
         if(row.rank<4)row.h=Math.min(row.h,Math.max(16,spacing/.55));
       }
       packRows(rows,size.height);
@@ -93,23 +133,18 @@ export function NameplateLayout({children}:{children:ReactNode}) {
           if(row.rank<4)row.h*=scale;
         }
       }
-      return {rows,mid};
-    }).sort((a,b)=>a.mid.x-b.mid.x);
-    for(const [index,{rows,mid}] of lanes.entries()){
-      // Share the horizontal projection between neighbouring cabinets.
-      const prev=lanes[index-1]?.mid,next=lanes[index+1]?.mid;
-      const span=Math.min(mid.x-(prev?.x??-Infinity),(next?.x??Infinity)-mid.x);
       for(const row of rows){
-        const focus=row.rank>=4;
         const metres=row.d/focal;
-        const available=THREE.MathUtils.clamp(row.width/metres*1.2,84,360);
-        const maxW=focus?Math.max(220,available):Math.min(available,Math.max(54,span+row.h*.28));
-        row.w=Math.min(row.h*row.aspect,Math.max(maxW,Math.min(96,row.h*row.aspect*.75)),size.width*.93);
+        row.w=row.h*row.aspect;
         const x=THREE.MathUtils.clamp(row.x,row.w/2,size.width-row.w/2);
+        point.set((2*x/size.width-1)*row.d/camera.projectionMatrix.elements[0],
+          (1-2*row.top/size.height)*row.d/camera.projectionMatrix.elements[5],-row.d).applyMatrix4(camera.matrixWorld);
+        // Check the visible ends too when looking past a neighbouring cabinet.
+        toEye.setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(row.w*metres*.42);
+        if(sight.blocked(owner,normal.copy(point).sub(toEye)) ||
+           sight.blocked(owner,normal.copy(point).add(toEye)))continue;
         row.group.scale.set(row.w*metres,row.h*metres,1);
-        row.group.position.copy(point.set((2*x/size.width-1)*row.d/camera.projectionMatrix.elements[0],
-          (1-2*row.top/size.height)*row.d/camera.projectionMatrix.elements[5],-row.d)
-          .applyMatrix4(camera.matrixWorld).applyMatrix4(inverse.copy(row.group.parent!.matrixWorld).invert()));
+        row.group.position.copy(point.applyMatrix4(inverse.copy(row.group.parent!.matrixWorld).invert()));
         row.group.visible=true;
       }
     }

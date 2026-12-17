@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bagBox, compressed, halfSize, packet, roomSolids, settleBags, sceneBoxes, intersects, inRoom, unit,
+import { attitude, chassisSurfaces, bagBox, compressed, halfSize, packet, roomSolids, settleBags, sceneBoxes, intersects, inRoom, unit,
   type Obstacle, type Pose, type Snack, type Solid } from '../../../../backend/src/utils/kuai';
 import type { RoomData } from './roomTypes';
 
@@ -42,14 +42,14 @@ export function pickBag(ray:THREE.Ray, bags:Snack[], solids:Obstacle[]) {
   if(selected && !sceneBoxes(solids).some(box=>hit(box)<distance-.001))return selected;
 }
 
-function worldPoint(local:THREE.Vector3, s:Solid, rotation:number, flat=false):Pose{
+function worldPoint(local:THREE.Vector3, s:Solid, rotation:number):Pose{
   const p=local.applyAxisAngle(new THREE.Vector3(0,1,0),s.rotation*rad);
-  return {x:s.x+p.x,y:s.y+p.z,z:s.z+p.y,rotation:norm(rotation),...(flat?{flat:true}:{})};
+  return {x:s.x+p.x,y:s.y+p.z,z:s.z+p.y,rotation:norm(rotation)};
 }
 
 // This is only an aim point. The simulation determines the actual resting surface.
 export function locate(ray:THREE.Ray, solids:Obstacle[], yaw:number, twist:number) {
-  let distance=Infinity, pose:Pose|null=null, u=0;
+  let distance=Infinity, pose:Pose|null=null;
   const floor=ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),.01),new THREE.Vector3());
   if(floor) {
     distance=ray.origin.distanceTo(floor);
@@ -60,33 +60,33 @@ export function locate(ray:THREE.Ray, solids:Obstacle[], yaw:number, twist:numbe
     if(!hit || hit.distance>=distance)continue;
     distance=hit.distance;
     const p=hit.point;
-    const flat=!!s.rack && p.y<s.rack.heightU*unit && Math.abs(Math.abs(p.z)-s.depth/2)<1e-5;
-    if(flat){
-      u=Math.floor(p.y/unit)+1;
+    const rack=s.rack;
+    if(rack && p.y<rack.heightU*unit && Math.abs(Math.abs(p.z)-s.depth/2)<1e-5){
       const side=p.z<0?-1:1;
       const turn=s.rotation+(side<0?180:0)+THREE.MathUtils.clamp(twist,-12,12);
-      const half=halfSize({...s,...compressed,rotation:turn},s.rotation);
-      const limit=Math.max(0,s.rack!.width/2-half.x-.034);
-      p.set(THREE.MathUtils.clamp(p.x,-limit,limit),(u-1)*unit+.003,side*(Math.min(.45,s.rack!.depth/2)-half.y-.006));
-      const blocked=s.rack!.devices.some(d=>u>=(d.uPosition??1) && u<(d.uPosition??1)+d.assetModel.heightU);
-      if(blocked){
-        // A closed face is an obstacle: let go in front of it, not inside it.
+      const surfaces=chassisSurfaces(rack);
+      // Continuous cursor height. Pointing at a server targets its top,
+      // unless another chassis seals that face.
+      const below=Math.max(0,...surfaces.filter(d=>d.bottom<=p.y).map(d=>d.top));
+      const above=Math.min(rack.heightU*unit,...surfaces.filter(d=>d.bottom>p.y).map(d=>d.bottom));
+      const gap=above-below;
+      if(gap<compressed.height+.003){
         p.z=side*(s.depth/2+.17);
         pose=worldPoint(p,s,turn);
-        u=0;
-      }else{
-        // Enter narrow gaps edge-on. In an open bay leave the packet free
-        // to swing, turn and fall onto the first device under the pointer.
-        const below=Math.max(0,...s.rack!.devices.map(d=>(d.uPosition??1)-1+d.assetModel.heightU).filter(end=>end<u));
-        const above=Math.min(s.rack!.heightU,...s.rack!.devices.map(d=>(d.uPosition??1)-1).filter(start=>start>=u));
-        if((above-below)*unit>.4){
-          p.y=THREE.MathUtils.clamp(p.y-.12,below*unit,above*unit-.37);
-          p.z=side*(Math.min(.45,s.rack!.depth/2)-.21);
-          pose=worldPoint(p,s,turn);
-        }else pose=worldPoint(p,s,turn,true);
+        continue;
       }
+      const lying=gap<Math.hypot(packet.height,packet.depth)+.025;
+      const squeeze=gap<packet.depth+.003;
+      const half=halfSize({...s,...(lying?compressed:packet),rotation:turn},s.rotation);
+      const limit=Math.max(0,rack.width/2-half.x-.028);
+      const thickness=lying?(squeeze?compressed.height:packet.depth):packet.height;
+      const height=THREE.MathUtils.clamp(p.y-thickness/2,below+.001,above-thickness-.002);
+      const inset=lying?half.y+.012:.21;
+      p.set(THREE.MathUtils.clamp(p.x,-limit,limit),height,side*Math.max(0,Math.min(.45,rack.depth/2)-inset));
+      pose=worldPoint(p,s,turn);
+      if(lying)pose.q=attitude({...pose,flat:true});
+      if(squeeze)pose.flat=true;
     } else {
-      u=0;
       const rotation=s.rotation+twist;
       const half=halfSize({...s,...packet,rotation},s.rotation);
       const dx=Math.max(0,s.width/2-half.x-.004), dy=Math.max(0,s.depth/2-half.y-.004);
@@ -94,5 +94,5 @@ export function locate(ray:THREE.Ray, solids:Obstacle[], yaw:number, twist:numbe
       pose=worldPoint(p,s,rotation);
     }
   }
-  return {pose,u};
+  return {pose};
 }

@@ -779,7 +779,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       '機櫃設備：垂直拖曳改 U 位置。',
       '拖曳中暫停旋轉視角。',
       '放開後寫入，可用復原。',
-      '按「放乖乖」再點地板、機櫃頂或設備。可從機櫃正面或背面放進空位。拖曳乖乖後放手，包裝會落在下方設備或地面上。',
+      '按「放乖乖」再點地板、機櫃頂或設備。從機櫃正面或背面對準設備上方空隙。按住約半秒後輕放比較容易站穩，甩動時則容易翻倒。',
       '按「回收」後可連續點選標記，全部收完會自動結束。再按「回收」或 Esc 可提早結束。新增設備占用乖乖位置時會自動移除該包。',
     ],
     pointsEn: [
@@ -787,7 +787,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       'Rack devices: vertical drag changes U.',
       'Orbit pauses while dragging.',
       'Pointer-up saves; undo supported.',
-      'Select Place and click the floor, rack top or device. Drag bags into the rack from either side. They drop onto equipment or the floor when released.',
+      'Select Place and click the floor, rack top or device. Aim above equipment from either side. Hold still for half a second before releasing for a steadier landing. Flick to tip the bag.',
       'Select Collect and click markers in succession. Press Esc or Collect to stop. A device installed over a bag removes it.',
     ],
   },
