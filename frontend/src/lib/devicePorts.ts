@@ -1,4 +1,4 @@
-import type { DeviceConnectionRow } from '../hooks/useDeviceConnections';
+import type { DeviceConnectionRow } from './connectionIndex';
 import type { DeviceData } from '../components/Device3D';
 import { computePortLocalOffsetWithTotal, parsePortLayout, portFaceLocalNormal } from './portLayout';
 

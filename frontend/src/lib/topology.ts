@@ -1,4 +1,9 @@
 import { isNetworkPort, isPowerInputPort, isPowerOutletPort } from './cableGeometry';
+import type { DeviceConnectionRow } from './connectionIndex';
+
+type Connections = readonly DeviceConnectionRow[] | ((id: string) => readonly DeviceConnectionRow[]);
+const rowsFor = (connections: Connections, id: string) =>
+  typeof connections === 'function' ? connections(id) : connections;
 
 export type TopologyHop = {
   deviceId: string;
@@ -16,7 +21,7 @@ export type TopologyHop = {
  */
 export function tracePowerUpstream(
   deviceId: string,
-  connections: any[],
+  connections: Connections,
   deviceNameById: Map<string, { name: string; type?: string }>,
   maxDepth = 8
 ): TopologyHop[][] {
@@ -30,18 +35,18 @@ export function tracePowerUpstream(
     visited.add(id);
 
     const upstreamHops: TopologyHop[] = [];
-    for (const c of connections || []) {
+    for (const c of rowsFor(connections, id)) {
       let localPort = '';
       let peerId = '';
       let peerPort = '';
       if (c.sourceDeviceId === id && isPowerInputPort(c.sourcePort) && isPowerOutletPort(c.targetPort)) {
-        localPort = c.sourcePort;
-        peerId = c.targetDeviceId;
-        peerPort = c.targetPort;
+        localPort = c.sourcePort ?? '';
+        peerId = c.targetDeviceId ?? '';
+        peerPort = c.targetPort ?? '';
       } else if (c.targetDeviceId === id && isPowerInputPort(c.targetPort) && isPowerOutletPort(c.sourcePort)) {
-        localPort = c.targetPort;
-        peerId = c.sourceDeviceId;
-        peerPort = c.sourcePort;
+        localPort = c.targetPort ?? '';
+        peerId = c.sourceDeviceId ?? '';
+        peerPort = c.sourcePort ?? '';
       } else if (c.sourceDeviceId === id && isPowerOutletPort(c.sourcePort) && isPowerInputPort(c.targetPort)) {
         // reversed storage: peer input fed from our outlet — we are supplier, not consumer
         continue;
@@ -78,26 +83,27 @@ export function tracePowerUpstream(
 /** Direct network neighbors (bidirectional). */
 export function traceNetworkNeighbors(
   deviceId: string,
-  connections: any[],
+  connections: Connections,
   deviceNameById: Map<string, { name: string; type?: string }>
 ): TopologyHop[] {
   const hops: TopologyHop[] = [];
   const seen = new Set<string>();
-  for (const c of connections || []) {
+  for (const c of rowsFor(connections, deviceId)) {
     let localPort = '';
     let peerId = '';
     let peerPort = '';
     if (c.sourceDeviceId === deviceId && isNetworkPort(c.sourcePort) && isNetworkPort(c.targetPort)) {
-      localPort = c.sourcePort;
-      peerId = c.targetDeviceId;
-      peerPort = c.targetPort;
+      localPort = c.sourcePort ?? '';
+      peerId = c.targetDeviceId ?? '';
+      peerPort = c.targetPort ?? '';
     } else if (c.targetDeviceId === deviceId && isNetworkPort(c.targetPort) && isNetworkPort(c.sourcePort)) {
-      localPort = c.targetPort;
-      peerId = c.sourceDeviceId;
-      peerPort = c.sourcePort;
+      localPort = c.targetPort ?? '';
+      peerId = c.sourceDeviceId ?? '';
+      peerPort = c.sourcePort ?? '';
     } else {
       continue;
     }
+    if (!peerId) continue;
     const key = `${peerId}|${localPort}|${peerPort}`;
     if (seen.has(key)) continue;
     seen.add(key);

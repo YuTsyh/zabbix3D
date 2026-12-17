@@ -1,4 +1,4 @@
-import { PanelBody } from './PanelBody';
+import { usePanelBody } from './PanelBody';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -8,7 +8,7 @@ import {
   type TopologyHop,
 } from '../utils';
 import { CableIcon, LightningIcon } from './Icons';
-import { buildGraph } from '../lib/connectionGraph';
+import { indexDeviceConnections, type ConnectionIndex, type DeviceConnectionRow } from '../lib/connectionIndex';
 import css from './dashboard/Telemetry.module.css';
 import ConnectionMap from './ConnectionMap';
 import styles from './DashboardView.module.css';
@@ -16,8 +16,10 @@ import styles from './DashboardView.module.css';
 interface UpstreamTopologyProps {
   deviceId: string;
   rooms: any[];
-  connections: any[];
+  connections: readonly DeviceConnectionRow[];
+  connectionIndex?: ConnectionIndex;
   onSelectDeviceId?: (id: string) => void;
+  onLocateDeviceId?: (id: string) => void;
   /**
    * When expanded, report upstream/network peer ids so 3D can treat them as related.
    * Collapsed / unmount → empty array.
@@ -69,7 +71,9 @@ export default function UpstreamTopology({
   deviceId,
   rooms,
   connections,
+  connectionIndex,
   onSelectDeviceId,
+  onLocateDeviceId,
   onExpandedRelatedIdsChange,
   defaultExpanded = false,
 }: UpstreamTopologyProps) {
@@ -77,23 +81,25 @@ export default function UpstreamTopology({
   const [mapOpen, setMapOpen] = useState(false);
   const [expanded, setExpanded] = useState(defaultExpanded);
 
-  const index = useMemo(() => buildDeviceNameIndex(rooms), [rooms]);
+  const body = usePanelBody(expanded);
+  const directory = useMemo(() => connectionIndex ?? indexDeviceConnections(connections), [connectionIndex, connections]);
+  const showNames = body.present || mapOpen;
+  const index = useMemo(() => showNames ? buildDeviceNameIndex(rooms) : new Map(), [rooms, showNames]);
   const powerChains = useMemo(
-    () => tracePowerUpstream(deviceId, connections, index),
-    [deviceId, connections, index]
+    () => body.present ? tracePowerUpstream(deviceId, id => directory.forDevice(id).incident, index) : [],
+    [body.present, deviceId, directory, index]
   );
-  const netHops = useMemo(
-    () => traceNetworkNeighbors(deviceId, connections, index),
-    [deviceId, connections, index]
+  const netChains = useMemo(
+    () => body.present ? traceNetworkNeighbors(deviceId, id => directory.forDevice(id).incident, index).map(hop => [hop]) : [],
+    [body.present, deviceId, directory, index]
   );
-  const netChains = useMemo(() => netHops.map((h) => [h]), [netHops]);
 
-  const loads = useMemo(() => (buildGraph(connections).get(deviceId) ?? [])
+  const loads = useMemo(() => !body.present ? [] : (directory.getGraph().get(deviceId) ?? [])
     .filter(edge => edge.kind === 'load')
     .map(edge => [{
       deviceId: edge.id, deviceName: index.get(edge.id)?.name ?? edge.id,
       viaLocalPort: edge.local, viaPeerPort: edge.peer, kind: 'power' as const,
-    }]), [deviceId, connections, index]);
+    }]), [body.present, deviceId, directory, index]);
   const sections = [
     { title: language === 'zh' ? '供電來源' : 'Power sources', chains: powerChains, kind: 'feed' },
     { title: language === 'zh' ? '受電設備' : 'Powered devices', chains: loads, kind: 'load' },
@@ -109,20 +115,20 @@ export default function UpstreamTopology({
     return () => onExpandedRelatedIdsChange?.([]);
   }, [expanded, relatedIds, onExpandedRelatedIdsChange]);
 
-  if (!connections.some(c => c.sourceDeviceId === deviceId || c.targetDeviceId === deviceId)) return null;
+  if (!directory.forDevice(deviceId).incident.length) return null;
   return <>
     <div className={css.row}>
       <button type="button" className={css.disclosure} aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>
-        {language === 'zh' ? '連接關係' : 'Connections'} <small>{relatedIds.length}</small>
+        {language === 'zh' ? '連接關係' : 'Connections'} {body.present && <small>{relatedIds.length}</small>}
       </button>
       <button type="button" data-tour="open-map" className={css.mapButton} onClick={() => setMapOpen(true)}>
         {language === 'zh' ? '2D 線路圖' : '2D map'}
       </button>
     </div>
     {mapOpen && <ConnectionMap zh={language === 'zh'} id={deviceId} index={index} cables={connections}
-      close={() => setMapOpen(false)} locate={onSelectDeviceId} />}
-    <PanelBody open={expanded}>
+      connectionIndex={directory} close={() => setMapOpen(false)} locate={onLocateDeviceId ?? onSelectDeviceId} />}
+    {body.present && <div {...body.props}><div>
       {!relatedIds.length && <p>{language === 'zh' ? '無法判斷連接埠類型' : 'Unknown port types'}</p>}
       {sections.map(({ title, chains, kind }) => chains.length ? (
         <div className={styles.topoSection} key={kind}>
@@ -133,6 +139,6 @@ export default function UpstreamTopology({
           <ChainView chains={chains} load={kind === 'load'} onSelect={onSelectDeviceId} />
         </div>
       ) : null)}
-    </PanelBody>
+    </div></div>}
   </>;
 }

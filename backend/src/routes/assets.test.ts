@@ -60,6 +60,46 @@ test('Asset REST APIs', async (t) => {
     viewerCookie = await loginAs(app, 'viewer');
   });
 
+  await t.test('Full cable graph validators ignore unrelated writes but reflect authoritatively changed connections', async () => {
+    const room = await prisma.room.create({ data: { name: 'Cable graph', width: 5, depth: 5, height: 3 } });
+    const model = await prisma.assetModel.create({ data: { name: 'Cable graph', heightU: 1, type: 'SERVER' } });
+    const src = await prisma.device.create({ data: { roomId: room.id, assetModelId: model.id, name: 'Source' } });
+    const dst = await prisma.device.create({ data: { roomId: room.id, assetModelId: model.id, name: 'Destination' } });
+    const url = '/api/device-connections';
+    const get = (etag?: string, query = '', cookie = viewerCookie) => app.inject({ url: url + query,
+      headers: { cookie, ...(etag ? { 'if-none-match': etag } : {}) } });
+    const initial = await get();
+    const etag = initial.headers.etag;
+    assert.equal(initial.statusCode, 200);
+    assert.match(etag, /^W\/"links-/);
+    assert.equal((await get(etag, '', '')).statusCode, 401);
+    const unchanged = await get(`"another,tag", ${etag.slice(2)}`);
+    assert.equal(unchanged.statusCode, 304);
+    assert.equal(unchanged.body, '');
+    assert.equal((await get('*')).statusCode, 304);
+    assert.equal((await get(etag, `?sourceDeviceId=${src.id}`)).statusCode, 200);
+    const wire = await prisma.deviceConnection.create({ data: { sourceDeviceId: src.id, targetDeviceId: dst.id,
+      sourcePort: 'Port 1', targetPort: 'Port 2' } });
+    const added = await get(etag);
+    assert.equal(added.statusCode, 200);
+    assert.ok(added.json().some((c: any) => c.id === wire.id));
+    assert.deepEqual((await get(undefined, `?sourceDeviceId=${src.id}`)).json(), added.json().filter((c: any) => c.sourceDeviceId === src.id));
+    await prisma.zabbixStatusCache.create({ data: { hostId: 'unrelated-graph-host', status: 'OK', metrics: '{}' } });
+    assert.equal((await get(added.headers.etag)).statusCode, 304);
+    await prisma.room.update({ where: { id: room.id }, data: { name: 'Unrelated room rename' } });
+    assert.equal((await get(added.headers.etag)).statusCode, 304);
+    await prisma.device.update({ where: { id: dst.id }, data: { name: 'Current destination name' } });
+    const renamed = await get(added.headers.etag);
+    assert.equal(renamed.statusCode, 200);
+    assert.equal(renamed.json().find((c: any) => c.id === wire.id)?.targetDevice.name, 'Current destination name');
+    await prisma.deviceConnection.delete({ where: { id: wire.id } });
+    const removed = await get(renamed.headers.etag);
+    assert.equal(removed.statusCode, 200);
+    assert.equal(removed.body, initial.body);
+    assert.equal(removed.headers.etag, etag);
+    await prisma.room.delete({ where: { id: room.id } });
+  });
+
   await t.test('Room snacks are shared, collision checked, versioned and admin-only', async () => {
     const room=await prisma.room.create({data:{name:'Snack test',width:4,depth:4,height:3}});
     const rack=await prisma.rack.create({data:{roomId:room.id,name:'Test rack',x:2,y:2,rotation:45}});

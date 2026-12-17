@@ -38,7 +38,32 @@ executable path instead. The test starts loopback-only servers with a new SQLite
 random test credentials and no Zabbix connection. It checks the pre-login JavaScript
 budget (350 KiB decoded), a desktop and mobile layout, WebGL interactions, alert
 navigation, metric history, pins, cables, language, theme and sign-out. Browser failures
-or unexpected external requests fail the run. Software rendering tests behavior, not GPU speed.
+or unexpected external requests fail the run. Software rendering tests behavior, not GPU speed. Set
+`TWIN_EVIDENCE_DIR=.run/browser-evidence` to save original PNGs in a new subfolder.
+The manifest is written only after the complete test passes and records the commit,
+viewport, test checkpoint, and SHA-256 of each capture.
+
+### Dense room and topology
+
+With a production frontend build, run the disposable 50-rack, 1,000-device,
+2,000-link SQLite fixture:
+
+```sh
+node frontend/e2e/topology-large-room.mjs
+```
+
+The test signs in, renders the real WebGL room, searches from the dashboard, checks
+the four direct cable paths and verifies that one 999-device network partition is
+available in Impact Preview. It compares member button counts before and after
+expansion, and exercises the next page. The fixture registers 2,000 cables, not 2,000
+simultaneous drawn lines. It is not an estimate of production GPU performance.
+
+Set `TWIN_CONTROL_FRONTEND` to another checkout's built `frontend` directory to
+compare browser stages with one shared synthetic API. The test alternates the
+order over two repeat rounds by default and prints per-stage JSON, not a single
+aggregate score. Set `TWIN_STRESS_REPEATS=1` with `TWIN_STRESS_EVIDENCE_DIR=.run/topology-images`
+for a separate PNG capture pass; do not time that capture as a comparison. Keep
+reports and temporary screenshots outside the tracked tree.
 
 ## Where to look
 

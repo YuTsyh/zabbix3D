@@ -1,6 +1,6 @@
 import { isNetworkPort, isPowerInputPort, isPowerOutletPort } from './cableGeometry';
 
-type Cable = { sourceDeviceId: string; targetDeviceId: string; sourcePort: string; targetPort: string };
+type Cable = { sourceDeviceId?: string; targetDeviceId?: string; sourcePort?: string; targetPort?: string };
 export type Edge = { id: string; kind: 'network' | 'feed' | 'load'; local: string; peer: string };
 type Graph = Map<string, Edge[]>;
 
@@ -11,7 +11,7 @@ export function linkKind(local: string, peer: string): Edge['kind'] | null {
   return null;
 }
 
-export function buildGraph(cables: Cable[]) {
+export function buildGraph(cables: readonly Cable[]) {
   const graph: Graph = new Map();
   function add(from: string, id: string, local: string, peer: string) {
     const kind = linkKind(local, peer);
@@ -22,6 +22,7 @@ export function buildGraph(cables: Cable[]) {
   }
   for (const wire of cables) {
     const { sourceDeviceId: a, targetDeviceId: b, sourcePort: local, targetPort: peer } = wire;
+    if (!a || !b || !local || !peer) continue;
     add(a, b, local, peer);
     add(b, a, peer, local);
   }

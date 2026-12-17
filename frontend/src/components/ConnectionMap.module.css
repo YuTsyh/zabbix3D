@@ -29,3 +29,32 @@
   .graph .peer { width: 100%; text-align: left; margin-left: 0; }
   .peer b,.peer small { white-space: normal; }
 }
+
+.caption { justify-content: flex-start; }
+.caption h3 { margin: 0; font-size: 1rem; }
+.caption > span { color: var(--text-muted); padding-inline-end: 6px; }
+.caption > button { margin-inline-start: auto; }
+.caption :focus-visible, .pager :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.result h4 { margin: 0; }
+.pager { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 4px; }
+.pager output { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.group { min-inline-size: 0; }
+.groupDetails { padding-inline-start: 10px; margin-block: 4px 8px; border-inline-start: 1px solid var(--stroke-control); }
+.group button.groupButton { text-align: start; min-width: 0; width: 100%; }
+.groupChevron { display: inline-block; margin-inline-end: 6px; }
+.members { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; margin: 0; list-style: none; }
+.members > li { min-width: 0; }
+.members > li:has(.group) { width: 100%; }
+.members button, .caption h3 { overflow-wrap: anywhere; }
+.graph[data-list=true] { display: grid; gap: 8px; align-content: start; min-height: 0 !important; background: none; }
+.graph[data-list=true] :is(svg, .arrow) { display: none; }
+.graph[data-list=true] :is(.peer, .center) { position: static; transform: none; width: auto; max-height: none; }
+.graph[data-list=true] .peer { width: 100%; text-align: start; margin-inline-start: 0; }
+.graph[data-list=true] :is(.peer b, .peer small) { white-space: normal; }
+.graph[data-list=true][data-dense=true] .peer small:first-child { position: static; clip-path: none; }
+@media (max-width: 700px) {
+  button.listMode { display: none; }
+}
+@media (pointer: coarse) {
+  :is(.tools, .caption, .pager, .group, .graph) button { min-height: 44px; }
+}

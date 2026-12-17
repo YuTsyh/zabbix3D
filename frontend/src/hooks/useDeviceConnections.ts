@@ -1,32 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { indexDeviceConnections, type DeviceConnectionRow } from '../lib/connectionIndex';
 import type { HistoryAction } from './useLayoutHistory';
 
 type PushAction = (action: HistoryAction) => void;
-
-export type DeviceConnectionRow = {
-  id?: string;
-  sourceDeviceId?: string;
-  targetDeviceId?: string;
-  sourcePort?: string;
-  targetPort?: string;
-  portLabel?: string;
-  [key: string]: unknown;
-};
-
-/** Pure split used for instant panel/cable focus when selection changes (no network). */
-export function splitConnectionsForDevice(
-  all: DeviceConnectionRow[],
-  deviceId: string | null,
-): { outbound: DeviceConnectionRow[]; inbound: DeviceConnectionRow[] } {
-  if (!deviceId) return { outbound: [], inbound: [] };
-  const outbound: DeviceConnectionRow[] = [];
-  const inbound: DeviceConnectionRow[] = [];
-  for (const c of all) {
-    if (c.sourceDeviceId === deviceId) outbound.push(c);
-    if (c.targetDeviceId === deviceId) inbound.push(c);
-  }
-  return { outbound, inbound };
-}
 
 type CableId = { current: string };
 type CablePayload = Pick<DeviceConnectionRow, 'sourceDeviceId' | 'targetDeviceId' | 'sourcePort' | 'targetPort' | 'portLabel'>;
@@ -77,30 +53,40 @@ export function cableHistory(
 }
 
 export function useDeviceConnections(opts: {
-  selectedDeviceId: string | null;
   roomsVersion: unknown;
   language: 'en' | 'zh';
   pushAction: PushAction;
   enabled?: boolean;
 }) {
-  const { selectedDeviceId, roomsVersion, language, pushAction, enabled = true } = opts;
+  const { roomsVersion, language, pushAction, enabled = true } = opts;
   const [allConnections, setAllConnections] = useState<DeviceConnectionRow[]>([]);
 
   const refs = useRef(new Map<string, CableId>());
   const sequence = useRef(0);
+  const version = useRef<string | null>(null);
   const [connectionsReady, setConnectionsReady] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
 
   const refreshAllConnections = useCallback(async () => {
     const request = ++sequence.current;
     try {
-      const res = await fetch('/api/device-connections');
+      const forwarded = version.current;
+      const res = await fetch('/api/device-connections', {
+        cache: 'no-store',
+        headers: forwarded ? { 'If-None-Match': forwarded } : {},
+      });
+      if (request !== sequence.current) return;
+      if (res.status === 304 && forwarded) {
+        setConnectionError(false);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       if (request !== sequence.current) return;
       if (!Array.isArray(data) || data.some(row => !row?.id)) throw new Error('Invalid cables');
       const ids = new Set(data.map(row => row.id));
       for (const key of refs.current.keys()) if (!ids.has(key)) refs.current.delete(key);
+      version.current = res.headers.get('etag');
       setAllConnections(data);
       setConnectionsReady(true);
       setConnectionError(false);
@@ -112,6 +98,7 @@ export function useDeviceConnections(opts: {
   useEffect(() => {
     if (enabled) void refreshAllConnections();
     else {
+      version.current = null;
       setConnectionError(false);
       setAllConnections([]);
       setConnectionsReady(false);
@@ -119,11 +106,7 @@ export function useDeviceConnections(opts: {
     return () => { sequence.current++; };
   }, [refreshAllConnections, roomsVersion, enabled]);
 
-  // Instant — derived from cache so selection does not wait on network
-  const { outbound: outboundConnections, inbound: inboundConnections } = useMemo(
-    () => splitConnectionsForDevice(allConnections, selectedDeviceId),
-    [allConnections, selectedDeviceId],
-  );
+  const connectionIndex = useMemo(() => indexDeviceConnections(allConnections), [allConnections]);
 
   const handleCreateConnection = async (
     srcId: string,
@@ -155,7 +138,7 @@ export function useDeviceConnections(opts: {
       return false;
     }
     try {
-      const snap = allConnections.find((c) => c.id === connId);
+      const snap = connectionIndex.byId(connId);
       if (!snap) return false;
       const { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel } = snap;
       const payload = { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel };
@@ -173,8 +156,7 @@ export function useDeviceConnections(opts: {
 
   return {
     allConnections,
-    outboundConnections,
-    inboundConnections,
+    connectionIndex,
     refreshAllConnections,
     connectionError,
     connectionsReady,

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DeviceInfoPanel from './DeviceInfoPanel';
+import { indexDeviceConnections } from '../../lib/connectionIndex';
 
 vi.mock('./DeviceVMList', () => ({ default: () => null }));
 vi.mock('./DeviceCablingPanel', () => ({ default: () => null }));
@@ -27,8 +28,7 @@ function renderPanel(overrides = {}, canManageReminder = false) {
       selectedRoom={null}
       pinnedKeys={[]}
       allConnections={[]}
-      outboundConnections={[]}
-      inboundConnections={[]}
+      connectionIndex={indexDeviceConnections([])}
       handleSelectDeviceById={() => {}}
       expandedVMs={{}}
       setExpandedVMs={() => {}}
@@ -112,8 +112,7 @@ describe('DeviceInfoPanel contract', () => {
         selectedRoom={null}
         pinnedKeys={[]}
         allConnections={[]}
-        outboundConnections={[]}
-        inboundConnections={[]}
+        connectionIndex={indexDeviceConnections([])}
         handleSelectDeviceById={() => {}}
         expandedVMs={{}}
         setExpandedVMs={() => {}}
@@ -146,8 +145,7 @@ describe('DeviceInfoPanel contract', () => {
         selectedRoom={null}
         pinnedKeys={[]}
         allConnections={[]}
-        outboundConnections={[]}
-        inboundConnections={[]}
+        connectionIndex={indexDeviceConnections([])}
         handleSelectDeviceById={() => {}}
         expandedVMs={{}}
         setExpandedVMs={() => {}}
@@ -188,8 +186,7 @@ describe('DeviceInfoPanel contract', () => {
         selectedRoom={null}
         pinnedKeys={[]}
         allConnections={[]}
-        outboundConnections={[]}
-        inboundConnections={[]}
+        connectionIndex={indexDeviceConnections([])}
         handleSelectDeviceById={() => {}}
         expandedVMs={{}}
         setExpandedVMs={() => {}}
@@ -276,8 +273,7 @@ describe('DeviceInfoPanel notes', () => {
         selectedRoom={null}
         pinnedKeys={[]}
         allConnections={[]}
-        outboundConnections={[]}
-        inboundConnections={[]}
+        connectionIndex={indexDeviceConnections([])}
         handleSelectDeviceById={() => {}}
         expandedVMs={{}}
         setExpandedVMs={() => {}}

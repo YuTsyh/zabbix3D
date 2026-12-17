@@ -1,17 +1,71 @@
 // Run after building the frontend: node frontend/e2e/demo-smoke.mjs
 // All writes and accounts belong to a fresh, disconnected temporary Demo Lab.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 import { preview } from 'vite';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
+
+const evidenceRoot = process.env.TWIN_EVIDENCE_DIR?.trim();
+function prepareEvidence(root) {
+  const repo = fileURLToPath(new URL('../../', import.meta.url));
+  const revision = ref => execFileSync('git', ['rev-parse', ref], { cwd: repo, encoding: 'utf8' }).trim();
+  const commit = revision('HEAD');
+  const tree = revision('HEAD^{tree}');
+  const directory = resolve(root);
+  mkdirSync(directory, { recursive: true });
+  return { commit, tree, out: mkdtempSync(join(directory, commit.slice(0, 8) + '-')), images: [] };
+}
+const evidence = evidenceRoot ? prepareEvidence(evidenceRoot) : null;
+if (evidence) console.log('Evidence:', evidence.out);
+async function capture(page, name, action, criteria, wantsDialog = false, settleCamera = false) {
+  if (!evidence) return;
+  if (wantsDialog) {
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('dialog[open]');
+      return dialog && Number(getComputedStyle(dialog).opacity) >= 0.99
+        && dialog.getAnimations({subtree: true}).every(animation =>
+          !Number.isFinite(animation.effect?.getComputedTiming().endTime) || animation.playState === 'finished');
+    }, null, {timeout:15_000});
+  }
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  if (settleCamera) {
+    // A selected heading updates before the WebGL camera flight completes.
+    // Wait for real matching canvas pixels rather than faking a still camera.
+    const scene = await page.locator('canvas[data-room-scene]').boundingBox();
+    assert(scene && scene.width > 100 && scene.height > 100);
+    // Read a small, fixed viewport patch for the timing check, never for
+    // delivery. Unlike locator screenshots this does not auto-scroll while
+    // waiting for the hardware/software compositor to settle.
+    const clip = { x: Math.floor(scene.x + scene.width / 2 - 40),
+      y: Math.floor(scene.y + scene.height / 2 - 40), width: 80, height: 80 };
+    let previous, repeats = 0;
+    await expect.poll(async () => {
+      const frame = await page.screenshot({type: 'png', clip, timeout: 6_000});
+      const hash = createHash('sha256').update(frame).digest('hex');
+      repeats = hash === previous ? repeats + 1 : 0;
+      previous = hash;
+      return repeats;
+    }, { intervals: [200], timeout: 20_000, message: '3D camera must settle before taking evidence' }).toBeGreaterThanOrEqual(2);
+  }
+  const size = page.viewportSize();
+  const png = await page.screenshot({type:'png', timeout:45_000});
+  assert.equal(png.readUInt32BE(16), size.width);
+  assert.equal(png.readUInt32BE(20), size.height);
+  const file = name + '.png';
+  writeFileSync(join(evidence.out, file), png, { flag: 'wx' });
+  evidence.images.push({ file, resolution: [size.width, size.height], action, criteria,
+    sha256: createHash('sha256').update(png).digest('hex') });
+}
+
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
 assert(existsSync(join(frontend, 'dist/index.html')), 'Run npm run build --prefix frontend first');
 const temporary = mkdtempSync(join(tmpdir(), 'zabbix3d-demo-'));
@@ -106,6 +160,7 @@ try {
   }
   const { context, page, canvas } = await start(1440, 950);
   okay('desktop login, first-run tour, Demo Lab and WebGL canvas');
+  await capture(page, '01-desktop-overview', '登入隔離 Demo Lab，略過首次教學。', '實際 WebGL canvas 顯示，維運總覽與三座示範機櫃出現。');
   const heading = name => page.getByRole('heading', { name, exact: true });
   async function selectBySearch(target, name) {
     const search = target.getByRole('combobox').filter({ hasNot: target.locator('option') });
@@ -123,6 +178,7 @@ try {
   await expect(page.getByRole('button', { name: '定位', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '定位', exact: true }).click();
   okay('storage incident locates the real Demo Rack B device');
+  await capture(page, '02-desktop-alert-location', '從告警清單點 Demo Storage-B，再按定位。', 'B 櫃 U5–8，設備標題與磁碟空間告警吻合。', false, true);
   await page.getByRole('button', { name: '← 總覽' }).click();
   await page.getByRole('button', { name: /Demo Compute-A.*High memory/ }).click();
   await expect(heading('Demo Compute-A')).toBeVisible();
@@ -132,6 +188,7 @@ try {
   const chart = page.getByRole('region', { name: '歷史趨勢' });
   await expect(chart.getByRole('slider', { name: '歷史取樣點' })).toBeVisible();
   assert(Number(await chart.getByRole('slider').getAttribute('aria-valuemax')) > 1);
+  await capture(page, '03-desktop-vm-memory-history', '展開 Demo Compute-A 的 Demo-Queue，點記憶體趨勢。', '歷史趨勢可見，具有多個取樣點；不是空圖。', true);
   await page.keyboard.press('Escape');
   await expect(chart).toHaveCount(0);
   okay('VM memory trend renders real multi-point Demo Lab history and Escape closes it');
@@ -230,11 +287,54 @@ try {
   await expect(wires).toContainText('7 條線路');
   await expect(wires).toContainText('供電來源');
   await expect(wires).toContainText('Demo Power 1');
+  await capture(page, '04-desktop-keyboard-search-topology', '用鍵盤搜尋並選取 Demo Switch-B，開啟 2D 線路圖。', '找到 7 條線，供電來源 Demo Power 1 清楚顯示。', true);
+  const listMode = wires.getByRole('button', { name: '清單顯示' });
+  const graph = wires.locator('[data-tour=graph]');
+  await expect(listMode).toHaveAttribute('aria-pressed', 'false');
+  await listMode.click();
+  await expect(listMode).toHaveAttribute('aria-pressed', 'true');
+  await expect(graph).toHaveAttribute('data-list', 'true');
+  await page.setViewportSize({ width: 800, height: 950 });
+  await expect(wires).toBeVisible();
+  await expect(graph).toHaveAttribute('data-list', 'true');
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await expect(graph).toHaveAttribute('data-list', 'true');
+
+  const network = wires.getByRole('button', { name: '網路', exact: true });
+  await network.click();
+  await expect(wires).toContainText('6 條線路');
   await wires.getByRole('button', { name: '影響預覽' }).click();
-  await expect(wires).toContainText(/Demo.+Switch/);
+  const impacts = wires.locator('[data-tour=impact-results]');
+  await expect(impacts.getByRole('heading', { name: /假設此設備離線.*Demo Switch-B/ })).toBeVisible();
+  await expect(impacts).toContainText('未驗證實際備援、路由或服務狀態');
+  const sections = impacts.getByRole('button', { name: /移除此節點後的網路分區/ });
+  await expect(sections).toContainText('6');
+  await sections.press('Enter');
+  const group = impacts.getByRole('button', { name: /分區 1 · 5 台設備/ });
+  await group.press('Enter');
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  const firstMember = impacts.getByRole('button', { name: 'Demo Switch-A', exact: true });
+  for (const name of ['Demo Switch-A', 'Demo Compute-A', 'Demo API-A', 'Demo Worker-A', 'Demo Storage-A']) {
+    await expect(impacts.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await firstMember.press('Enter');
+  const peerHeading = wires.getByRole('heading', { name: 'Demo Switch-A', exact: true });
+  await expect(peerHeading).toBeFocused();
+  await wires.getByRole('button', { name: '← 上一台' }).press('Enter');
+  await expect(network).toHaveAttribute('aria-pressed', 'true');
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await expect(firstMember).toBeFocused();
+  await expect(listMode).toHaveAttribute('aria-pressed', 'true');
+  await capture(page, '08-desktop-topology-impact-group', '以鍵盤進入第一分區的 Demo Switch-A，再回上一台。', '回到 Demo Switch-B，保留網路篩選、清單、展開的分區，焦點回到原設備按鈕。', true);
   await page.keyboard.press('Escape');
   await expect(wires).not.toBeVisible();
-  okay('keyboard device search opens cabling map');
+  await page.getByRole('button', { name: '2D 線路圖' }).click();
+  await graph.getByRole('button', { name: /Demo Storage-B/ }).press('Enter');
+  await wires.getByRole('button', { name: '3D 定位' }).press('Enter');
+  await expect(wires).not.toBeVisible();
+  await expect(heading('Demo Storage-B')).toBeFocused();
+  await capture(page, '09-desktop-topology-locate-focus', '由 Demo Switch-B 的 2D 接線圖追到 Demo Storage-B，使用 3D 定位。', '對話框關閉，3D 選中 Demo Storage-B，鍵盤焦點回到設備標題。', false, true);
+  okay('2D map list survives viewport changes; keyboard peer tracing restores context and 3D focus');
   await selectBySearch(page, 'Demo API-C');
   const contract = page.getByRole('button', { name: /^合約資訊/ });
   await expect(contract).toContainText(/\d+ 天/);
@@ -283,13 +383,17 @@ try {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   okay('English and light theme survive reload; 3D orbit changes the shareable camera without changing selection');
+  await capture(page, '05-desktop-light-shared-camera', '切英文、亮色，拖曳 3D 再以複製的定位連結重新載入。', '選取 Demo API-C，視角序列已變且還原同設備；英文與亮色保存。', false, true);
   await context.close();
 
   const { page: mobile, canvas: smallCanvas } = await start(390, 844, true);
+  await smallCanvas.scrollIntoViewIfNeeded();
+  await capture(mobile, '06-mobile-3d-overview', '以 390×844 觸控 viewport 登入，捲至互動 3D。', '實際 WebGL canvas 可見；頁面不超出 390px。');
   await selectBySearch(mobile, 'Demo Switch-B');
   await mobile.getByRole('button', { name: '2D 線路圖' }).tap();
   const mobileWires = mobile.getByRole('dialog', { name: '2D 連接圖' });
   await expect(mobileWires).toBeVisible();
+  await capture(mobile, '07-mobile-topology', '觸控打開 Demo Switch-B 的 2D 線路圖。', '視窗內展示接線圖且可觸控關閉；底層機房不被改動。', true);
   await mobileWires.getByRole('button', { name: /^(Esc|關閉|Close)(?:\s|$)/ }).tap();
   await expect(mobileWires).not.toBeVisible();
   await expect(smallCanvas).toBeVisible();
@@ -301,6 +405,15 @@ try {
   assert(measurements.every(bytes => bytes > 0 && bytes <= 350 * 1024),
     'Pre-sign-in JS must be measurable and must not exceed 350 KiB decoded');
   okay('no unexpected browser errors; login footprint within budget');
+  if (evidence) {
+    writeFileSync(join(evidence.out, 'manifest.json'), JSON.stringify({
+      commit: evidence.commit, tree: evidence.tree, capturedAt: new Date().toISOString(),
+      environment: { browser: 'Chromium ' + browser.version(), graphics: 'software WebGL / SwiftShader',
+        renderer: 'production frontend build', data: 'local isolated Fastify and SQLite Demo Lab' },
+      result: 'PASS', measurements, screenshots: evidence.images,
+    }, null, 2) + '\n', { flag: 'wx' });
+    console.log('PASS verified screenshot collection:', evidence.images.length);
+  }
 } finally {
   await browser?.close();
   await web?.close();

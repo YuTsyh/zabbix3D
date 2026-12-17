@@ -7,7 +7,7 @@ const cwd = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(cwd);
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean);
-const allowed = /^(?:LICENSE|CONTRIBUTING\.md|README\.zh-TW\.md|docs\/operations\.md|compose\.yaml|Dockerfile|\.dockerignore|nginx\.conf|README\.md|SECURITY\.md|\.gitignore|\.github\/workflows\/check\.yml|scripts\/check-public\.mjs|(?:backend|frontend)\/(?:\.env\.example|package(?:-lock)?\.json|tsconfig\.json|src\/[\w./-]+\.(?:tsx?|css))|backend\/(?:prisma\.config\.ts|prisma\/(?:schema\.prisma|seed\.ts)|scripts\/[\w-]+\.ts)|frontend\/(?:e2e\/demo-smoke\.mjs|index\.html|vite\.config\.ts))$/;
+const allowed = /^(?:LICENSE|CONTRIBUTING\.md|README\.zh-TW\.md|docs\/operations\.md|compose\.yaml|Dockerfile|\.dockerignore|nginx\.conf|README\.md|SECURITY\.md|\.gitignore|\.github\/workflows\/check\.yml|scripts\/check-public\.mjs|(?:backend|frontend)\/(?:\.env\.example|package(?:-lock)?\.json|tsconfig\.json|src\/[\w./-]+\.(?:tsx?|css))|backend\/(?:prisma\.config\.ts|prisma\/(?:schema\.prisma|seed\.ts)|scripts\/[\w-]+\.ts)|frontend\/(?:e2e\/(?:demo-smoke|topology-large-room)\.mjs|index\.html|vite\.config\.ts))$/;
 // Only visually reviewed, metadata-free captures from an isolated Demo Lab.
 const screenshots = new Map([
   ['docs/images/overview-zh.png', '8a06be62331d16a0b2434dba6c0d7f14a3a913839cceaf8351c669e25c0b71c8'],

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { splitHostIds } from '../utils/hostIds';
-import { splitConnectionsForDevice, cableHistory } from './useDeviceConnections';
+import { cableHistory } from './useDeviceConnections';
 
 // Connection uniqueness is enforced on the API; this file keeps host-id helpers
 // used alongside multi-host cabling UI covered.
@@ -10,17 +10,6 @@ describe('connection-related helpers', () => {
     expect(splitHostIds('a，b,c')).toEqual(['a', 'b', 'c']);
   });
 
-  test('splitConnectionsForDevice filters without network', () => {
-    const all = [
-      { id: '1', sourceDeviceId: 'a', targetDeviceId: 'b' },
-      { id: '2', sourceDeviceId: 'c', targetDeviceId: 'a' },
-      { id: '3', sourceDeviceId: 'x', targetDeviceId: 'y' },
-    ];
-    expect(splitConnectionsForDevice(all, null)).toEqual({ outbound: [], inbound: [] });
-    const { outbound, inbound } = splitConnectionsForDevice(all, 'a');
-    expect(outbound.map((c) => c.id)).toEqual(['1']);
-    expect(inbound.map((c) => c.id)).toEqual(['2']);
-  });
 });
 
 test('cable replay shares recreated IDs and refuses to advance after failed deletes', async () => {

@@ -12,6 +12,7 @@ import type { DeviceData } from '../Device3D';
 import DeviceVMList from './DeviceVMList';
 import DeviceCablingPanel, { type PairingSource } from './DeviceCablingPanel';
 import UpstreamTopology from '../UpstreamTopology';
+import type { ConnectionIndex, DeviceConnectionRow } from '../../lib/connectionIndex';
 import {
   getStatusBadgeClass,
   renderUpsMetrics,
@@ -33,10 +34,10 @@ export interface DeviceInfoPanelProps {
   pinnedKeys: string[];
   vmPinnedKeys?: Record<string, string[]>;
   onToggleVmPinKey?: (hostId: string, key: string) => void;
-  allConnections: any[];
-  outboundConnections: any[];
-  inboundConnections: any[];
+  allConnections: DeviceConnectionRow[];
+  connectionIndex: ConnectionIndex;
   handleSelectDeviceById: (deviceId: string) => void;
+  onLocateTopologyDevice?: (deviceId: string) => void;
   /** Connect mode: pick peer B and finish cable (first free port) */
   onPickPairingPeer?: (deviceId: string) => void | Promise<void>;
   onPortsVisible?: (open: boolean) => void;
@@ -80,9 +81,9 @@ export default function DeviceInfoPanel({
   vmPinnedKeys,
   onToggleVmPinKey,
   allConnections,
-  outboundConnections,
-  inboundConnections,
+  connectionIndex,
   handleSelectDeviceById,
+  onLocateTopologyDevice,
   onPickPairingPeer,
   onPortsVisible,
   expandedVMs,
@@ -348,22 +349,19 @@ export default function DeviceInfoPanel({
     ? selectedDevice.zabbixHostName : splitHostNames(selectedDevice.zabbixHostName)[0]) || hostIds[0];
 
 
-  const connectionsForTopo =
-    allConnections.length > 0
-      ? allConnections
-      : [...outboundConnections, ...inboundConnections];
+  const incident = connectionIndex.forDevice(selectedDevice.id).incident;
 
   const notesDirty = notesDraft !== (selectedDevice.notes ?? '');
 
   const pins = pinnedKeys.flatMap(key => metrics?.items?.find(item => item.key === key) ?? []);
   const status = selectedDevice.status || 'UNKNOWN';
   const labels: Record<string, string> = { CRITICAL: '嚴重', WARNING: '警告', OK: '正常', UNKNOWN: '未知' };
-  const count = connectionsForTopo.filter(c => c.sourceDeviceId === selectedDevice.id || c.targetDeviceId === selectedDevice.id).length;
+  const count = incident.length;
   return (
     <div className={css.panel} onClickCapture={revealOnExpand}>
       <div className={styles.detailsHeader} data-tour="info-header">
         <div>
-          <h4 className={styles.deviceName}>{selectedDevice.name}</h4>
+          <h4 className={styles.deviceName} tabIndex={-1}>{selectedDevice.name}</h4>
           <small>{duplex ? (zh ? '雙聯插座排 · 6 組並排' : 'Outlet bank · 6 pairs') : selectedDevice.assetModel.name}
             {monitored && name && name !== selectedDevice.name && <> · {name}</>}
           </small>
@@ -372,7 +370,7 @@ export default function DeviceInfoPanel({
       </div>
       {duplex && (connectionsUnavailable
         ? <span role="status">{zh ? '無法確認插座接線' : 'Outlet connections unavailable'}</span>
-        : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={connectionsForTopo}
+        : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={incident}
             pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
       {metrics && <div data-tour="info-metrics">
         <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
@@ -399,8 +397,8 @@ export default function DeviceInfoPanel({
       </button>}
       {!connectionsUnavailable && count > 0 && <div data-tour="info-topo">
         <UpstreamTopology defaultExpanded={previewSection === "topo"} deviceId={selectedDevice.id}
-          rooms={rooms} connections={connectionsForTopo} onSelectDeviceId={handleSelectDeviceById}
-          onExpandedRelatedIdsChange={onTopologyRelatedIdsChange} />
+          rooms={rooms} connections={allConnections} connectionIndex={connectionIndex} onSelectDeviceId={handleSelectDeviceById}
+          onLocateDeviceId={onLocateTopologyDevice} onExpandedRelatedIdsChange={onTopologyRelatedIdsChange} />
       </div>}
       {(count > 0 || canManageCables || pairingSource || connectionsUnavailable) && <details data-tour="info-cabling" className={css.fold} open={pairingSource ? true : undefined}
         onToggle={event => onPortsVisible?.(event.currentTarget.open)}>
@@ -412,9 +410,7 @@ export default function DeviceInfoPanel({
           t={t}
           rooms={rooms}
           selectedRoom={selectedRoom}
-          allConnections={allConnections}
-          outboundConnections={outboundConnections}
-          inboundConnections={inboundConnections}
+          connectionIndex={connectionIndex}
           pairingSource={canManageCables ? pairingSource : null}
           setPairingSource={setPairingSource}
           onCreateConnection={onCreateConnection}
@@ -541,18 +537,13 @@ export default function DeviceInfoPanel({
   );
 }
 
-type OutletWire = {
-  id: string; sourceDeviceId: string; targetDeviceId: string; sourcePort: string; targetPort: string;
-  sourceDevice?: { name: string }; targetDevice?: { name: string };
-};
-
 function OutletMap({ deviceId, zh, wires, pinned, onPin }: {
-  deviceId: string; zh: boolean; wires: OutletWire[]; pinned: string | null; onPin: (id: string | null) => void;
+  deviceId: string; zh: boolean; wires: readonly DeviceConnectionRow[]; pinned: string | null; onPin: (id: string | null) => void;
 }) {
   const sockets = Array.from({ length: 12 }, (_, i) => {
     const name = 'Outlet ' + (i + 1);
-    const wire = wires.find(w => w.sourceDeviceId === deviceId && w.sourcePort === name
-      || w.targetDeviceId === deviceId && w.targetPort === name);
+    const wire = wires.find(w => w.id && (w.sourceDeviceId === deviceId && w.sourcePort === name
+      || w.targetDeviceId === deviceId && w.targetPort === name));
     const peer = !wire ? '' : deviceId === wire.sourceDeviceId
       ? (wire.targetDevice?.name || wire.targetDeviceId) + ' · ' + wire.targetPort
       : (wire.sourceDevice?.name || wire.sourceDeviceId) + ' · ' + wire.sourcePort;
@@ -569,7 +560,7 @@ function OutletMap({ deviceId, zh, wires, pinned, onPin }: {
             const label = name + ' · ' + (peer || (zh ? '空孔' : 'Free'));
             return <button type="button" key={name} title={label} aria-label={label} disabled={!wire}
               data-tour="cable-socket" data-wire={wire?.id}
-              aria-pressed={!!wire && wire.id === pinned} onClick={() => wire && onPin(wire.id === pinned ? null : wire.id)}>
+              aria-pressed={!!wire && wire.id === pinned} onClick={() => wire?.id && onPin(wire.id === pinned ? null : wire.id)}>
               {index}
             </button>;
           })}

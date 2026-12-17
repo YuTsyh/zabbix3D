@@ -6,21 +6,21 @@ import * as THREE from 'three';
 
 interface Entry {
   group:THREE.Group; aspect:number; width:number; height:number; rank:number;
-  cabinet:string; x:number; y:number; d:number; h:number; w:number; top:number;
+  cabinet:string; reveal:()=>void; x:number; y:number; d:number; h:number; w:number; top:number;
 }
 const Plates=createContext<Set<Entry>|null>(null);
 const point=new THREE.Vector3(), normal=new THREE.Vector3(), toEye=new THREE.Vector3();
 
-export function useNameplate(group:RefObject<THREE.Group|null>, aspect:number, width:number, height:number, rank:number,cabinet:string) {
+export function useNameplate(group:RefObject<THREE.Group|null>, aspect:number, width:number, height:number, rank:number,cabinet:string,reveal:()=>void) {
   const plates=useContext(Plates);
   const invalidate=useThree(state=>state.invalidate);
   useLayoutEffect(()=>{
     if(!plates || !group.current)return;
-    const entry={group:group.current,aspect,width,height,rank,cabinet,x:0,y:0,d:0,h:0,w:0,top:0};
+    const entry={group:group.current,aspect,width,height,rank,cabinet,reveal,x:0,y:0,d:0,h:0,w:0,top:0};
     plates.add(entry);
     invalidate();
     return ()=>{plates.delete(entry)};
-  },[plates,group,aspect,width,height,rank,invalidate,cabinet]);
+  },[plates,group,aspect,width,height,rank,invalidate,cabinet,reveal]);
 }
 
 type Row={y:number;h:number;top:number};
@@ -154,6 +154,7 @@ export function NameplateLayout({room,children}:{room:RoomData;children:ReactNod
            sight.blocked(owner,normal.copy(point).add(toEye)))continue;
         row.group.scale.set(row.w*metres,row.h*metres,1);
         row.group.position.copy(point.applyMatrix4(inverse.copy(row.group.parent!.matrixWorld).invert()));
+        row.reveal();
         row.group.visible=true;
       }
     }

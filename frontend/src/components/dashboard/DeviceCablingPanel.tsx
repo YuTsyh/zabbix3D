@@ -1,8 +1,8 @@
+import type { ConnectionIndex } from '../../lib/connectionIndex';
 import { linkKind } from '../../lib/connectionGraph';
 import { useMemo, useState } from 'react';
 import { CableIcon, CloseIcon, LightningIcon, PowerIcon } from '../Icons';
 import {
-  deviceHasFreeCompatiblePort,
   listDevicesInRoom,
   type PairPortType,
 } from '../../utils';
@@ -139,9 +139,7 @@ export interface DeviceCablingPanelProps {
   t: (key: string) => string;
   rooms: any[];
   selectedRoom: any | null;
-  allConnections: any[];
-  outboundConnections: any[];
-  inboundConnections: any[];
+  connectionIndex: ConnectionIndex;
   pairingSource: PairingSource | null;
   setPairingSource: (p: PairingSource | null) => void;
   onCreateConnection: (srcId: string, srcPort: string, tgtId: string, tgtPort: string) => Promise<boolean>;
@@ -167,9 +165,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     language,
     rooms,
     selectedRoom,
-    allConnections,
-    outboundConnections,
-    inboundConnections,
+    connectionIndex,
     pairingSource,
     setPairingSource,
     onCreateConnection,
@@ -180,17 +176,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     onPinnedCableChange,
   } = props;
 
-  const connections = useMemo(() => {
-    if (allConnections.length > 0) return allConnections;
-    return [...outboundConnections, ...inboundConnections];
-  }, [allConnections, outboundConnections, inboundConnections]);
-
-  const deviceConns = useMemo(() => {
-    const id = selectedDevice.id;
-    return connections.filter(
-      (c: any) => c.sourceDeviceId === id || c.targetDeviceId === id
-    );
-  }, [selectedDevice.id, connections]);
+  const deviceConns = connectionIndex.forDevice(selectedDevice.id).incident;
 
   // Prefer nested model; fall back to top-level counts if assetModel missing fields
   const ports = useMemo(() => {
@@ -217,26 +203,18 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
   /** Devices with at least one free port compatible with current pairing. */
   const pairingTargets = useMemo(() => {
     if (!pairingSource) return [];
-    return roomDevices
-      .filter(
-        (d: any) =>
-          d.id !== pairingSource.deviceId
-          && deviceHasFreeCompatiblePort(d, pairingSource.type, connections)
-      )
-      .map((d: any) => {
-        const free = freePortsOfType(d, neededPeerType(pairingSource.type), connections);
-        const place =
-          d.placement === 'FLOOR'
-            ? (language === 'zh' ? '地板' : 'Floor')
-            : [d.rackName, d.uPosition != null ? `U${d.uPosition}` : ''].filter(Boolean).join(' ');
-        return {
-          id: d.id,
-          name: d.name as string,
-          place,
-          freePorts: free,
-        };
-      });
-  }, [pairingSource, roomDevices, connections, language]);
+    const peerType = neededPeerType(pairingSource.type);
+    return roomDevices.flatMap((d: any) => {
+      if (!d.id || d.id === pairingSource.deviceId) return [];
+      const free = freePortsOfType(d, peerType, connectionIndex.forDevice(d.id).incident);
+      if (free.length === 0) return [];
+      const place =
+        d.placement === 'FLOOR'
+          ? (language === 'zh' ? '地板' : 'Floor')
+          : [d.rackName, d.uPosition != null ? `U${d.uPosition}` : ''].filter(Boolean).join(' ');
+      return [{ id: d.id, name: d.name as string, place, freePorts: free }];
+    });
+  }, [pairingSource, roomDevices, connectionIndex, language]);
 
   const isPairingHere =
     pairingSource != null && pairingSource.deviceId === selectedDevice.id;

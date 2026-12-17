@@ -16,10 +16,9 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './DashboardView.module.css';
 import ThreeCanvas, { type CameraViewState } from './ThreeCanvas';
-import type { DeviceTransformPatch } from './Device3D';
+import type { DeviceData, DeviceTransformPatch } from './Device3D';
 import { AccountsIcon, AdminIcon, BookIcon, FontScaleIcon, LogoutIcon } from './Icons';
-import { DeviceData } from './Device3D';
-import { RackData } from './Rack3D';
+import type { RoomData as Room } from './scene/roomTypes';
 import AdminEditor from './AdminEditor';
 import DeviceInfoPanel from './dashboard/DeviceInfoPanel';
 import DashboardToolbar from './dashboard/DashboardToolbar';
@@ -53,16 +52,6 @@ import {
   mergeSelectedDeviceFromRooms,
 } from '../lib/selectionSync';
 
-interface Room {
-  id: string;
-  name: string;
-  width: number;
-  depth: number;
-  height: number;
-  racks: RackData[];
-  devices?: DeviceData[];
-}
-
 const UserGuide = lazy(() => import('./UserGuide'));
 
 interface DashboardViewProps {
@@ -83,7 +72,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [cameraRequest, setCameraRequest] = useState<CameraRequest>();
   const sidebar = useRef<HTMLElement>(null);
   const lastOpened = useRef<string | null>(null);
-  const queueFocusRequest = useRef<'device' | 'queue' | null>(null);
+  const queueFocusRequest = useRef<'device' | 'queue' | 'locate' | null>(null);
   const { day, days } = useContractReminder(null);
   const operations = useMemo(() => buildOperations(rooms, day, days, devicesStatus), [rooms, day, days, devicesStatus]);
   const [loading, setLoading] = useState(true);
@@ -266,15 +255,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const layoutHistory = useLayoutHistory(fetchDashboardData);
   const {
     allConnections,
-    outboundConnections,
-    inboundConnections,
+    connectionIndex,
     refreshAllConnections,
     connectionError,
     connectionsReady,
     handleCreateConnection,
     handleDeleteConnection,
   } = useDeviceConnections({
-    selectedDeviceId: viewDevice?.id ?? null,
     roomsVersion: rooms,
     language,
     pushAction: layoutHistory.pushAction,
@@ -302,16 +289,19 @@ export default function DashboardView({ user }: DashboardViewProps) {
     useMetricPins(selectedDevice, isFallback, refreshPins, language === 'zh');
 
   const [route, setRoute] = useState<{ ids: string[]; contracts: boolean }>();
+  const defaultInspectionRoute = useMemo(() => ({
+    ids: operations.lists.all.map(row => row.id), contracts: false,
+  }), [operations.lists.all]);
   /**
    * Select immediately from in-memory room data; enrich metrics in background.
    * Previously waited for /status before setState — felt laggy on every click.
    */
   const handleSelectDeviceById = useCallback((deviceId: string, sequence?: typeof route) => {
-    const found = findDeviceInRooms(rooms, deviceId);
+    const found = operations.byId.get(deviceId);
     if (!found) return;
     const { room: foundRoom, device: foundDev } = found;
     const status =
-      (foundDev as DeviceData).status
+      foundDev.status
       || devicesStatus[foundDev.id]
       || 'UNKNOWN';
 
@@ -320,15 +310,14 @@ export default function DashboardView({ user }: DashboardViewProps) {
     selectedDeviceIdRef.current = deviceId;
 
     // Instant highlight / panel (keep prior metrics if re-selecting same device)
-    setRoute(sequence ?? { ids: operations.lists.all.map(row => row.id), contracts: false });
+    setRoute(sequence ?? defaultInspectionRoute);
     if (!already) {
       setExpandedVMs({});
       setShowPorts(false);
       setSelectedRoom(foundRoom);
       setSelectedDevice({
-        ...(foundDev as DeviceData),
+        ...foundDev,
         status,
-        metrics: (foundDev as DeviceData).metrics,
       });
     } else if (selectedRoom?.id !== foundRoom.id) {
       setSelectedRoom(foundRoom);
@@ -358,7 +347,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       .catch(() => {
         /* keep optimistic selection */
       });
-  }, [rooms, devicesStatus, selectedRoom?.id, isFallback, operations]);
+  }, [devicesStatus, selectedRoom?.id, isFallback, operations.byId, defaultInspectionRoute]);
 
   const [syncComplete, setSyncComplete] = useState(false);
   // Cancel stale status reads when an administrator starts a manual sync.
@@ -528,10 +517,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
     : !cableExample ? (zh ? '目前沒有兩端都在同一機房的有效接線。請管理員先在「接線與連接埠」建立接線。'
       : 'No connections are available within one room. Ask an admin to connect two devices under Cables and ports.') : null;
   // Keep the path stable between refreshes, but always show current device data.
-  const visibleRows = route ? route.ids.flatMap(id => {
+  const visibleRows = useMemo(() => route ? route.ids.flatMap(id => {
     const row = operations.byId.get(id);
     return row && (row.monitored || route.contracts && row.remaining !== null) ? [row] : [];
-  }) : operations.lists.all;
+  }) : operations.lists.all, [route, operations.byId, operations.lists.all]);
   const cursor = selectedRow ? visibleRows.indexOf(selectedRow) : -1;
   const openRow = (row: OperationRow, sequence?: typeof route) => {
     lastOpened.current = row.id;
@@ -572,8 +561,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
     const requested = queueFocusRequest.current;
     if (!root || !requested) return;
     queueFocusRequest.current = null;
-    if (requested === 'device') {
-      root.querySelector<HTMLButtonElement>('[data-tour="ops-back"]')?.focus({ preventScroll: true });
+    if (requested === 'device' || requested === 'locate') {
+      const target = requested === 'locate' ? root.querySelector<HTMLElement>('[data-tour="info-header"] h4') : null;
+      (target ?? root.querySelector<HTMLButtonElement>('[data-tour="ops-back"]'))?.focus({ preventScroll: true });
       return;
     }
     const row = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-device]'))
@@ -661,12 +651,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
     }
   }, [layoutHistory, fetchDashboardData]);
 
-  /** Cables drawn for the selected device (or full graph when none). Memo avoids ThreeCanvas churn.
-   *  Must stay above any conditional return — hooks order cannot change between renders. */
-  const canvasDeviceConnections = useMemo(() => {
-    if (!viewDevice) return allConnections;
-    return allConnections.filter(c => c.sourceDeviceId === viewDevice.id || c.targetDeviceId === viewDevice.id);
-  }, [viewDevice, allConnections]);
+  // Telemetry enriches the details pane, not the scene geometry or cable list.
+  const canvasDeviceConnections = viewDevice
+    ? connectionIndex.forDevice(viewDevice.id).incident : allConnections;
 
   if (loading) {
     return (
@@ -907,11 +894,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
               vmPinnedKeys={vmPinnedKeys}
               onToggleVmPinKey={toggleVmPinKey}
               allConnections={allConnections}
-              outboundConnections={outboundConnections}
-              inboundConnections={inboundConnections}
+              connectionIndex={connectionIndex}
               handleSelectDeviceById={id => {
                 const row = operations.byId.get(id);
                 if (row) openRow(row);
+              }}
+              onLocateTopologyDevice={id => {
+                const row = operations.byId.get(id);
+                if (!row) return;
+                if (id !== viewDevice.id) queueFocusRequest.current = 'locate';
+                openRow(row);
               }}
               onPickPairingPeer={handleSelectDeviceById}
               onPortsVisible={cableTour || guide ? undefined : setShowPorts}
@@ -1014,7 +1006,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             {viewRoom && (
               <ThreeCanvas
                 room={viewRoom}
-                selectedDevice={viewDevice}
+                selectedDevice={selectedRow?.device ?? viewDevice}
                 onSelectDevice={(dev) => {
                   if (practice) return;
                   // Floor/miss clear: never drop selection while connect-mode is active

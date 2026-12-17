@@ -5,7 +5,7 @@ import { bagBox, supported, sceneBoxes, isPose, roomSolids, readSnacks, snackPre
 import { demoTick } from '../services/demoTelemetry.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { validateStoredRacks } from '../utils/rackPlacement.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { resolveSqliteDatabaseUrl } from '../utils/sqliteUrl.js';
 import { FastifyInstance } from 'fastify';
@@ -34,6 +34,17 @@ async function linkedStatusCache(devices: readonly { zabbixHostId: string | null
     for (const row of rows) cacheMap.set(row.hostId, row);
   }
   return cacheMap;
+}
+
+function hasMatchingValidator(header: string | undefined, etag: string) {
+  if (!header) return false;
+  if (header.trim() === '*') return true;
+  // GET uses weak comparison. An opaque tag may contain a comma, so don't
+  // split the header on commas without respecting its quoted strings.
+  for (const [, tag] of header.matchAll(/(?:^|,)\s*(?:W\/)?("[\x21\x23-\x7e\x80-\xff]*")\s*(?=,|$)/g)) {
+    if (tag === etag.slice(2)) return true;
+  }
+  return false;
 }
 
 const roomPostSchema = {
@@ -268,12 +279,15 @@ export default async function assetRoutes(app: FastifyInstance) {
   // --- ROOMS ENDPOINTS ---
   // data_version changes when another connection commits, including external imports.
   let observer: Database.Database | undefined;
+  const databaseRevision = (): number => {
+    observer ??= new Database(resolveSqliteDatabaseUrl().slice(5), { readonly: true });
+    return Number(observer.pragma('data_version', { simple: true }));
+  };
   let samples = false;
   const instanceId = randomUUID();
   app.addHook('onClose', async () => { observer?.close(); });
   app.get('/api/rooms', { preHandler: requireAuth as any }, async (request, reply) => {
-    observer ??= new Database(resolveSqliteDatabaseUrl().slice(5), { readonly: true });
-    const revision = observer.pragma('data_version', { simple: true });
+    const revision = databaseRevision();
     const etag = `W/"${instanceId}-${revision}-${samples ? demoTick() : 0}"`;
     reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
     if (request.headers['if-none-match'] === etag) return reply.code(304).send();
@@ -994,20 +1008,40 @@ export default async function assetRoutes(app: FastifyInstance) {
   );
 
   // --- DEVICE CONNECTIONS ENDPOINTS ---
+  let cableSnapshot: { revision: number; body: string; etag: string } | undefined;
   app.get('/api/device-connections', { preHandler: requireAuth as any }, async (request, reply) => {
     const { sourceDeviceId, targetDeviceId } = request.query as { sourceDeviceId?: string; targetDeviceId?: string };
     const where: any = {};
     if (sourceDeviceId) where.sourceDeviceId = sourceDeviceId;
     if (targetDeviceId) where.targetDeviceId = targetDeviceId;
 
+    // Only retain the full graph, not an unbounded map of filtered requests.
+    const full = !sourceDeviceId && !targetDeviceId;
+    const revision = full ? databaseRevision() : -1;
+    const sendSnapshot = ({ body, etag }: NonNullable<typeof cableSnapshot>) => {
+      reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
+      if (hasMatchingValidator(request.headers['if-none-match'], etag)) return reply.code(304).send();
+      return reply.type('application/json; charset=utf-8').send(body);
+    };
+    if (full && cableSnapshot?.revision === revision) return sendSnapshot(cableSnapshot);
+
     const connections = await prisma.deviceConnection.findMany({
       where,
+      // Byte-stable across unrelated inventory and telemetry writes.
+      orderBy: full ? [{ createdAt: 'asc' }, { id: 'asc' }] : undefined,
       include: {
         sourceDevice: { select: { id: true, name: true } },
         targetDevice: { select: { id: true, name: true } }
       }
     });
-    return connections;
+    if (!full) return connections;
+    const body = JSON.stringify(connections);
+    const etag = `W/"links-${createHash('sha256').update(body).digest('base64url')}"`;
+    const snapshot = { revision, body, etag };
+    // A commit during the read must not become a cached snapshot for a newer
+    // version. Recalculate on the next request rather than guessing.
+    if (databaseRevision() === revision) cableSnapshot = snapshot;
+    return sendSnapshot(snapshot);
   });
 
   app.post('/api/device-connections', {

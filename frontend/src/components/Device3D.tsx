@@ -1,3 +1,4 @@
+import { createDeferredNameplate } from './scene/nameplateAsset';
 import { createModelInstance } from './scene/modelInstance';
 import { useNameplate } from './scene/NameplateLayout';
 import { useHardware } from './scene/hardware';
@@ -5,7 +6,7 @@ import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
 import { ConnectedPorts, SocketPanel } from './scene/SocketPanel';
 import { DeviceFace } from './scene/RoomSurfaces';
 import { useContractReminder } from '../utils/contractReminder';
-import React, { useState, useRef, Suspense, useEffect, useMemo } from 'react';
+import React, { useCallback, useState, useRef, Suspense, useEffect, useMemo } from 'react';
 import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, Edges } from '@react-three/drei';
 import * as THREE from 'three';
@@ -174,20 +175,34 @@ function GLBModel({ path, width, height, depth }: GLBModelProps) {
 // and the soft contrast behind the lettering change when toggling themes.
 const LABEL_CANVAS_FONT_PX = 88;
 const LABEL_FONT = `700 ${LABEL_CANVAS_FONT_PX}px "Segoe UI", "Microsoft JhengHei", Roboto, Arial, sans-serif`;
+const NAMEPLATE_QUAD = new THREE.PlaneGeometry(1, 1);
+let labelMeasureContext: CanvasRenderingContext2D | null | undefined;
 
-function createNameplateTexture(name: string): { texture: THREE.CanvasTexture; aspect: number } {
+function measureNameplate(name: string) {
+  if (labelMeasureContext === undefined) {
+    labelMeasureContext = document.createElement('canvas').getContext('2d');
+  }
   const fontPx = LABEL_CANVAS_FONT_PX;
   const padX = Math.ceil(fontPx * .72);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { texture: new THREE.CanvasTexture(canvas), aspect: 1 };
-
+  const h = Math.ceil(fontPx * 1.9);
+  const ctx = labelMeasureContext;
+  if (!ctx) return { w: h, h, padX, baseline: h / 2 };
   ctx.font = LABEL_FONT;
   const metrics = ctx.measureText(name);
   const w = Math.min(2048, Math.ceil(metrics.width) + padX * 2);
-  const h = Math.ceil(fontPx * 1.9);
+  return {
+    w, h, padX,
+    baseline: (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2,
+  };
+}
+
+function createNameplateTexture(name: string, { w, h, padX, baseline }: ReturnType<typeof measureNameplate>) {
+  const fontPx = LABEL_CANVAS_FONT_PX;
+  const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
 
   // Fade out in both directions to soften vents without a visible rectangular plate.
   // Bake coverage only. Colour uniforms can change without re-uploading every label.
@@ -213,7 +228,6 @@ function createNameplateTexture(name: string): { texture: THREE.CanvasTexture; a
   ctx.font = LABEL_FONT;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  const baseline = (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
   const textWidth = w - 2 * padX;
   for (const [width, alpha] of [[.22, .24], [.15, .44], [.10, 1]]) {
     ctx.lineWidth = fontPx * width;
@@ -230,7 +244,7 @@ function createNameplateTexture(name: string): { texture: THREE.CanvasTexture; a
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-  return { texture, aspect: w / h };
+  return texture;
 }
 
 /**
@@ -262,38 +276,46 @@ function DeviceNameLabel({
   const fill = light
     ? alert ? '#591684' : isSelected ? '#005a71' : '#102639'
     : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
-  // Bump when webfont finishes loading so first paint isn't fallback metrics
+  // System fonts are ready immediately; do not repaint every label merely
+  // because FontFaceSet.load resolves to an empty array.
   const [fontGen, setFontGen] = useState(0);
-
   useEffect(() => {
-    let cancelled = false;
-    if (typeof document !== 'undefined' && document.fonts?.load) {
-      void document.fonts.load(LABEL_FONT).then(() => {
-        if (!cancelled) setFontGen((n) => n + 1);
-      });
+    let active = true;
+    const fonts = document.fonts;
+    if (fonts?.load && !fonts.check(LABEL_FONT, name)) {
+      void fonts.load(LABEL_FONT, name).then(() => {
+        if (active) setFontGen(n => n + 1);
+      }, () => { /* initial fallback metrics remain usable */ });
     }
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    return () => { active = false; };
+  }, [name]);
 
-  const { texture, aspect } = useMemo(() => createNameplateTexture(name), [name,fontGen]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  useNameplate(plateRef,aspect,maxWidth,Math.min(.09,fontSize*1.5),priority,cabinet);
+  const metrics = useMemo(() => measureNameplate(name), [name,fontGen]);
+  const material = useRef<THREE.ShaderMaterial>(null);
+  const asset = useMemo(() => createDeferredNameplate<typeof metrics, THREE.CanvasTexture>(), []);
+  const reveal = useCallback(() => {
+    if (!material.current) return;
+    // Rasterize and upload only after the shared layout has admitted the
+    // label. The first visible frame still has its complete mask.
+    material.current.uniforms.mask.value = asset.reveal(metrics, () => createNameplateTexture(name, metrics));
+  }, [asset,name,metrics]);
+  React.useLayoutEffect(() => () => { asset.clear(); }, [asset]);
+  useNameplate(plateRef,metrics.w/metrics.h,maxWidth,Math.min(.09,fontSize*1.5),priority,cabinet,reveal);
 
   return (
     <group ref={plateRef}>
       <mesh
+        geometry={NAMEPLATE_QUAD}
         renderOrder={1000+priority}
         frustumCulled={false}
         // Labels are visual only — do not steal raycasts from the chassis
         // (missed chassis + floor pointerUp was clearing selection / connect mode).
         raycast={() => null}
       >
-        <planeGeometry args={[1,1]} />
         <shaderMaterial
+          ref={material}
           uniforms={{
-            mask: { value:texture }, ink:{ value:new THREE.Color(fill) },
+            mask: { value:asset.peek(metrics) }, ink:{ value:new THREE.Color(fill) },
             rim:{ value:new THREE.Color(light ? '#f6fbff' : '#050a12') },
             alpha:{ value:isDimmed ? .8 : .98 },
           }}
@@ -524,9 +546,10 @@ export default function Device3D({
       {/*
         Cable-focus ghost: meshBasicMaterial (unlit) + low alpha + depthWrite=false.
         meshStandardMaterial stayed visually opaque gray even at opacity 0.16.
+        The box uses ordinary world bounds; off-camera ghosts can be culled.
       */}
       {isDimmed ? (
-        <mesh renderOrder={1} frustumCulled={false}>
+        <mesh renderOrder={1}>
           <boxGeometry args={[width, height, depth]} />
           <meshBasicMaterial
             color="#8eb4d4"

@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ConnectionMap from './ConnectionMap';
+import { ActiveAlerts } from './dashboard/viewLinks';
+import type { Operations } from '../lib/operations';
+import { LanguageProvider } from '../context/LanguageContext';
+
+const id = 'switch';
+const name = (n: number) => 'Peer ' + String(n).padStart(4, '0');
+function fixture(count: number) {
+  return {
+    id, zh: true, close: vi.fn(),
+    index: new Map([[id, { name: 'Central switch' }],
+      ...Array.from({ length: count }, (_, i) => ['peer-' + (i + 1), { name: name(i + 1) }] as const)]),
+    cables: Array.from({ length: count }, (_, i) => ({
+      sourceDeviceId: id, targetDeviceId: 'peer-' + (i + 1), sourcePort: 'Port ' + (i + 1), targetPort: 'Port 1',
+    })),
+  };
+}
+const button = (label: string | RegExp) => screen.getByRole('button', { name: label });
+
+describe('ConnectionMap navigation', () => {
+  beforeEach(() => {
+    vi.stubGlobal('HTMLDialogElement', HTMLDialogElement);
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('restores the originating link, graph page, filter and impact state after a peer visit', () => {
+    render(<ConnectionMap {...fixture(13)} />, { wrapper: LanguageProvider });
+    fireEvent.click(button('網路'));
+    fireEvent.click(button('影響預覽'));
+    fireEvent.click(button('下一頁'));
+    const original = button(/Peer 0009/);
+    fireEvent.click(original);
+    expect(screen.getByRole('heading', { name: 'Peer 0009' })).toHaveFocus();
+    expect(button('影響預覽')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button('← 上一台'));
+    expect(button(/Peer 0009/)).toHaveFocus();
+    expect(button('網路')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('影響預覽')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('第 2 / 2')).toBeVisible();
+  });
+
+  it('lazily renders at most one page at each level of a 999-component impact result', () => {
+    const { container } = render(<ConnectionMap {...fixture(999)} />, { wrapper: LanguageProvider });
+    fireEvent.click(button('影響預覽'));
+    const result = within(container.querySelector<HTMLElement>('[data-tour="impact-results"]')!);
+    expect(result.getAllByRole('button')).toHaveLength(3); // Three totals, no member buttons.
+    fireEvent.click(result.getByRole('button', { name: '移除此節點後的網路分區 · 999' }));
+    expect(result.getAllByRole('button', { name: /^分區 / })).toHaveLength(12);
+    expect(result.queryByRole('button', { name: 'Peer 0001' })).not.toBeInTheDocument();
+    fireEvent.click(result.getByRole('button', { name: '下一頁' }));
+    const group = result.getByRole('button', { name: '分區 13 · 1 台設備' });
+    fireEvent.click(group);
+    fireEvent.click(result.getByRole('button', { name: 'Peer 0013' }));
+    expect(screen.getByRole('heading', { name: 'Peer 0013' })).toHaveFocus();
+    fireEvent.click(button('← 上一台'));
+    const restored = within(container.querySelector<HTMLElement>('[data-tour="impact-results"]')!);
+    expect(restored.getByRole('button', { name: 'Peer 0013' })).toHaveFocus();
+    expect(restored.getByRole('button', { name: '分區 13 · 1 台設備' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+it('returns to the same shared peer after its order changes, or to the heading if that peer is gone', () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const current = 'alarm-a';
+  const inventory = [current, 'alarm-b', 'alarm-c'].map(id => ({ id, status: 'CRITICAL' as const }));
+  const index = new Map([[current, { name: 'Alerting host A' }], ['switch-1', { name: 'Shared switch 1' }], ['switch-2', { name: 'Shared switch 2' }]]);
+  const snapshot = (thirdPeer: string, includeFirst: boolean) => [
+    ...(includeFirst ? [[current, 'switch-1'], ['alarm-b', 'switch-1']] : []),
+    [current, 'switch-2'], ['alarm-b', 'switch-2'], ['alarm-c', thirdPeer],
+  ].map(([sourceDeviceId, targetDeviceId], i) => ({ sourceDeviceId, targetDeviceId, sourcePort: 'Port ' + (i + 1), targetPort: 'Port ' + (i + 1) }));
+  const view = (thirdPeer: string, includeFirst = true) =>
+    <ActiveAlerts.Provider value={{ inventory } as unknown as Operations}>
+      <ConnectionMap zh id={current} index={index} cables={snapshot(thirdPeer, includeFirst)} close={() => {}} />
+    </ActiveAlerts.Provider>;
+  const { rerender } = render(view('switch-1'), { wrapper: LanguageProvider });
+  fireEvent.click(button('影響預覽'));
+  fireEvent.click(button(/告警設備的共同連接點/));
+  fireEvent.click(button(/網路 · Shared switch 1 · 3/));
+  const shared = () => within(screen.getByRole('region', { name: /假設此設備離線/ }));
+  fireEvent.click(shared().getByRole('button', { name: 'Shared switch 1' }));
+  rerender(view('switch-2'));
+  fireEvent.click(button('← 上一台'));
+  expect(shared().getByRole('button', { name: 'Shared switch 1' })).toHaveFocus();
+
+  fireEvent.click(shared().getByRole('button', { name: 'Shared switch 1' }));
+  rerender(view('switch-2', false));
+  fireEvent.click(button('← 上一台'));
+  expect(screen.getByRole('heading', { name: 'Alerting host A' })).toHaveFocus();
+});
