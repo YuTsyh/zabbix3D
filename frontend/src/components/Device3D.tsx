@@ -272,78 +272,61 @@ function GLBModel({ path, width, height, depth, opacity = 1 }: GLBModelProps) {
   return <primitive object={clonedScene} />;
 }
 
-/**
- * Troika/drei Text default is Roboto Regular — match that look without SDF atlases.
- * (Full troika Text exhausted WebGL when every device mounted a label.)
- */
-const LABEL_FONT_FAMILY = 'Roboto, "Helvetica Neue", Arial, sans-serif';
-/** High-resolution canvas for device labels at normal and close viewing distances. */
-const LABEL_CANVAS_FONT_PX = 96;
-const labelFont = (light: boolean) =>
-  `${light ? 700 : 400} ${LABEL_CANVAS_FONT_PX}px ${LABEL_FONT_FAMILY}`;
+// Both themes use the same glyph metrics and plane dimensions. Only the ink
+// and the soft contrast behind the lettering change when toggling themes.
+const LABEL_CANVAS_FONT_PX = 88;
+const LABEL_FONT = `700 ${LABEL_CANVAS_FONT_PX}px "Segoe UI", "Microsoft JhengHei", Roboto, Arial, sans-serif`;
 
 function createNameplateTexture(
   name: string,
   fill: string,
-  plate: string | undefined,
-  selected: boolean,
+  light: boolean,
 ): { texture: THREE.CanvasTexture; aspect: number } {
   const fontPx = LABEL_CANVAS_FONT_PX;
-  // Padding for thick outline so glyphs are not clipped (troika outlineWidth ~0.012 @ fontSize~0.08)
-  const padX = Math.ceil(fontPx * 0.42);
-  const padY = Math.ceil(fontPx * 0.38);
+  const padX = Math.ceil(fontPx * .72);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const fallback = document.createElement('canvas');
-    fallback.width = 4;
-    fallback.height = 4;
-    return { texture: new THREE.CanvasTexture(fallback), aspect: 1 };
-  }
+  if (!ctx) return { texture: new THREE.CanvasTexture(canvas), aspect: 1 };
 
-  const fontCss = labelFont(!!plate);
-  ctx.font = fontCss;
+  ctx.font = LABEL_FONT;
   const metrics = ctx.measureText(name);
-  const textW = Math.ceil(metrics.width);
-  const w = Math.min(2048, Math.max(64, textW + padX * 2));
-  const h = Math.ceil(fontPx + padY * 2);
+  const w = Math.min(2048, Math.ceil(metrics.width) + padX * 2);
+  const h = Math.ceil(fontPx * 1.9);
   canvas.width = w;
   canvas.height = h;
 
-  ctx.font = fontCss;
+  // Fade out in both directions to soften vents without a visible rectangular plate.
+  const rim = light ? '246, 251, 255' : '5, 10, 18';
+  const glow = ctx.createLinearGradient(0, 0, 0, h);
+  glow.addColorStop(0, 'transparent');
+  glow.addColorStop(.36, `rgba(${rim}, .58)`);
+  glow.addColorStop(.64, `rgba(${rim}, .58)`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+  const edge = Math.min(.4, padX * 1.5 / w);
+  const fade = ctx.createLinearGradient(0, 0, w, 0);
+  fade.addColorStop(0, 'transparent');
+  fade.addColorStop(edge, 'white');
+  fade.addColorStop(1 - edge, 'white');
+  fade.addColorStop(1, 'transparent');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  ctx.font = LABEL_FONT;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.miterLimit = 2;
-
-  const cx = w / 2;
-  const cy = h / 2 + fontPx * 0.04;
-
-  if (plate) {
-    // Keep the backing within one rack unit. Paint it on the same texture so it
-    // never adds draw calls, raycast targets or a second depth-sorted surface.
-    const plateH = Math.round(fontPx * 1.14);
-    ctx.beginPath();
-    ctx.roundRect(5, (h - plateH) / 2, w - 10, plateH, fontPx * .16);
-    ctx.fillStyle = plate;
-    ctx.fill();
-    ctx.lineWidth = selected ? 6 : 3;
-    ctx.strokeStyle = selected ? '#61ecff' : '#e3f2ff';
-    ctx.stroke();
-    ctx.textBaseline = 'alphabetic';
-    const baseline = (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-    ctx.fillStyle = fill;
-    ctx.fillText(name, cx, baseline, w - 2 * padX);
-  } else {
-    for (const [width, alpha] of [[.21, .38], [.14, .6], [.09, 1]]) {
-      ctx.lineWidth = fontPx * width;
-      ctx.strokeStyle = `rgba(5, 10, 18, ${alpha})`;
-      ctx.strokeText(name, cx, cy, w - 2 * padX);
-    }
-    ctx.fillStyle = fill;
-    ctx.fillText(name, cx, cy, w - 2 * padX);
+  const baseline = (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  const textWidth = w - 2 * padX;
+  for (const [width, alpha] of [[.22, .24], [.15, .44], [.10, 1]]) {
+    ctx.lineWidth = fontPx * width;
+    ctx.strokeStyle = `rgba(${rim}, ${alpha})`;
+    ctx.strokeText(name, w / 2, baseline, textWidth);
   }
+  ctx.fillStyle = fill;
+  ctx.fillText(name, w / 2, baseline, textWidth);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -377,28 +360,28 @@ function DeviceNameLabel({
   light: boolean;
 }) {
   const yawRef = useRef<THREE.Group>(null);
-  const plate = light ? (alert ? '#602087' : isSelected ? '#005571' : '#0c2037') : undefined;
-  const fill = light ? '#ffffff' : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
+  const fill = light
+    ? alert ? '#591684' : isSelected ? '#005a71' : '#102639'
+    : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
   // Bump when webfont finishes loading so first paint isn't fallback metrics
   const [fontGen, setFontGen] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const face = labelFont(light);
     if (typeof document !== 'undefined' && document.fonts?.load) {
-      void document.fonts.load(face).then(() => {
+      void document.fonts.load(LABEL_FONT).then(() => {
         if (!cancelled) setFontGen((n) => n + 1);
       });
     }
     return () => {
       cancelled = true;
     };
-  }, [light]);
+  }, []);
 
   const { texture, halfTextW, planeH, planeW } = useMemo(() => {
-    const built = createNameplateTexture(name, fill, plate, isSelected);
-    // Match former troika fontSize world height (glyph body ≈ fontSize; padding for outline)
-    const h = Math.min(0.16, Math.max(0.07, fontSize * 1.55));
+    const built = createNameplateTexture(name, fill, light);
+    // Keep tall devices from dominating the row and leave padding around 1U labels.
+    const h = Math.min(.082, fontSize * 1.4);
     const w = Math.min(maxWidth, h * built.aspect);
     return {
       texture: built.texture,
@@ -407,7 +390,7 @@ function DeviceNameLabel({
       planeW: w,
     };
     // fontGen forces rebuild after Roboto loads
-  }, [name, fill, plate, isSelected, fontSize, fontGen, maxWidth]);
+  }, [name, fill, light, fontSize, fontGen, maxWidth]);
 
   useEffect(() => {
     return () => {
@@ -431,8 +414,8 @@ function DeviceNameLabel({
     // Camera in front-face local space (+Z = device front)
     parent.worldToLocal(_labelCamLocal.copy(camera.position));
     const rawYaw = Math.atan2(_labelCamLocal.x, _labelCamLocal.z);
-    // A solid plate must stay close to its own face when viewing stacked 1U devices obliquely.
-    const maxYaw = light ? Math.min(LABEL_MAX_YAW, .008 / halfTextW) : LABEL_MAX_YAW;
+    // Limit forward travel so long names stay aligned with their own rack unit.
+    const maxYaw = Math.min(LABEL_MAX_YAW, .008 / halfTextW);
     const yaw = THREE.MathUtils.clamp(rawYaw, -maxYaw, maxYaw);
     // Keep both left/right edges of the rotated plate at z >= 0 in parent space
     const clearZ = halfTextW * Math.abs(Math.tan(yaw)) + LABEL_FACE_EPS;
@@ -497,10 +480,9 @@ export default function Device3D({
   const duplex = hasDuplexFace(device.assetModel);
   const finish = useHardware();
   const lightLabel = finish.name === 'silver';
-  // Flat fascias need only the clearance added by DeviceNameLabel. Keep the
-  // extra offset for custom geometry and the original dark-mode lettering.
-  const labelGap = lightLabel && !device.assetModel.glbPath ? 0 : isFloor ? LABEL_FRONT_GAP_FLOOR : LABEL_FRONT_GAP_RACK;
-  const labelWidth = duplex ? width * .157 : lightLabel ? Math.min(.68, width * .86) : undefined;
+  // Flat fascias need only the clearance added by DeviceNameLabel.
+  const labelGap = !device.assetModel.glbPath ? 0 : isFloor ? LABEL_FRONT_GAP_FLOOR : LABEL_FRONT_GAP_RACK;
+  const labelWidth = duplex ? width * .157 : Math.min(.68, width * .86);
 
   // Live U while dragging in rack
   const [liveU, setLiveU] = useState<number | null>(null);
