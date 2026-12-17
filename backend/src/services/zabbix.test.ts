@@ -589,6 +589,12 @@ test('Zabbix Client & Background Sync', async (t) => {
       }
       if (method === 'host.get') result = hosts;
       if (method === 'item.get') result = [{ hostid: '711', key_: 'custom.load', itemid: '81', value_type: '0', units: '%', lastvalue: '64', lastclock: String(now), name: 'load' }];
+      if (method === 'item.get') {
+        const ports = Array.from({ length: 50 }, (_,i) => ['in','out'].map(direction => ({
+          ...result[0], units: 'bps', key_: 'net.if.' + direction + '[port' + i + ']', name: 'Port ' + i,
+        }))).flat();
+        result = [...result, ...ports].filter(i => !params.filter?.key_ || params.filter.key_ === i.key_);
+      }
       if (method === 'history.get') {
         assert.deepEqual(params.itemids, ['81']);
         assert.equal(params.time_till - params.time_from, 3600);
@@ -644,6 +650,11 @@ test('Zabbix Client & Background Sync', async (t) => {
     const payload = { key: 'custom.load', hostId: '711', hours: 1, metric: 'cpu' };
     const trend = (data: object) => call(devicePath + '/history', { ...payload, ...data });
     assert.equal((await trend({})).json().count, 800);
+    assert.equal(snapshot.metrics.interfaces.length,50);
+    assert.ok(!snapshot.metrics.items.some((item: any) => item.key === 'net.if.out[port49]'));
+    assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netOut' })).json().count,800);
+    assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netIn' })).statusCode,404);
+    assert.equal((await trend({ key: 'net.if.out[port49]', metric: 'netOut', hostId: '712' })).statusCode,404);
     assert.equal((await trend({ hostId: '713' })).statusCode, 404);
     assert.equal((await trend({ hostId: null })).statusCode, 404);
     assert.equal((await trend({ metric: 'disk' })).statusCode, 404);

@@ -1,4 +1,4 @@
-import { parseZabbixItemsToMetrics, usageReading, type UsageSource } from '../utils/parseZabbixMetrics.js';
+import { parseZabbixItemsToMetrics, usageReading, type NetworkPort, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
 import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type Choice } from '../services/hostSummary.js';
 import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
@@ -154,8 +154,11 @@ export default async function statusRoutes(app: FastifyInstance) {
     const cached = demo ? demoMetrics(host, cache) : cache;
     const sources = metric && (cached.sources ?? parseZabbixItemsToMetrics(cached.items ?? []).sources);
     const source: UsageSource | undefined = metric && sources[metric]?.key === key ? sources[metric]
-      : metric === 'disk' ? cached.volumes?.find((v: UsageSource) => v.key === key) : undefined;
-    // Volumes are validated against the full host snapshot, even beyond the item browser cap.
+      : metric === 'disk' ? cached.volumes?.find((v: UsageSource) => v.key === key)
+      : (metric === 'netIn' || metric === 'netOut') &&
+        cached.interfaces?.some((nic: NetworkPort) => nic[metric]?.key === key)
+          ? { key, mode: 'raw' } : undefined;
+    // Validate the exact host and direction before reading history beyond the item browser cap.
     if (metric ? !source : !cached.items?.some((item: Choice) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
     try {
       const data = demo ? demoHistory(host, key, hours) : await monitoring().history(host, key, hours);

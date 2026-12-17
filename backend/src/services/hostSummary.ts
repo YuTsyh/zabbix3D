@@ -1,5 +1,5 @@
 import { overrideMetrics, type MetricMap } from './zabbixSettings.js';
-import { parseZabbixItemsToMetrics, usageReading, type ParsedHostMetrics, type UsageSource, type UsageField } from '../utils/parseZabbixMetrics.js';
+import { networkSource, parseZabbixItemsToMetrics, usageReading, type NetworkPort, type ParsedHostMetrics, type UsageSource, type UsageField } from '../utils/parseZabbixMetrics.js';
 
 export type Choice = { key: string; name: string; units: string; value: string; numeric: boolean };
 type Rule = { key: string; mode: 'used' | 'free' | 'ratio' | 'available' | 'raw'; totalKey?: string; label?: string };
@@ -108,6 +108,29 @@ export function applyRules(defaults: ParsedHostMetrics, choices: Choice[], rules
     result[field] = usageReading(source, Number(items.get(rule.key)!.value));
     if (field === 'netIn') result.netInUnits = source.units;
     if (field === 'netOut') result.netOutUnits = source.units;
+  }
+  // One explicit source also selects its own peer. Never borrow the previous adapter's traffic.
+  const active = (['netIn','netOut'] as const).filter(f => rules[f] && !result.unavailable.includes(f));
+  let custom: NetworkPort | undefined;
+  for (const field of active) {
+    const key = rules[field]!.key;
+    const nic = defaults.interfaces?.find(i => i[field]?.key === key);
+    if (!nic) {
+      const item = items.get(key)!;
+      custom ??= { label: item.name };
+      custom[field] = { key, value: Number(item.value), units: item.units };
+      if (custom.label !== item.name) custom.label += ' / ' + item.name;
+      result.interfaces = [custom, ...(defaults.interfaces ?? [])];
+    } else if (!rules[field]?.totalKey) {
+      result.sources[field] = networkSource(nic[field]!, nic.speed);
+    }
+    if (active.length !== 1) continue;
+    const other = field === 'netIn' ? 'netOut' : 'netIn';
+    const peer = nic?.[other];
+    result[other] = peer?.value ?? null;
+    result[other === 'netIn' ? 'netInUnits' : 'netOutUnits'] = peer?.units;
+    if (peer) result.sources[other] = networkSource(peer, nic?.speed);
+    else delete result.sources[other];
   }
   return result;
 }

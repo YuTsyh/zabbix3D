@@ -77,6 +77,8 @@ export interface DeviceAssetModel {
   portLayout?: string | null;
 }
 
+type InterfaceRate = { key: string; units: string; value: number };
+
 type SummarySource = {
   key: string; mode: 'raw' | 'percent' | 'inverse' | 'load' | 'ratio' | 'available';
   units?: string; rawValue?: number; total?: number; capacityUnit?: string; label?: string;
@@ -112,6 +114,7 @@ export interface DeviceData {
     tables?: import('./dashboard/tableReadings').Snapshot[];
     custom?: number | null;
     unavailable?: string[];
+    interfaces?: { label: string; speed?: number; netIn?: InterfaceRate; netOut?: InterfaceRate }[];
     volumes?: (SummarySource & { label: string; value: number; datastoreId?: string })[];
     sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom', SummarySource>>;
     cpu: number | null;

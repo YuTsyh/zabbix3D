@@ -395,7 +395,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsZh: [
       '直接點主機或虛擬機的 CPU、記憶體、磁碟或收發流量即可看趨勢。滑鼠停留可查看用量與可取得的總量。',
       '主機或虛擬機有自訂數值表格時，點表名可放大查看。剩餘率和使用率沿用來源項目，沒有讀值時顯示「—」。',
-      '收發流量共用一張圖，實線為接收、虛線為傳送。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
+      '收發流量共用一張圖，實線為接收、虛線為傳送。點網卡名稱可切換，超過 8 個介面可搜尋名稱。只有單向資料時，另一方向顯示「—」。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
       '可依名稱、Key 或數值搜尋，也能只顯示釘選項目。',
       '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時、24 小時或 7 天趨勢（最多 12,000 筆）。示範機房使用模擬資料。',
       '滑動或按方向鍵查看取樣值與台北時間。點最高、最低或末筆可定位圖上的取樣點。',
@@ -403,7 +403,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.',
       'Select a table title to enlarge host or VM readings. Free and used percentages keep their original meaning. A dash indicates a missing value.',
-      'Inbound traffic is solid and outbound is dashed. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
+      'Inbound traffic is solid and outbound is dashed. Select an interface to switch. Search appears above eight interfaces. Missing directions display a dash. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
       'Search by name, key or value, or show pinned items only.',
       'Select a numeric pin or a value marked ↗ for 1h, 24h or 7d trends (up to 12,000 samples). Demo Lab uses simulated data.',
       'Slide or use arrow keys to see values and Taipei time. Select Min, Max or Last to jump to a plotted sample.',

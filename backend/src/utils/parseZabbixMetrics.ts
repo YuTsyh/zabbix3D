@@ -28,6 +28,7 @@ export type UsageField = 'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custo
 export type ParsedHostMetrics = {
   custom?: number | null;
   volumes?: Volume[];
+  interfaces?: NetworkPort[];
   sources: Partial<Record<UsageField, UsageSource>>;
   cpu: number | null;
   memory: number | null;
@@ -199,13 +200,6 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
   let memUsedBytes: number | null = null;
   let memTotalBytes: number | null = null;
   let memAvailBytes: number | null = null;
-
-  let netIn: number | null = null;
-  let netOut: number | null = null;
-  let netInUnits: string | undefined;
-  let netOutUnits: string | undefined;
-  let netInScore = -1;
-  let netOutScore = -1;
 
   for (const item of hostItems) {
     const key = itemKey(item);
@@ -389,45 +383,6 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
         pushCandidate(diskCandidates, asPercent(val, units), score, { key, units, mode: 'percent' });
       }
     }
-
-    // Exclude errors, discards and packet counters even when their names mention traffic.
-    if (/net\.if\.(in|out)\.|,(?:packets|pps|errors|dropped|discarded)\]/.test(keyL)
-        || /(?:packets|errors|drops|discards)\b/i.test(name) || val < 0) continue;
-    if (
-      /net\.if\.in(?:\[|$)/.test(keyL)
-      || keyL.includes('network.in')
-      || nameL.includes('bits received')
-      || nameL.includes('incoming network traffic')
-    ) {
-      let score = 10;
-      if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
-      if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
-      if (keyL.includes('vmnic')) score = 35;
-      if (/^(?:[kmgt]?bps|bits?\/s|bytes?\/s)$/.test(units)) score += 100;
-      if (score > netInScore) {
-        netIn = val;
-        netInUnits = String(item.units || '').trim() || undefined;
-        netInScore = score;
-        sources.netIn = { key, mode: 'raw', units: netInUnits };
-      }
-    } else if (
-      /net\.if\.out(?:\[|$)/.test(keyL)
-      || keyL.includes('network.out')
-      || nameL.includes('bits sent')
-      || nameL.includes('outgoing network traffic')
-    ) {
-      let score = 10;
-      if (keyL.includes('[eth0]') || keyL.includes('[ens') || keyL.includes('[eno')) score = 50;
-      if (keyL.includes('[em') || keyL.includes(',bps]') || keyL.includes('ethernet')) score = 40;
-      if (keyL.includes('vmnic')) score = 35;
-      if (/^(?:[kmgt]?bps|bits?\/s|bytes?\/s)$/.test(units)) score += 100;
-      if (score > netOutScore) {
-        netOut = val;
-        netOutUnits = String(item.units || '').trim() || undefined;
-        netOutScore = score;
-        sources.netOut = { key, mode: 'raw', units: netOutUnits };
-      }
-    }
   }
 
   // Memory from bytes (medium confidence)
@@ -489,14 +444,9 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
     const space = volumes.find(v => !v.key.startsWith('vfs.dev.util['));
     if (space) sources.disk = space;
   }
-  for (const source of [sources.netIn, sources.netOut]) {
-    if (!source || !/^(?:bps|Bps|bits?\/s|bytes?\/s)$/.test(source.units ?? '')) continue;
-    const match = /^net\.if\.(?:in|out)\[([^,\]]+)(?:,bytes)?\]$/.exec(source.key);
-    if (!match) continue;
-    const iface = match[1].replace(/^if(?:HC)?(?:In|Out)Octets\.(\d+)$/, 'ifHighSpeed.$1');
-    const row = hostItems.find(it => itemKey(it) === 'net.if.speed[' + iface + ']' && it.units === 'bps');
-    if (row) attachCapacity(source, row);
-  }
+  const { ports, best } = networkPorts(hostItems);
+  if (best?.netIn) sources.netIn = networkSource(best.netIn, best.speed);
+  if (best?.netOut) sources.netOut = networkSource(best.netOut, best.speed);
 
   return {
     sources,
@@ -504,10 +454,9 @@ export function parseZabbixItemsToMetrics(hostItems: ItemRow[]): ParsedHostMetri
     memory: memory?.value ?? null,
     volumes,
     disk: volumes.find(v => v.key === sources.disk?.key)?.value ?? disk?.value ?? null,
-    netIn,
-    ...(netInUnits && { netInUnits }),
-    netOut,
-    ...(netOutUnits && { netOutUnits }),
+    interfaces: ports,
+    netIn: best?.netIn?.value ?? null, netInUnits: sources.netIn?.units,
+    netOut: best?.netOut?.value ?? null, netOutUnits: sources.netOut?.units,
   };
 }
 
@@ -600,4 +549,78 @@ function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
     group.forEach((v,i) => { v.label += ' · ' + (length ? ids[i].slice(-length) : String(i+1)); });
   }
   return list.sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+}
+
+export type NetworkReading = { key: string; units: string; value: number };
+export type NetworkPort = { label: string; netIn?: NetworkReading; netOut?: NetworkReading; speed?: number };
+
+// Match by the adapter parameter (or SNMP ifIndex), never by display text or row order.
+function networkPorts(items: ItemRow[]) {
+  type Pair = NetworkPort & { score: number; port: string; priority: number };
+  const groups = new Map<string, Pair>();
+  for (const row of items) {
+    const key = itemKey(row), name = String(row.name ?? '').trim();
+    const match = /^(.*?(?:net\.if|network))\.(in|out|speed)(?:\[(.*)\])?$/i.exec(key);
+    const named = /(?:^|\s)Interface\s+(.+?):\s*(?:bits?|bytes?)\s+(received|sent)\b/i.exec(name);
+    if (!match && !named && !/(?:bits (?:received|sent)|(?:incoming|outgoing) network traffic)/i.test(name)) continue;
+    if (row.value_type != null && !['0','3'].includes(String(row.value_type))) continue;
+    const value = parseVal(row), units = String(row.units ?? '').trim();
+    if (value == null || value < 0 || !key || (units && !/^(?:[kmgt]?bps|bits?\/s|bytes?\/s)$/i.test(units))) continue;
+    if (/net\.if\.(?:in|out)\.|,(?:packets|pps|errors|dropped|discarded)\s*\]$/i.test(key)
+        || /\b(?:packets|errors|drops|discards)\b/i.test(name)) continue;
+    const family = match?.[1].toLowerCase();
+    const direction = match?.[2].toLowerCase() ?? (/received|incoming/i.test(name) ? 'in' : 'out');
+    const params = (match?.[3] || '').trim().replace(/,\s*(?:bps|bytes|bits|octets)$/i, '');
+    const snmp = /^if(?:(?:HC)?(?:In|Out)Octets|HighSpeed|Speed)\.(\d+)$/i.exec(params);
+    const raw = params.replace(/^"(.*)"$/, '$1');
+    const iface = raw.includes(',') && family?.startsWith('vmware.') ? raw.split(',').at(-1)!.replaceAll('"','').trim() : raw;
+    const aggregate = family?.startsWith('vmware.') && family.endsWith('.network');
+    const fallback = snmp ? 'ifIndex ' + snmp[1] : aggregate ? 'VMware' : iface || 'Network';
+    const id = match ? JSON.stringify([family, snmp ? '#' + snmp[1] : raw])
+      : named ? 'named:' + named[1] : 'single:' + key;
+    const pair: Pair = groups.get(id) ?? { label: fallback, score: 0, port: snmp?.[1] || iface, priority: 0 };
+    groups.set(id, pair);
+    if (direction === 'speed') {
+      if (units === 'bps' && value > 0) pair.speed = value;
+      continue;
+    }
+    const field = direction === 'in' ? 'netIn' : 'netOut';
+    const previous = pair[field];
+    if (previous && (previous.units || !units) && !/ifHC(?:In|Out)Octets\./i.test(key)) continue;
+    pair[field] = { key, units, value };
+    const candidate = named?.[1] ?? name.match(/(?:network interface|interface|adapter)\s*\[([^\]]+)\]/i)?.[1];
+    const label = candidate?.replace(/\(\s*\)$/, '').trim();
+    const priority = direction === 'in' ? 2 : 1;
+    if (label && !/\{[#\$]|\$\d/.test(label) && priority > pair.priority) {
+      pair.label = label;
+      pair.priority = priority;
+    }
+    const preference = /^(?:eth0$|ens|eno)/i.test(iface) ? 50
+      : /^(?:em|ethernet)/i.test(iface) || /, *bps\]$/i.test(key) ? 40 : /vmnic/i.test(iface) ? 35 : 10;
+    pair.score = Math.max(pair.score, preference);
+  }
+  const ports: NetworkPort[] = [];
+  const labels = new Map<string, number>();
+  let best: NetworkPort | undefined, bestScore = -1;
+  for (const { netIn, netOut, speed, label, score, port } of groups.values()) {
+    if (!netIn && !netOut) continue;
+    const available = Number(!!netIn?.units) + Number(!!netOut?.units);
+    const rank = available * 100 + score + (speed ? 1 : 0);
+    const entry: NetworkPort = { label, netIn, netOut, speed };
+    if (rank > bestScore) { best = entry; bestScore = rank; }
+    if (!available) continue;
+    const number = labels.get(label) ?? 0;
+    labels.set(label, number + 1);
+    if (number) entry.label += ' · ' + (/^\d+$/.test(port) ? port : number + 1);
+    if (!netIn?.units) delete entry.netIn;
+    if (!netOut?.units) delete entry.netOut;
+    ports.push(entry);
+  }
+  ports.sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+  return { ports, best };
+}
+
+export function networkSource(reading: NetworkReading, speed?: number): UsageSource {
+  return { key: reading.key, mode: 'raw', units: reading.units || undefined,
+    ...(speed && { total: speed, capacityUnit: 'bps' }) };
 }

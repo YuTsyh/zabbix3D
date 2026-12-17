@@ -56,12 +56,7 @@ test('opening an alarm isolates its VM, preserves pins, then allows searching th
 test('VM summary supports hover inspection, matching link units and direct history without opening the row', async () => {
   const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ points: [] }) });
   vi.stubGlobal('fetch', request);
-  const proto = HTMLDialogElement.prototype;
-  const original = Object.getOwnPropertyDescriptors(proto);
-  Object.defineProperties(proto, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
-  });
+  const restore = stubDialog();
   try {
     const result = render(<DeviceVMList device="device" virtualMachines={[{
       hostId: '42', hostName: 'guest', status: 'OK', metrics: {
@@ -85,10 +80,54 @@ test('VM summary supports hover inspection, matching link units and direct histo
     expect(await screen.findByText('此期間沒有歷史值。')).toBeVisible();
     result.unmount();
   } finally {
+    restore();
+    vi.unstubAllGlobals();
+  }
+});
+
+function stubDialog() {
+  const proto = HTMLDialogElement.prototype;
+  const original = Object.getOwnPropertyDescriptors(proto);
+  Object.defineProperties(proto, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
+  return () => {
     for (const method of ['showModal', 'close'] as const) {
       if (original[method]) Object.defineProperty(proto, method, original[method]);
       else Reflect.deleteProperty(proto, method);
     }
-    vi.unstubAllGlobals();
-  }
+  };
+}
+
+test('network picker preserves time range, direction, host and single-sided history', async () => {
+  const restore = stubDialog();
+  const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ points: [[10,42],[20,63]], count: 2 }) });
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    const interfaces = Array.from({ length: 10 }, (_, i) => ({
+      label: 'LAN ' + i, netIn: { key: 'rx' + i, units: 'bps', value: 0 },
+      netOut: i === 8 ? undefined : { key: 'tx' + i, units: 'Bps', value: 2 },
+    }));
+    const result = render(<Usage device="rack" hostId="vm" zh metrics={{ interfaces, netIn: 0, netOut: 2,
+      netInUnits: 'bps', netOutUnits: 'Bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />);
+    fireEvent.click(screen.getByRole('button', { name: /傳送/ }));
+    await screen.findByRole('slider');
+    fireEvent.click(screen.getByText('7d'));
+    await screen.findByRole('slider');
+    fireEvent.change(screen.getByRole('searchbox'), {target:{value:'LAN 9'}});
+    fireEvent.click(screen.getByRole('button',{name:/LAN 9/}));
+    await screen.findByRole('slider');
+    expect(fetcher.mock.calls.slice(-2).map(c => JSON.parse(c[1].body))).toEqual([
+      {key:'rx9',hostId:'vm',hours:168,metric:'netIn'}, {key:'tx9',hostId:'vm',hours:168,metric:'netOut'},
+    ]);
+    expect(document.querySelectorAll('polyline')).toHaveLength(2);
+    fireEvent.change(screen.getByRole('searchbox'), {target:{value:''}});
+    fireEvent.click(screen.getByRole('button',{name:/LAN 8/}));
+    await screen.findByRole('slider');
+    expect(fetcher).toHaveBeenCalledTimes(7);
+    expect(document.querySelectorAll('polyline')).toHaveLength(1);
+    expect(screen.getByText(/僅接收/)).toBeVisible();
+    result.unmount();
+  } finally { restore(); vi.unstubAllGlobals(); }
 });

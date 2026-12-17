@@ -301,3 +301,31 @@ test('datastore display names follow the exact source, keep stable keys and disa
   assert.equal(m.sources.disk?.key,ds(a) + ',pfree]');
   assert.equal(m.disk,60);
 });
+
+test('traffic pairs SNMP by ifIndex, retains port names and speed, never borrows another direction', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key: 'net.if.in[ifHCInOctets.10]', value: '50', units: 'bps', name: 'Interface Gi1/10(): Bits received' },
+    { key: 'net.if.out[ifHCOutOctets.2]', value: '30', units: 'bps', name: 'Interface Gi1/2(uplink): Bits sent' },
+    { key: 'net.if.in[ifHCInOctets.2]', value: '0', units: 'bps', name: 'Interface Gi1/2(uplink): Bits received' },
+    { key: 'net.if.speed[ifHighSpeed.2]', value: '1000000', units: 'bps' },
+    { key: 'net.if.out.errors[ifHCOutOctets.10]', value: '9', units: 'bps' },
+  ]);
+  assert.equal(m.netIn, 0);
+  assert.equal(m.netOut, 30);
+  assert.deepEqual(m.interfaces?.map(n => n.label), ['Gi1/2(uplink)', 'Gi1/10']);
+  assert.equal(m.interfaces?.[0].speed, 1e6);
+  assert.equal(m.interfaces?.[1].netOut, undefined);
+});
+
+test('Windows aliases, VMware adapters and quoted names remain distinct', () => {
+  const m = parseZabbixItemsToMetrics([
+    { key: 'net.if.in["LAN 1"]', value: '12', units: 'bps' },
+    { key: 'net.if.out["LAN 1",bytes]', value: '15', units: 'Bps' },
+    { key: 'vmware.vm.net.if.in[url,vm,4000,bps]', name: 'Network interface [Backup]: Incoming network traffic', value: '200', units: 'Bps' },
+    { key: 'vmware.vm.net.if.out[url,vm,4000,bps]', value: '100', units: 'Bps' },
+    { key: 'vmware.vm.net.if.in[url,vm,4000,pps]', value: '50', units: '' },
+  ]);
+  assert.equal(m.interfaces?.length,2);
+  assert.equal(m.interfaces?.find(n => n.label === 'LAN 1')?.netOut?.value,15);
+  assert.equal(m.interfaces?.find(n => n.label === 'Backup')?.netIn?.value,200);
+});

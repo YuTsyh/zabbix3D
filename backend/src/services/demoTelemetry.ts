@@ -31,6 +31,8 @@ const specs = [
   ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-a,pfree]', 'Datastore A: Free space', '%'],
   ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-b]', 'Datastore B: Total capacity', 'B'],
   ['vmware.hv.datastore.size[{$VMWARE.URL},{$VMWARE.HV.UUID},demo-b,pfree]', 'Datastore B: Free space', '%'],
+  ['net.if.in[eth1]', 'Interface eth1 (Backup): Bits received', 'bps'],
+  ['net.if.out[eth1]', 'Interface eth1 (Backup): Bits sent', 'bps'],
 ];
 
 export const demoTick = () => Math.floor(Date.now() / 30000) * 30;
@@ -47,6 +49,7 @@ function reading(i: number, metric: number, t: number) {
     21 + i % 3 + wave * 2,
     63 + wave * 13, 40 + wave * 5,
     3 * 2 ** 40, 35 + wave * 6, 10 * 2 ** 40, 87 + wave * 3,
+    (12 + wave * 8) * 1e6, (60 + wave * 22) * 1e6,
   ][metric];
   return metric >= 8 ? Number(value.toFixed(4)) : Math.round(value * 10) / 10;
 }
@@ -55,9 +58,9 @@ export function demoMetrics(host: string, cached: { sourceRules?: Rules; problem
   const index = hosts.get(host);
   if (index == null) return cached;
   const values = specs.map((_, id) => reading(index, id, now));
-  const items = specs.slice(0, index % 5 === 4 && index < 15 ? specs.length : 8).map(([key, name, units], id) => ({
+  const items = specs.map(([key, name, units], id) => ({
     name, key, units, numeric: true, value: String(values[id]),
-  }));
+  })).filter((_,id) => id < 8 || id >= 12 || (index % 5 === 4 && index < 15));
   const problems: Record<string, unknown>[] = (cached.problems ?? []).map(p => ({ ...p, acknowledged: index === 16 }));
   if (index === 9) problems.push({ name: 'Demo · Scheduled storage check', severity: 1, clock: now - 600,
     eventid: host + '-maintenance', maintenance: true, suppressed: true, acknowledged: false });
@@ -74,8 +77,10 @@ export function demoMetrics(host: string, cached: { sourceRules?: Rules; problem
     ...source(id, [vm ? 128 : 512, 1024, 2048][index] * 2 ** 30, 'B'),
     label: ['/', '/data', '/backup'][index], value: values[id],
   }));
-  if (items.length > 8) volumes.push(...(parseZabbixItemsToMetrics(items.slice(8)).volumes ?? []));
-  const summary = applyRules({ sources, volumes, cpu: values[0], memory: values[1], disk: values[2],
+  const parsed = parseZabbixItemsToMetrics(items);
+  volumes.push(...(parsed.volumes ?? []).filter(v => v.datastoreId));
+  const interfaces = parsed.interfaces?.map(nic => ({ ...nic, speed: 1e9 }));
+  const summary = applyRules({ sources, volumes, interfaces, cpu: values[0], memory: values[1], disk: values[2],
     netIn: values[3], netOut: values[4], netInUnits: 'bps', netOutUnits: 'bps' }, items, cached.sourceRules ?? {});
   return { ...cached, sample: true, ...summary, disk: summary.disk!,
     items, problems, itemsTotal: items.length, itemsUsable: items.length, itemsStored: items.length };
@@ -84,7 +89,7 @@ export function demoMetrics(host: string, cached: { sourceRules?: Rules; problem
 export function demoHistory(host: string, key: string, hours: number, end = demoTick()) {
   const index = hosts.get(host);
   const metric = specs.findIndex(([name]) => name === key);
-  if (index == null || metric < 0 || (metric >= 8 && (index >= 15 || index % 5 !== 4))) return null;
+  if (index == null || metric < 0 || (metric >= 8 && metric < 12 && (index >= 15 || index % 5 !== 4))) return null;
   const intervals = hours === 1 ? 120 : hours === 24 ? 288 : 336;
   const points = Array.from({ length: intervals + 1 }, (_, i) => {
     const clock = end - (intervals - i) * (hours * 3600 / intervals);

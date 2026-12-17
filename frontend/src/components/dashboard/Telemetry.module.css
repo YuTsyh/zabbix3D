@@ -172,3 +172,14 @@ dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
 .volumes button, .switcher button, .usage button { overflow-wrap: anywhere; max-width: 100%; }
 .volumes button[aria-pressed=true] { color: var(--accent); border-color: var(--accent-border); background: var(--surface-hover); }
 .usage > span { min-width: 0; max-width: 100%; }
+
+.adapters { flex: none; min-width: 0; }
+.adapters > div:first-child:not(.ports) { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.adapters input[type=search] { flex: 1; min-width: 0; }
+.ports { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 5px;
+  overflow-y: auto; max-height: clamp(112px,21dvh,173px); overscroll-behavior: contain; }
+.ports button { display: grid; gap: 3px; text-align: left; font-variant-numeric: tabular-nums; }
+.ports b { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ports span { font-size: .77rem; color: var(--accent); }
+.ports i { font-style: normal; color: var(--tone-warn); margin-left: 8px; }
+.ports button[aria-pressed=true] { border-color: var(--accent-border); background: var(--surface-hover); color: var(--accent); }
