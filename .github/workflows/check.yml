@@ -41,16 +41,18 @@ jobs:
           });
           const password = compose('exec','-T','api','cat','/keys/first-login.txt').trim();
           const base = 'http://127.0.0.1:8080';
-          async function check() {
-            stage = 'proxy readiness';
-            assert.equal((await fetch(base+'/health')).status,200);
+          async function check(phase) {
+            stage = phase + ' proxy readiness';
+            // Container recreation invalidates the previous HTTP connection pool.
+            execFileSync('curl',['--fail','--retry','6','--retry-connrefused','--retry-all-errors','--max-time','5',base+'/health']);
+            const fresh = {connection:'close'};
             stage = 'login';
-            const login = await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'admin',password})});
+            const login = await fetch(base+'/api/auth/login',{method:'POST',headers:{...fresh,'content-type':'application/json'},body:JSON.stringify({username:'admin',password})});
             stage += ' HTTP '+login.status;
             assert.equal(login.status,200);
             const cookie = login.headers.get('set-cookie').split(';')[0];
             stage = 'export';
-            const response = await fetch(base+'/api/export/json',{headers:{cookie}});
+            const response = await fetch(base+'/api/export/json',{headers:{...fresh,cookie}});
             stage += ' HTTP '+response.status;
             assert.equal(response.status,200);
             const data = await response.json();
@@ -63,10 +65,10 @@ jobs:
             assert.match(data.checksum,/^[a-f0-9]{64}$/);
             return data.checksum;
           }
-          const before = await check();
+          const before = await check('initial');
           stage = 'container recreation';
           compose('up','-d','--force-recreate','--wait','--wait-timeout','180');
-          const after = await check();
+          const after = await check('recreated');
           stage = 'checksum after recreation';
           assert.equal(after,before);
           NODE
