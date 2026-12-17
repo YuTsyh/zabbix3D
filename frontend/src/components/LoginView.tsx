@@ -1,4 +1,4 @@
-import { ThemeToggle } from '../context/ThemeContext';
+import { PendantLamp } from './PendantLamp';
 import { useState, FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import styles from './LoginView.module.css';
@@ -31,7 +31,7 @@ export default function LoginView() {
 
   return (
     <div className={styles.loginContainer}>
-      <div className="login-theme"><ThemeToggle /></div>
+      <PendantLamp login />
       <div className={`glass-panel ${styles.loginCard}`}>
         {/* Futuristic Corner Accents */}
         <div className={styles.cornerTopLeft} />

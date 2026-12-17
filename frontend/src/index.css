@@ -315,8 +315,53 @@ html[data-theme="light"] .glass-panel { box-shadow: 0 12px 42px #1734561a; }
 html[data-theme="light"] .glass-input { background: var(--surface-inset); }
 html[data-theme="light"] .btn-cyber { text-shadow: none; }
 html[data-theme="light"] :focus-visible { outline: 2px solid #00627a; outline-offset: 2px; }
-.theme-toggle.btn-cyber { min-width: 36px; min-height: 36px; padding: 7px 10px; display: inline-grid; place-items: center; }
-.login-theme { position: absolute; right: 20px; top: 18px; z-index: 1; }
+/* Crossfade one complete frame over the next. The live lamp is separate so the
+   cord can rebound while DOM and WebGL colours change underneath it. */
+html[data-lamp-motion] [data-tour="header-theme"] { view-transition-name: pendant; }
+html[data-lamp-motion] .app-container :not([data-tour="header-theme"], [data-tour="header-theme"] *) {
+  transition-duration: 0s !important;
+}
+html[data-lamp-motion]::view-transition { pointer-events: none; }
+html[data-lamp-motion]::view-transition-group(root),
+html[data-lamp-motion]::view-transition-group(pendant) { animation: none; }
+html[data-lamp-motion]::view-transition-group(pendant) { z-index: 2; }
+html[data-lamp-motion]::view-transition-image-pair(pendant) { overflow: visible; }
+html[data-lamp-motion]::view-transition-old(pendant) { display: none; }
+html[data-lamp-motion]::view-transition-new(pendant),
+html[data-lamp-motion]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-lamp-motion]::view-transition-old(root) {
+  z-index: 1; mix-blend-mode: normal;
+  animation: room-illumination 540ms cubic-bezier(.42,0,.25,1) both;
+}
+html[data-lamp-motion="off"]::view-transition-old(root) { animation-duration: 460ms; }
+@keyframes room-illumination { from { opacity: 1; } to { opacity: 0; } }
+
+/* Only a soft band blends at any instant, keeping text legible outside it.
+   The final radius clears both bottom corners even on portrait displays. */
+@property --lamp-front {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (mask-image: radial-gradient(black, transparent)) {
+  html[data-lamp-motion]::view-transition-old(root) {
+    mask-image: radial-gradient(circle at 50% 4rem,
+      transparent calc(var(--lamp-front) - 23vmax), black calc(var(--lamp-front) + 23vmax));
+    animation: lamp-reach 680ms cubic-bezier(.28,.12,.41,1) both;
+  }
+  html[data-lamp-motion="off"]::view-transition-old(root) { animation-duration: 580ms; }
+}
+@keyframes lamp-reach {
+  from { --lamp-front: -24vmax; }
+  to { --lamp-front: 137vmax; }
+}
+@supports not (view-transition-name: pendant) {
+  @media (prefers-reduced-motion:no-preference) {
+    .app-container, .app-container :where(div,header,aside,section,button,input,select) {
+      transition: background-color 420ms ease, color 420ms ease, border-color 420ms ease;
+    }
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

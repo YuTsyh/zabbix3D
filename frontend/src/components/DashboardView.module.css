@@ -10,6 +10,7 @@
 }
 
 .dashboardHeader {
+  position: relative;
   min-height: 70px;
   flex: none;
   flex-wrap: wrap;
@@ -68,7 +69,7 @@
   white-space: nowrap;
   transition-property: color, background-color, box-shadow, transform;
 }
-.headerRight > button:global(.btn-cyber):is([data-tour="header-theme"], [data-tour="header-font"]) {
+.headerRight > button:global(.btn-cyber)[data-tour="header-font"] {
   width: var(--control-size);
   padding: 0;
 }
@@ -902,4 +903,24 @@
     flex-basis: min(49dvh, 320px);
     min-height: 0;
   }
+}
+
+/* Keep the pull cord centred independently of tool count and account role. */
+@media (min-width:761px) {
+  .dashboardHeader > div:first-child, .dashboardHeader > .headerRight { max-width: calc(50% - 44px); }
+  .headerRight { justify-content: flex-end; }
+  .headerTitle, .headerSubtitle { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+}
+@media (min-width:761px) and (max-width:1200px) {
+  .headerRight > button:global(.btn-cyber) { padding-inline: 7px; }
+  .headerRight > button span { display: none; }
+}
+@media (max-width:760px) {
+  .dashboardHeader > div:first-child {
+    min-height: 44px;
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    column-gap: 60px;
+  }
+  .headerSubtitle { min-width: 0; text-align: right; }
 }

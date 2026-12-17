@@ -14,7 +14,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsZh: [
       '點標題列的帳號可變更自己的密碼。儲存後需重新登入。',
       '標題列可開啟說明、切換配色、調整文字大小、切換語言、管理或登出。',
-      '登入頁及標題列的太陽／月亮按鈕可切換亮色與深色模式。機櫃與設備配色會跟著切換，瀏覽器會記住選擇。',
+      '下拉頁面頂端中央的燈繩再放開，或點一下吊燈，切換亮色與深色。也可用 Tab 移到吊燈後按 Enter 或空白鍵。瀏覽器會記住選擇。',
       '工具列：機房、3D 名稱、同步 Zabbix、搜尋設備、狀態數量。',
       '點選狀態數字即可檢視全部機房的同類設備。',
       '中央是 3D 機房；選到設備後，左側出現資訊面板。',
@@ -25,7 +25,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Select your username to change your password, then sign in again.',
       'Use the header for Help, theme, text size, language, Admin and log out.',
-      'The sun and moon buttons on the login page and header switch between light and dark. Racks and devices change colour with the theme. This browser remembers your choice.',
+      'Pull and release the cord at the top centre, or tap the lamp to change themes. Use Tab and Enter or Space with a keyboard. This browser remembers your choice.',
       'Toolbar: room, 3D names, Zabbix sync, search, status counts.',
       'Select a status count to inspect matching devices across all rooms.',
       'Center is the 3D room; selecting a device opens the left info panel.',

@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { ThemeToggle } from '../context/ThemeContext';
+import { PendantLamp } from './PendantLamp';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
@@ -779,6 +779,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 title={zh ? '變更密碼' : 'Change password'} onClick={() => setAccounts('personal')}>{user.username}</button>
           </span>
         </div>
+        <PendantLamp />
         <div className={styles.headerRight} role="group" aria-label={zh ? '工具列' : 'Toolbar'}>
           <button
             type="button"
@@ -791,7 +792,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
             <BookIcon size={16} />
             <span>{language === 'zh' ? '說明' : 'Help'}</span>
           </button>
-          <ThemeToggle />
           <button
             type="button"
             data-tour="header-font"

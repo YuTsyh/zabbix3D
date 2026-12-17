@@ -96,3 +96,8 @@
 @media (max-height: 520px) {
   .loginContainer { align-items: flex-start; overflow-y: auto; }
 }
+
+.loginContainer {
+  position: relative;
+  padding-block: clamp(88px, calc(44dvh - 185px), 180px) 24px;
+}

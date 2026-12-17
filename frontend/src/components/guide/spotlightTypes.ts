@@ -99,7 +99,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
   // ——— View ———
   overview: [
     step('header-help', '使用說明', 'Help', '隨時從這裡回來，選擇要練習的功能。', 'Return here to practise a different task.'),
-    step('header-theme', '切換配色', 'Change theme', '按太陽或月亮切換亮色與深色。', 'Use the sun or moon to change the theme.'),
+    step('header-theme', '切換配色', 'Change theme', '向下拉頁面頂端中央的燈繩再放開，或點一下吊燈。', 'Pull down and release the cord at the top centre, or tap the lamp.'),
     step('toolbar-room select', '選擇機房', 'Choose a room', '這裡決定 3D 畫面顯示哪個機房。', 'Choose which room to display in 3D.'),
     step('toolbar-search input', '找到設備', 'Find a device', '輸入名稱後，從結果選取設備即可定位。', 'Type a name and select a result to locate it.'),
   ],

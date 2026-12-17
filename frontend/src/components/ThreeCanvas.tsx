@@ -2,9 +2,9 @@ import { useTheme } from '../context/ThemeContext';
 import { hasDuplexFace, occupiedPorts, worldPort } from '../lib/devicePorts';
 import { PortOccupancy } from './scene/SocketPanel';
 import * as THREE from 'three';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomWalls, TileMaterial } from './scene/RoomSurfaces';
 import Rack3D, { type RackData } from './Rack3D';
 import {
@@ -23,6 +23,56 @@ import type { ThreeCanvasProps } from './scene/roomTypes';
 import { acceptGestureDevicePick } from '../lib/selectionGesture';
 export type { CameraViewState } from './scene/cameraTypes';
 export type { RoomData } from './scene/roomTypes';
+
+// Only animate the light rig during a switch. The room otherwise renders on demand.
+function RoomLighting({ light }: { light: boolean }) {
+  const { scenePainted } = useTheme();
+  const sky = useRef<THREE.HemisphereLight>(null);
+  const key = useRef<THREE.DirectionalLight>(null);
+  const level = useRef(Number(light));
+  const goal = Number(light);
+  const get = useThree(state => state.get);
+  const started = useRef(0);
+  const from = useRef(goal);
+
+  const illuminate = (t: number) => {
+    const brightness = t * t * (3 - 2 * t);
+    sky.current!.intensity = 1.55 + brightness * .85;
+    key.current!.intensity = 1.45 + brightness * .35;
+    key.current!.color.setRGB(.82 + .18 * brightness, .91 + .07 * brightness, 1 - .08 * brightness);
+  };
+
+  useLayoutEffect(() => {
+    if (level.current === goal) return;
+    const { gl, scene, camera, invalidate } = get();
+    if (document.documentElement.dataset.lampMotion) {
+      // The compositor blends the two lighting states. Draw once before it
+      // captures the new room, without waiting for a suspended animation frame.
+      level.current = goal;
+      illuminate(goal);
+      gl.render(scene, camera);
+      scenePainted(light);
+    } else {
+      from.current = level.current;
+      started.current = performance.now();
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) level.current = goal;
+      invalidate();
+    }
+  }, [light, goal, get, scenePainted]);
+
+  useFrame(({ invalidate }) => {
+    if (level.current !== goal) {
+      const elapsed = Math.min(1,(performance.now() - started.current) / 450);
+      level.current = elapsed === 1 ? goal : from.current + (goal - from.current) * elapsed;
+      if (level.current !== goal) invalidate();
+    }
+    illuminate(level.current);
+  });
+  return <>
+    <hemisphereLight ref={sky} args={['#daeeff', '#697d95']} />
+    <directionalLight ref={key} position={[4, 9, 5]} />
+  </>;
+}
 
 export default function ThreeCanvas({
   room,
@@ -322,6 +372,7 @@ export default function ThreeCanvas({
             return [best, ...hits.slice(i)];
           } });
           const el = gl.domElement;
+          el.dataset.roomScene = '';
           const onLost = (ev: Event) => {
             ev.preventDefault();
             // Defer remount so the browser finishes tearing down the old context
@@ -334,8 +385,7 @@ export default function ThreeCanvas({
         }}
       >
         <color attach="background" args={[light ? '#dae7f2' : '#091321']} />
-        <hemisphereLight args={['#daeeff', '#697d95', light ? 2.4 : 1.55]} />
-        <directionalLight position={[4, 9, 5]} intensity={1.7} />
+        <RoomLighting light={light} />
         <RoomWalls light={light} width={room.width} depth={room.depth} height={room.height || 3} />
 
         <mesh
