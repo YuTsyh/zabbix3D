@@ -202,8 +202,8 @@ test('Zabbix Client & Background Sync', async (t) => {
               { hostid: 'sample-green', name: 'CPU utilization', key_: 'system.cpu.util', lastvalue: '12.5' },
               { hostid: 'sample-green', name: 'Memory utilization', key_: 'vm.memory.size[pused]', lastvalue: '45.0' },
               { hostid: 'sample-green', name: 'Space utilization', key_: 'vfs.fs.size[/,pused]', lastvalue: '30.2' },
-              { hostid: 'sample-green', name: 'interface traffic in', key_: 'net.if.in[eth0]', lastvalue: '1000' },
-              { hostid: 'sample-green', name: 'interface traffic out', key_: 'net.if.out[eth0]', lastvalue: '2000' },
+              { hostid: 'sample-green', itemid: '81031', name: 'interface traffic in', key_: 'net.if.in[eth0]', lastvalue: '1000', units: 'bps' },
+              { hostid: 'sample-green', itemid: '81032', name: 'interface traffic out', key_: 'net.if.out[eth0]', lastvalue: '2000', units: 'bps' },
 
               // sample-amber metrics
               { hostid: 'sample-amber', name: 'CPU utilization', key_: 'system.cpu.util', lastvalue: '75.0' },
@@ -234,6 +234,11 @@ test('Zabbix Client & Background Sync', async (t) => {
     assert.strictEqual(metricsOk.disk, 30.2);
     assert.strictEqual(metricsOk.netIn, 1000);
     assert.strictEqual(metricsOk.netOut, 2000);
+    const { interfaceSourceScope } = await import('./zabbixConnection.js');
+    assert.match(metricsOk.interfaceAliasScope, /^[a-zA-Z0-9_-]{43}$/);
+    assert.strictEqual(metricsOk.interfaceAliasScope, interfaceSourceScope());
+    assert.strictEqual(metricsOk.interfaces[0].netIn.itemId, '81031');
+    assert.strictEqual(metricsOk.interfaces[0].netOut.itemId, '81032');
 
     const cacheWarning = await prisma.zabbixStatusCache.findUnique({ where: { hostId: 'sample-amber' } });
     assert.ok(cacheWarning);

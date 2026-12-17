@@ -1,10 +1,21 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { prisma } from '../prisma.js';
 import { connectionInfo } from './zabbixSettings.js';
 import { webEndpoint } from './zabbixTransport.js';
 
 export const connectionKey = 'zabbix.connection.v1';
 export type WebConnection = { url: string; token: string; web: true };
+
+// Identify the Zabbix endpoint without propagating its URL or token into a
+// snapshot or portable alias settings.
+export function interfaceSourceScope(connection?: WebConnection) {
+  try {
+    const url = new URL(connection?.url || process.env.ZABBIX_URL || '');
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return;
+    url.hash = '';
+    return createHash('sha256').update(url.href).digest('base64url');
+  } catch { return undefined; }
+}
 
 export function candidate(url: unknown, token: unknown): WebConnection | undefined {
   const endpoint = webEndpoint(url);

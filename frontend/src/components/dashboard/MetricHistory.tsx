@@ -1,6 +1,5 @@
-import {zoneLabel} from '../../lib/displayTime';
+import { readingTime, type ReadingTime } from './sampleTime';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
-import { taipeiTime } from '../../lib/operations';
 import { byteLikeScale } from './deviceMetricUtils';
 import css from './MetricHistory.module.css';
 
@@ -12,7 +11,7 @@ type Props = {
   outbound?: { key: string; units: string };
   device: string; hostId?: string; metric?: string;
   item: { key: string; name: string; units: string; identifier?: string }; zh: boolean; close?: () => void;
-  initialHours?: number; onHours?: (hours: number) => void; pair?: (reading: number) => string;
+  sampled?: ReadingTime; initialHours?: number; onHours?: (hours: number) => void; pair?: (reading: number) => string;
 };
 
 export function nearestPoint(points: Point[], time: number) {
@@ -64,9 +63,17 @@ function makePlot(points: Point[], units: string) {
   return { x, y, low, high, value, line, ticks, first, last };
 }
 
-const stamp = (t: number) => taipeiTime(t * 1000, true).slice(5, 10).replace('-', '/') + ' ' + taipeiTime(t * 1000);
+function TimeDetails({ times, zh }: { times: { label: string; when?: ReadingTime }[]; zh: boolean }) {
+  if (!times.some(({ when }) => when)) return null;
+  return <details className={css.timeDetails}>
+    <summary>{zh ? '完整時間' : 'Exact times'}</summary>
+    <dl>{times.map(({ label, when }) => when && <div key={label}>
+      <dt>{label}</dt><dd><time dateTime={when.iso}>{when.full}</time></dd>
+    </div>)}</dl>
+  </details>;
+}
 
-function Plot({ series, units, zh, pair }: { series: Data; units: string; zh: boolean; pair?: Props['pair'] }) {
+function Plot({ series, units, zh, pair, sampled }: { series: Data; units: string; zh: boolean; pair?: Props['pair']; sampled?: ReadingTime }) {
   const { points, network } = series;
   const { x, y, low, high, value, line, ticks, first, last } = useMemo(() => makePlot(points, units), [points, units]);
   const lines = useMemo(() => {
@@ -83,26 +90,46 @@ function Plot({ series, units, zh, pair }: { series: Data; units: string; zh: bo
   };
   const timeTicks = first === last ? [.5] : [0, .25, .5, .75, 1];
   const comparison = pair?.(reading);
+  const shortRange = last - first < 600;
+  const reference = Date.now();
+  const when = readingTime(clock, reference, shortRange);
   const samples = network && [network.incoming, network.outgoing].map((rows, i) => {
     const label = i ? (zh ? '↑ 傳送' : '↑ Out') : (zh ? '↓ 接收' : '↓ In');
     const sample = rows.length ? rows[nearestPoint(rows, clock)] : null;
-    return { label, sample, text: sample ? value(sample[1]) + (sample[0] === clock ? '' : ' · ' + stamp(sample[0])) : '—' };
+    return {
+      label, sample, text: sample ? value(sample[1]) : '—',
+      when: sample ? readingTime(sample[0], reference, shortRange) : undefined,
+    };
   });
-  const readout = [stamp(clock) + ' '+zoneLabel, samples ? samples.map(s => s.label + ' ' + s.text).join(' · ') : value(reading), comparison].filter(Boolean).join(' · ');
+  // Preserve the exact source clock for each network direction: nearest
+  // samples need not be captured at the same timestamp.
+  const readout = [when?.full, samples ? samples.map(s => [s.label, s.text,
+    s.sample?.[0] !== clock && s.when?.full].filter(Boolean).join(' ')).join(' · ') : value(reading), comparison]
+    .filter(Boolean).join(' · ');
+  const times = [
+    { label: zh ? '目前讀值' : 'Current reading', when: sampled },
+    { label: zh ? '游標' : 'Cursor', when },
+    ...(samples?.map(({ label, when }) => ({ label, when })) ?? []),
+  ];
   return <>
     <div className={css.reading}>
       {samples ? <>
-        {samples.map(({ label, text }, i) => <strong key={label} data-direction={i}>{label} {text}</strong>)}
-        <span>{stamp(clock)} {zoneLabel}</span>
+        {samples.map(({ label, text, sample, when }, i) => <div className={css.directionReading} key={label}>
+          <strong data-direction={i}>{label} {text}</strong>
+          {sample?.[0] !== clock && when && <time dateTime={when.iso}>{when.short}</time>}
+        </div>)}
       </> : <>
       <strong>{value(reading)}</strong>
       {comparison && <span>{comparison}</span>}
-      <span>{stamp(clock)} {zoneLabel}</span>
       <span className={css.jump}>
         {([[low, zh ? '最低' : 'Min'], [high, zh ? '最高' : 'Max'], [points.length - 1, zh ? '末筆' : 'Last']] as const)
           .map(([i, label]) => <button type="button" key={label} onClick={() => select(i)}>{label} {value(points[i][1])}</button>)}
       </span>
       </>}
+      {when && <div className={css.readingTime}>
+        <time dateTime={when.iso}>{when.short}</time>
+        <TimeDetails times={times} zh={zh} />
+      </div>}
     </div>
     <div className={css.chart}>
       <div className={css.axis} aria-hidden="true">
@@ -135,9 +162,10 @@ function Plot({ series, units, zh, pair }: { series: Data; units: string; zh: bo
         {samples?.map(({ sample }, i) => sample && <div key={i} className={css.cursor} data-direction={i}
           style={{left: x(sample[0])+'%', border: 0}}><b style={{top: y(sample[1])+'%'}} /></div>)}
         {timeTicks.map(r => {
-          const time = stamp(Math.round(first + (last - first) * r));
+          const time = readingTime(Math.round(first + (last - first) * r), reference, shortRange);
           return <span key={r} style={{left: r*100+'%', transform: 'translateX(-'+(r === 0 ? 0 : r === 1 ? 100 : 50)+'%)'}}>
-            {time.slice(6, last-first < 600 ? undefined : 11)}<br/>{time.slice(0,5)}
+            {time?.short.split(' ').at(-1)}
+            {time?.short.includes(' ') && <><br/>{time.short.split(' ')[0]}</>}
           </span>;
         })}
       </div>
@@ -171,7 +199,7 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
   };
 }
 
-export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, initialHours = 24, onHours }: Props) {
+export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, sampled, initialHours = 24, onHours }: Props) {
   const [hours, setHours] = useState(initialHours);
   const [data, setData] = useState<Data | null>();
   const [retry, setRetry] = useState(0);
@@ -204,6 +232,8 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
       : !data ? <p role="alert">{zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.'}
         <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
       : !data.points.length ? <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>
-      : <Plot series={data} pair={pair} zh={zh} units={outbound ? 'bps' : item.units || ''} />}
+      : <Plot series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />}
+    {sampled && !data?.points.length && <TimeDetails zh={zh}
+      times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
   </section>;
 }

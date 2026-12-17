@@ -1,3 +1,4 @@
+import { aliasPrefix, validAliasSetting } from './interfaceAliases.js';
 import { vmPrefix, validPins } from './vmPins.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -22,11 +23,15 @@ const validators = new Map<string, (value: unknown) => boolean>([
 ]);
 // Never enumerate all application settings. In particular, connection secrets
 // must stay on the destination, even when a file includes an unexpected key.
-const portable = { OR: [{ key: { in: [...validators.keys()] } }, { key: { startsWith: sources } }, {key:{ startsWith:vmPrefix }}] };
+const portable = { OR: [{ key: { in: [...validators.keys()] } }, { key: { startsWith: sources } }, {key:{ startsWith:vmPrefix }}, {key:{startsWith:aliasPrefix}}] };
 function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new RackPlacementError(reason);
 }
 function validateSetting(key: string, value: unknown) {
+  if (key.startsWith(aliasPrefix)) {
+    check(validAliasSetting(key, value), 'Unsupported or invalid interface alias setting');
+    return;
+  }
   const validate = key.startsWith(vmPrefix) && key.length>vmPrefix.length ? validPins : key.startsWith(sources) && key.length > sources.length ? validRules : validators.get(key);
   check(validate?.(value), 'Unsupported or invalid inventory setting');
 }

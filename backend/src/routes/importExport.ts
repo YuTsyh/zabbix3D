@@ -1,3 +1,4 @@
+import { aliasPrefix } from '../services/interfaceAliases.js';
 import { reconcileBags } from '../services/snackLayout.js';
 import { randomUUID } from 'node:crypto';
 import { isPose, readSnacks, snackPrefix, type Snack } from '../utils/kuai.js';
@@ -418,7 +419,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
           await tx.deviceConnection.deleteMany({});
           await tx.device.deleteMany({});
           await tx.rack.deleteMany({});
-          await tx.appSetting.deleteMany({ where:{ key:{ startsWith:snackPrefix } } });
+          await tx.appSetting.deleteMany({ where:{ OR:[{key:{ startsWith:snackPrefix }},{key:{startsWith:aliasPrefix}}] } });
           await tx.room.deleteMany({});
         }
 

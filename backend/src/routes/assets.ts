@@ -1,3 +1,4 @@
+import { clearDeviceAliases } from '../services/interfaceAliases.js';
 import { registerHistory, recordAsset, recordWire, record } from '../services/deviceHistory.js';
 import { registerVmPins, validPins, vmPinsForRooms } from '../services/vmPins.js';
 import { reconcileBags,snackLayout } from '../services/snackLayout.js';
@@ -393,6 +394,8 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/rooms/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
+      const devices = await tx.device.findMany({ where: { OR: [{ roomId: id }, { rack: { roomId: id } }] }, select: { id: true } });
+      await clearDeviceAliases(tx, devices.map(d => d.id));
       await tx.appSetting.deleteMany({ where:{ key:snackPrefix + id } });
       const removed = await tx.room.delete({ where: { id }, select: { name: true } });
       await tx.systemLog.create({ data: {
@@ -450,6 +453,8 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/racks/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
+      const devices = await tx.device.findMany({ where: { rackId: id }, select: { id: true } });
+      await clearDeviceAliases(tx, devices.map(d => d.id));
       const removed = await tx.rack.delete({ where: { id }, select: { name: true,roomId:true } });
       await reconcileBags(tx,[removed.roomId]);
       await tx.systemLog.create({ data: {
@@ -865,6 +870,7 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete('/api/devices/:id', { preHandler: requireAdmin as any }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await prisma.$transaction(async tx => {
+      await clearDeviceAliases(tx, [id]);
       const removed = await tx.device.delete({ where: { id }, select: { name: true,roomId:true } });
       await reconcileBags(tx,[removed.roomId]);
       await tx.systemLog.create({ data: {

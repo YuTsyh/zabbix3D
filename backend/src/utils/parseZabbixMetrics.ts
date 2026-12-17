@@ -42,6 +42,7 @@ export type ParsedHostMetrics = {
 export type Volume = UsageSource & { label: string; value: number; datastoreId?: string };
 
 type ItemRow = {
+  itemid?: string;
   key_?: string;
   key?: string;
   name?: string;
@@ -551,7 +552,7 @@ function diskVolumes(items: ItemRow[], candidates: Candidate[]): Volume[] {
   return list.sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 }
 
-export type NetworkReading = { key: string; units: string; value: number };
+export type NetworkReading = { key: string; units: string; value: number; itemId?: string };
 export type NetworkPort = { label: string; netIn?: NetworkReading; netOut?: NetworkReading; speed?: number };
 
 // Match by the adapter parameter (or SNMP ifIndex), never by display text or row order.
@@ -587,7 +588,7 @@ function networkPorts(items: ItemRow[]) {
     const field = direction === 'in' ? 'netIn' : 'netOut';
     const previous = pair[field];
     if (previous && (previous.units || !units) && !/ifHC(?:In|Out)Octets\./i.test(key)) continue;
-    pair[field] = { key, units, value };
+    pair[field] = { key, units, value, ...(/^\d{1,20}$/.test(row.itemid ?? '') ? { itemId: row.itemid } : {}) };
     const candidate = named?.[1] ?? name.match(/(?:network interface|interface|adapter)\s*\[([^\]]+)\]/i)?.[1];
     const label = candidate?.replace(/\(\s*\)$/, '').trim();
     const priority = direction === 'in' ? 2 : 1;

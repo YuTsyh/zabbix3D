@@ -145,6 +145,9 @@
 }
 .usageTip[data-below=true] { transform: translateX(-50%); }
 .usageTip strong { display: block; color: var(--text-primary); margin-top: 3px; font-size: .93rem; }
+.sampleStamp { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 4px;
+  font-size: .75rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sampleStamp span { color: var(--tone-warn); }
 dialog[data-wide=true]:has(> .switcher) { width: min(94vw, 864px); height: fit-content; }
 dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
 .switcher { display: flex; flex-wrap: wrap; gap: 5px; }

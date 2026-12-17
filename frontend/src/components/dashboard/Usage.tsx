@@ -8,17 +8,21 @@ import type { Metrics } from './Telemetry';
 import css from './Telemetry.module.css';
 
 import { ValueTables } from './ValueTables';
+import { InterfaceAliasControls, InterfaceName, useInterfaceAliases } from './InterfaceAliases';
 import SourceEditor, { type Field } from './SourceEditor';
 type Props = {
   onSourcesChanged?: () => void;
   metrics: Metrics; zh: boolean; compact?: boolean;
   device?: string; hostId?: string; hostName?: string;
+  interfaceAliases?: boolean;
 };
 type Source = NonNullable<Metrics['sources']>[Field];
 
 type Port = NonNullable<Metrics['interfaces']>[number];
 type Rate = NonNullable<Port['netIn']>;
 const portKey = (p: Port) => p.netIn?.key || p.netOut?.key || '';
+const aliasFor = (p: Port, aliases: ReadonlyMap<string, string>) =>
+  aliases.get(p.netIn?.key ?? '') ?? aliases.get(p.netOut?.key ?? '');
 const rateText = (s?: Rate) => s ? formatMetricDisplay(s.value, s.units) : '—';
 const traffic = (p: Port) => '↓ ' + rateText(p.netIn) + ' · ↑ ' + rateText(p.netOut);
 
@@ -52,13 +56,14 @@ function useIdlePorts(device?: string, hostId?: string, enabled = false) {
   return enabled && check?.hostId === hostId ? check : undefined;
 }
 
-function PortPicker({ ports, current, choose, zh, hidden, showAll, toggle, failed, searching }: {
-  ports: Port[]; current: Port; choose: (key: string) => void; zh: boolean;
+function PortPicker({ ports, current, choose, aliases, zh, hidden, showAll, toggle, failed, searching }: {
+  ports: Port[]; current: Port; choose: (key: string) => void; aliases: ReadonlyMap<string, string>; zh: boolean;
   hidden: number; showAll: boolean; toggle: () => void; failed?: boolean; searching: boolean;
 }) {
   const [query, search] = useState('');
   const filter = query.trim().toLowerCase();
-  const visible = ports.length <= 8 || !filter ? ports : ports.filter(p => p.label.toLowerCase().includes(filter));
+  const visible = ports.length <= 8 || !filter ? ports : ports.filter(p =>
+    p.label.toLowerCase().includes(filter) || aliasFor(p, aliases)?.toLowerCase().includes(filter));
   return <div className={css.adapters} role="group" aria-label={zh ? '網路介面' : 'Network interfaces'}>
     {(ports.length > 8 || hidden > 0 || failed || searching) && <div>
       {ports.length > 8 && <input type="search" aria-label={zh ? '搜尋網卡' : 'Find interface'} placeholder={zh ? '搜尋網卡或連接埠' : 'Find interface or port'}
@@ -77,7 +82,7 @@ function PortPicker({ ports, current, choose, zh, hidden, showAll, toggle, faile
       {visible.map(p => <button type="button" key={portKey(p)} aria-pressed={p === current}
         title={p.label + (p.speed ? ' · ' + formatMetricDisplay(p.speed,'bps') : '')}
         onClick={() => choose(portKey(p))}>
-        <b>{p.label}</b>
+        <InterfaceName original={p.label} alias={aliasFor(p, aliases)} />
         <span>↓ {rateText(p.netIn)} <i>↑ {rateText(p.netOut)}</i></span>
       </button>)}
     </div>
@@ -97,7 +102,7 @@ function capacity(value: number, source: Source, rate: boolean, zh: boolean) {
     + formatMetricDisplay(used, unit) + ' / ' + formatMetricDisplay(total, unit);
 }
 
-export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, hostId, hostName }: Props) {
+export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, hostId, hostName, interfaceAliases = false }: Props) {
   const [editing, edit] = useState<'sources' | 'tables'>();
   const [showAll, setShowAll] = useState(false);
   const [interfaceKey, choosePort] = useState('');
@@ -136,8 +141,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     const sampled = sampleTime(metrics.items?.find(item=>item.key===source?.key),zh);
     const comparison = field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
       : pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
-    const detail = sampled ? comparison + ' · ' + sampled.text : comparison;
-    return [{ field, stale: sampled?.stale, name: labels[field], key: source?.key, rate, pct, reading, detail, pair, source, units: units || '' }];
+    return [{ field, sampled, name: labels[field], key: source?.key, rate, pct, reading, comparison, pair, source, units: units || '' }];
   });
   const available = rows.filter(row => row.key);
   const incoming = available.find(row => row.field === 'netIn');
@@ -166,7 +170,14 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const channel = nic?.netIn ?? nic?.netOut;
   const direction = nic ? (nic.netIn ? 'netIn' : 'netOut') : current?.field;
   const chartKey = channel?.key || volume?.key || current?.key;
-  const nicTitle = nic && [nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
+  const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && !!nic && !!visiblePorts.length);
+  const nicKey = nic ? portKey(nic) : '';
+  const nicAlias = nic && aliasFor(nic, aliasDirectory.aliases);
+  const nicIdentity = nicKey ? aliasDirectory.identity(nicKey) : undefined;
+  const canRename = !!onSourcesChanged && !!nicIdentity;
+  const hasPortPicker = ports.length > 1;
+  const showAliasHeader = canRename || (!hasPortPicker && !!nicAlias);
+  const nicTitle = nic && [(showAliasHeader || nicAlias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
     nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
   const defaultVolume = volumes.find(v => v.key === disk?.key);
   const diskLabel = (volume ?? defaultVolume)?.label;
@@ -191,7 +202,8 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   return <>
     {!available.length && configure}
     {rows.length > 0 && <span className={css.usage} data-compact={compact}>
-      {rows.map(({ field, name, key, reading, detail, pct, rate, stale }) => {
+      {rows.map(({ field, name, key, reading, comparison, pct, rate, sampled }) => {
+        const stale = sampled?.stale;
         const Wrapper = rate ? 'small' : 'span';
         const content = <>
           {rate ? (field === 'netIn' ? '↓' : '↑') : name} <b>{reading}{stale && ' ◷'}</b>
@@ -201,7 +213,8 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </>;
         return <Wrapper key={field} data-stale={stale || undefined}>
           {device && hostId && key ? <button type="button" data-usage={field} aria-haspopup="dialog"
-            aria-label={[name, reading, detail, zh ? '查看趨勢' : 'View trend'].join(' · ')}
+            aria-label={[name, reading, reading === comparison ? '' : comparison, sampled?.warning,
+              sampled && sampled.label + ' ' + sampled.full, zh ? '查看趨勢' : 'View trend'].filter(Boolean).join(' · ')}
             onPointerEnter={e => { if (e.pointerType !== 'touch') reveal(e.currentTarget, field); }}
             onPointerLeave={() => show(undefined)}
             onFocus={e => { if (e.currentTarget.matches(':focus-visible')) reveal(e.currentTarget, field); }}
@@ -215,7 +228,11 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     {tip && hint && !current && createPortal(
       <div className={css.usageTip} role="tooltip" style={{ left: tip.left, top: tip.top }} data-below={tip.below}>
         <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (zh ? '忙碌率' : 'Busy time') : hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
-        <strong>{hint.detail}</strong>
+        <strong>{hint.comparison}</strong>
+        {hint.sampled && <div className={css.sampleStamp}>
+          <time dateTime={hint.sampled.iso}>{hint.sampled.label} {hint.sampled.short}</time>
+          {hint.sampled.warning && <span>{hint.sampled.warning}</span>}
+        </div>}
       </div>, document.body)}
     {current?.key && device && hostId && createPortal(
       <OrderDialog wide tools={configure} title={(hostName || hostId) + (zh ? ' · 趨勢' : ' · Trends')} close={() => select(undefined)}>
@@ -237,17 +254,26 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
             </button>;
           })}
         </div>}
-        {nic && ports.length > 1 && <PortPicker ports={visiblePorts} current={nic} zh={zh} choose={choosePort}
+        {nic && ports.length > 1 && <PortPicker ports={visiblePorts} current={nic} zh={zh} choose={choosePort} aliases={aliasDirectory.aliases}
           hidden={ports.length-activePorts.length} showAll={showAll} failed={check?.failed} searching={checkIdle && !check}
           toggle={() => { choosePort(portKey(nic)); setShowAll(!showAll); }} />}
+        {nic && !!visiblePorts.length && showAliasHeader && <InterfaceAliasControls
+          key={JSON.stringify([device, hostId, nicKey, nicIdentity])} original={nic.label} alias={nicAlias}
+          identity={nicIdentity} canEdit={canRename} saving={aliasDirectory.saving} zh={zh}
+          showName={!hasPortPicker} refresh={aliasDirectory.retry}
+          save={(identity, next) => aliasDirectory.save(nicKey, identity, next)} />}
+        {aliasDirectory.failed && !!onSourcesChanged && <small role="status">
+          {zh ? '無法載入介面別名。' : 'Interface aliases could not be loaded.'}{' '}
+          <button type="button" onClick={aliasDirectory.retry}>{zh ? '重試' : 'Retry'}</button>
+        </small>}
         {(!nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
           device={device} hostId={hostId} metric={direction} zh={zh} initialHours={hours} onHours={setHours}
-          outbound={network} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
+          outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
           item={{ key: chartKey || current.key,
             identifier: current.field === 'disk' ? (volume ?? defaultVolume)?.datastoreId : undefined,
             name: nicTitle || (network ? (zh ? '網路收發' : 'Network traffic')
             : title + (zh ? ' 現值 · ' : ' now · ') +
-              (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.detail)),
+              (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.comparison)),
             units: channel?.units || current.units }} />}
         {!network && !nic && (volume || current.source)?.total && <small>{zh ? '用量對照採用目前的容量或頻寬。' : 'Usage is compared with current capacity or link speed.'}</small>}
         {!!metrics.unavailable?.length && <small role="status">{zh ? '部分自訂來源無資料，暫時採用預設值。' : 'Some custom items are unavailable. Using defaults where available.'}</small>}

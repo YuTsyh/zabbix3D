@@ -49,3 +49,17 @@
 .trend .reading strong[data-direction] { font-size: .96rem; display: inline-flex; align-items: center; gap: 6px; }
 .reading strong[data-direction]::before { content: ''; width: 18px; border-top: 2px solid; }
 .reading strong[data-direction="1"]::before { border-top-style: dashed; }
+
+.directionReading { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.readingTime { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.readingTime time, .directionReading time, .timeDetails {
+  font-size: .75rem; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+}
+.timeDetails { min-width: 0; }
+.timeDetails summary { min-height: 24px; line-height: 24px; cursor: pointer; color: var(--text-secondary); }
+.timeDetails summary:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
+.timeDetails[open] { flex: 1 0 100%; }
+.timeDetails dl { margin: 4px 0 0; padding-inline-start: 10px; }
+.timeDetails dl > div { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.timeDetails dt { font-weight: 600; }
+.timeDetails dd { margin: 0; }

@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { loadConnection, type WebConnection } from '../services/zabbixConnection.js';
+import { interfaceSourceScope, loadConnection, type WebConnection } from '../services/zabbixConnection.js';
 import { metricMap, defaults, loadOptions, type Options } from '../services/zabbixSettings.js';
 import fp from 'fastify-plugin';
 import { ZabbixClient } from '../services/zabbix.js';
@@ -74,6 +74,7 @@ async function runSync(options: Options, connection?: WebConnection) {
   };
   try {
     const client = new ZabbixClient({ ...connection, timeoutMs: options.timeoutMs });
+    const aliasScope = interfaceSourceScope(connection);
 
     const devices = await prisma.device.findMany({
       where: { zabbixHostId: { not: null } },
@@ -214,7 +215,7 @@ async function runSync(options: Options, connection?: WebConnection) {
       const status = severity >= 4 ? 'CRITICAL' : severity >= 2 ? 'WARNING'
         : monitoringIssue ? 'UNKNOWN' : 'OK';
       const metricsPayload = {
-        monitoringIssue, ...summary,
+        monitoringIssue, ...summary, interfaceAliasScope: aliasScope,
         problems: hostProblems,
         items: rawItems,
         /** All items returned for this host before usability filter */

@@ -65,6 +65,14 @@ aggregate score. Set `TWIN_STRESS_REPEATS=1` with `TWIN_STRESS_EVIDENCE_DIR=.run
 for a separate PNG capture pass; do not time that capture as a comparison. Keep
 reports and temporary screenshots outside the tracked tree.
 
+### Switch aliases and time presentation
+
+After building, run `node frontend/e2e/operator-clarity.mjs` against a new
+disconnected Demo Lab. It checks authorized rename / restore, original label
+and metric key retention, a real read-only session, persisted values, and exact
+history timestamps on desktop and in touch mode. Set `TWIN_EVIDENCE_DIR` to
+retain original PNGs and their checkpoint manifest.
+
 ## Where to look
 
 | Path | Responsibility |

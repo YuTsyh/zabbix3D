@@ -253,6 +253,112 @@ test('Asset REST APIs', async (t) => {
     }
   });
 
+  await t.test('Switch aliases are local, validated and scoped by device, Zabbix source and counter identity', async () => {
+    const { interfaceSourceScope } = await import('../services/zabbixConnection.js');
+    const { parseZabbixItemsToMetrics } = await import('../utils/parseZabbixMetrics.js');
+    const { aliasPrefix } = await import('../services/interfaceAliases.js');
+    const model = await prisma.assetModel.create({data:{name:'Switch alias fixture',type:'SWITCH',heightU:1}});
+    const room = await prisma.room.create({data:{name:'Alias lab',width:8,depth:5,height:3}});
+    const rack = await prisma.rack.create({data:{roomId:room.id,name:'Alias rack',x:3,y:2}});
+    const host='70061';
+    const demo='demo:switch-a';
+    const bind=host+','+demo;
+    const one=await prisma.device.create({data:{name:'Alias switch A',assetModelId:model.id,rackId:rack.id,uPosition:1,zabbixHostId:bind}});
+    const two=await prisma.device.create({data:{name:'Alias switch B',assetModelId:model.id,rackId:rack.id,uPosition:2,zabbixHostId:bind}});
+    const server=await prisma.device.findFirstOrThrow({where:{id:{notIn:[one.id,two.id]}}});
+    const siteA={url:'https://fixture-a.example.invalid/zabbix/api_jsonrpc.php',token:'sample-a',web:true} as const;
+    const siteB={url:'https://fixture-b.example.invalid/zabbix/api_jsonrpc.php',token:'sample-b',web:true} as const;
+    const rx='net.if.in[ifHCInOctets.8]', tx='net.if.out[ifHCOutOctets.8]';
+    const liveCache=(scope:string|undefined, item='5001', label='eth 1/1/8', txValue=true)=>{
+      const rows=[
+        {key_:rx,itemid:item, name:'Interface '+label+': Bits received',units:'bps',lastvalue:'23'},
+        ...(txValue ? [{key_:tx,itemid:String(Number(item)+1),name:'Interface '+label+': Bits sent',units:'bps',lastvalue:'18'}] : []),
+      ];
+      const metrics = JSON.stringify({...parseZabbixItemsToMetrics(rows),interfaceAliasScope:scope});
+      return prisma.zabbixStatusCache.upsert({where:{hostId:host},create:{hostId:host,status:'OK',metrics},update:{metrics}});
+    };
+    const url=(id:string)=>'/api/devices/'+id+'/interface-aliases';
+    const get=(id=one.id, source=host, cookie=viewerCookie)=>app.inject({url:url(id)+'?hostId='+source,headers:{cookie}});
+    const set=(identity:string, alias:unknown, options:{id?:string; host?:string; key?:string; cookie?:string}={})=>
+      app.inject({method:'PATCH',url:url(options.id??one.id),headers:{cookie:options.cookie??adminCookie},
+        payload:{hostId:options.host??host,key:options.key??rx,identity,alias}});
+    const backup=async()=> (await app.inject({url:'/api/export/json',headers:{cookie:adminCookie}})).json();
+    try {
+      app.monitoring.set(siteA);
+      await liveCache(undefined);
+      assert.deepEqual((await get()).json(),{aliases:{},interfaceIds:{},editable:false});
+      const original=await liveCache(interfaceSourceScope(siteA));
+      const initial=await get();
+      assert.equal(initial.statusCode,200);
+      const key=initial.json().interfaceIds[rx];
+      assert.match(key,/^[a-zA-Z0-9_-]{43}$/);
+      assert.equal(initial.json().interfaceIds[tx],key);
+      assert.equal((await set(key,'Blocked',{cookie:viewerCookie})).statusCode,403);
+      assert.equal((await set(key,'x'.repeat(49))).statusCode,400);
+      assert.equal((await set(key,'line\nbreak')).statusCode,400);
+      assert.equal((await set(key,'Server',{id:server.id})).statusCode,404);
+      assert.equal((await set(key,'Unknown',{host:'70062'})).statusCode,404);
+      assert.equal((await set(key,'Other device',{id:two.id})).statusCode,409);
+      const saved=await set(key,'  核心上聯  ',{key:tx});
+      assert.equal(saved.statusCode,200,saved.body);
+      assert.deepEqual(saved.json().aliases,{[rx]:'核心上聯',[tx]:'核心上聯'});
+      assert.deepEqual((await get()).json().aliases,saved.json().aliases);
+      assert.deepEqual((await get(two.id)).json().aliases,{});
+      assert.equal((await prisma.zabbixStatusCache.findUniqueOrThrow({where:{hostId:host}})).metrics,original.metrics);
+
+      await liveCache(interfaceSourceScope(siteA),'5001','new original label',false);
+      assert.deepEqual((await get()).json().aliases,{[rx]:'核心上聯'});
+      await liveCache(interfaceSourceScope(siteA),'5001','new original label');
+      assert.equal((await get()).json().interfaceIds[rx],key);
+      app.monitoring.set(siteB);
+      assert.deepEqual((await get()).json(),{aliases:{},interfaceIds:{},editable:false});
+      assert.equal((await set(key,'Wrong site')).statusCode,409);
+      await liveCache(interfaceSourceScope(siteB));
+      assert.deepEqual((await get()).json().aliases,{});
+      assert.notEqual((await get()).json().interfaceIds[rx],key);
+      app.monitoring.set(siteA);
+      await liveCache(interfaceSourceScope(siteA),'5011');
+      assert.deepEqual((await get()).json().aliases,{});
+      assert.equal((await set(key,'Rediscovered port')).statusCode,409);
+      await liveCache(interfaceSourceScope(siteA));
+      assert.equal((await get()).json().aliases[tx],'核心上聯');
+
+      const demoMetric='net.if.in[eth0]';
+      await prisma.zabbixStatusCache.create({data:{hostId:demo,status:'OK',metrics:'{}'}});
+      const sample=await get(one.id,demo);
+      assert.equal(sample.json().editable,true);
+      const demoSaved=await set(sample.json().interfaceIds[demoMetric],'示範上聯',{host:demo,key:demoMetric});
+      assert.equal(demoSaved.statusCode,200,demoSaved.body);
+      assert.equal(demoSaved.json().aliases[demoMetric],'示範上聯');
+
+      const snap=await backup();
+      assert.equal(snap.settings.filter((setting:any)=>setting.key.startsWith(aliasPrefix)).length,2);
+      assert.equal(JSON.stringify(snap).includes(siteA.url),false);
+      assert.equal((await set(key,null)).statusCode,200);
+      assert.deepEqual((await get()).json().aliases,{});
+      const restore=await app.inject({method:'POST',url:'/api/import/json',headers:{cookie:adminCookie},
+        payload:{...snap,mode:'replace'}});
+      assert.equal(restore.statusCode,200,restore.body);
+      assert.equal(restore.json().imported.verified,true);
+      assert.equal((await backup()).checksum,snap.checksum);
+      assert.equal((await get()).json().aliases[rx],'核心上聯');
+      assert.equal((await get(one.id,demo)).json().aliases[demoMetric],'示範上聯');
+
+      await prisma.device.update({where:{id:one.id},data:{zabbixHostId:demo}});
+      assert.deepEqual((await get()).json(),{aliases:{},interfaceIds:{},editable:false});
+      assert.equal((await set(key,null)).statusCode,404);
+      const deleted=await app.inject({method:'DELETE',url:'/api/racks/'+rack.id,headers:{cookie:adminCookie}});
+      assert.equal(deleted.statusCode,200,deleted.body);
+      assert.equal(await prisma.appSetting.count({where:{key:{startsWith:aliasPrefix}}}),0);
+    } finally {
+      app.monitoring.set(undefined);
+      await prisma.appSetting.deleteMany({where:{key:{startsWith:aliasPrefix}}});
+      await prisma.zabbixStatusCache.deleteMany({where:{hostId:{in:[host,demo]}}});
+      await prisma.room.deleteMany({where:{id:room.id}});
+      await prisma.assetModel.deleteMany({where:{id:model.id}});
+    }
+  });
+
   await t.test('Authentication check - blocks unauthenticated requests', async () => {
     const res = await app.inject({
       method: 'GET',

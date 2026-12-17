@@ -373,7 +373,8 @@ export default function DeviceInfoPanel({
         : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={incident}
             pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
       {metrics && <div data-tour="info-metrics">
-        <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
+        <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id}
+          interfaceAliases={!readOnly && selectedDevice.assetModel.type === 'SWITCH'} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
         {renderUpsMetrics(selectedDevice, t)}
       </div>}
       {metrics && <div data-tour="info-alerts" tabIndex={-1}>

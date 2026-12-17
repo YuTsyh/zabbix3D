@@ -1,3 +1,4 @@
+import { registerInterfaceAliases } from '../services/interfaceAliases.js';
 import {siteLinks,browserEndpoint} from '../services/siteLinks.js';
 import { parseZabbixItemsToMetrics, usageReading, type NetworkPort, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
@@ -21,6 +22,7 @@ function probeFailure(error: unknown) {
 
 export default async function statusRoutes(app: FastifyInstance) {
 
+  registerInterfaceAliases(app);
   const access = { preHandler: requireAdmin };
   const monitoring = () => new ZabbixClient({ ...app.monitoring.get(), timeoutMs: app.syncOptions().timeoutMs });
   app.post('/api/admin/zabbix/diagnose', access, async (_, reply) => {

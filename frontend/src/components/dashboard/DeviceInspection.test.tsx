@@ -18,13 +18,13 @@ it('exposes exact Taipei times, keyboard navigation, extrema and a single flat r
   vi.stubGlobal('fetch', fetcher);
   render(<MetricHistory device="demo" zh item={{ name: 'Traffic', key: 'in', units: 'bps' }} close={() => {}} />);
   const plot = await screen.findByRole('slider');
-  expect(plot).toHaveAttribute('aria-valuetext', '01/01 08:03:10 UTC+8 · 1 Kbps');
+  expect(plot).toHaveAttribute('aria-valuetext', '1970-01-01 08:03:10 UTC+8 · 1 Kbps');
   fireEvent.keyDown(plot, { key: 'Home' });
   expect(plot).toHaveAttribute('aria-valuenow', '1');
   fireEvent.click(screen.getByRole('button', { name: /最高/ }));
-  expect(plot).toHaveAttribute('aria-valuetext', '01/01 08:00:45 UTC+8 · 2.1 Kbps');
+  expect(plot).toHaveAttribute('aria-valuetext', '1970-01-01 08:00:45 UTC+8 · 2.1 Kbps');
   fireEvent.click(screen.getByRole('button', { name: '1h' }));
-  expect(await screen.findByRole('slider')).toHaveAttribute('aria-valuetext', '01/01 08:01:30 UTC+8 · 0 bps');
+  expect(await screen.findByRole('slider')).toHaveAttribute('aria-valuetext', '1970-01-01 08:01:30 UTC+8 · 0 bps');
 });
 
 it('orients supply by port role even when recorded in reverse and separates network peers', () => {

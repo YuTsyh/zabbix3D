@@ -49,6 +49,25 @@ Saving these options updates SQLite and the schedule. **Defaults** loads a draft
 
 For a single host or VM, open a trend and use the source editor to search for metrics, select a volume or interface, build a custom readings table or restore automatic selection. The 1h, 24h and 7d charts use up to 12,000 recent history samples. Demo charts use simulated data. Display times default to Taipei (UTC+8). Set `VITE_TIME_ZONE` before building, or use **Views → Display time zone** for this browser. Calendar dates on contracts stay fixed.
 
+### Switch labels and sample times
+
+Open a monitored switch, then its network trend. The administrator can rename the
+selected interface or restore its original label. The original Zabbix name stays
+visible under the alias. The alias is local to this device, linked host and monitoring
+source. It does not rename the interface in Zabbix, alter wiring, or change history keys.
+Viewers see the same names without edit controls.
+
+If renaming is unavailable after an upgrade, wait for a successful sync of the
+current Zabbix connection. A port that cannot be identified without ambiguity is
+left uneditable. If the interface is replaced while editing, reload the displayed
+interface before trying again. A v3 replacement restore preserves aliases for the
+same source and item identities; imports do not guess a match on a different server.
+
+Metric hover and trend details show a compact sample time in the display time zone.
+Open **Exact times** in the trend when seconds, date or time zone matter. Received
+and sent samples can have distinct timestamps; time formatting does not change
+what was collected or whether it is stale.
+
 ## Import hosts
 
 - Filter by host group, tag, name, DNS or IP. **Select by CSV** accepts UTF-8 files up to 1 MB with one host per row. Include one or more headers named `hostid`, `host` (technical name), `name` (display name) or `ip`. Identifiers on a row must agree. Matching runs in the browser.
@@ -63,7 +82,7 @@ Export the destination before importing. Use the administrator export to get a v
 | --- | --- |
 | Rooms, racks, models, asset IDs, timestamps, placement, port layout and connections | External GLB files. The backup stores their paths. |
 | Device notes, contracts, reminder days, inspection order, snack positions and orientations | Users, password hashes, system logs and bug reports |
-| Zabbix bindings, pinned metrics, sync options, mappings, per-host rules, VM pins, tables and guide edits | API credentials, encryption and signing keys, monitoring cache and browser preferences |
+| Zabbix bindings, pinned metrics, sync options, mappings, per-host rules, VM pins, local interface aliases, tables and guide edits | API credentials, encryption and signing keys, monitoring cache and browser preferences |
 
 **Replace** writes the complete inventory and portable settings in one transaction. The server checks a SHA-256 checksum on input and reads back the stored inventory before commit. Differences cause a rollback. A checksum detects changes, but cannot establish who created a file. Import only backups from trusted sources.
 
@@ -113,7 +132,7 @@ For multiple servers use separate instances, each with its own Zabbix connection
 - VM pin changes are shared. Previously local pins become shared on the next edit if no saved list exists. Replacement restore previews additions, changes and removals for v3 backups. Refresh the preview if inventory changed while reviewing it.
 - **Rack capacity** counts occupied units and recorded ports, the largest contiguous opening, alerting devices and contracts due. Port counts describe cabling, not watts or link utilization. **Device history** shows administrators up to 50 recent changes recorded since installation. Bulk imports are logged separately.
 - The 2D impact view lists peers shared by multiple alerting devices. It cannot verify routing, failover or the cause of an incident.
-- To repeat the synthetic 50-rack, 1,000-device, 2,000-cable check, run `npm test --prefix frontend -- largeRoom.test.ts`. The reported median measures label visibility only.
+- To repeat the signed-in synthetic 50-rack, 1,000-device, 2,000-cable check, use the [dense-room browser acceptance](../CONTRIBUTING.md#dense-room-and-topology). The unit-test fixture separately measures label visibility only.
 
 ## Container releases
 
