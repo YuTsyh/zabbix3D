@@ -1,3 +1,4 @@
+import { useNameplate } from './scene/NameplateLayout';
 import { useHardware } from './scene/hardware';
 import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
 import { ConnectedPorts, SocketPanel } from './scene/SocketPanel';
@@ -15,20 +16,11 @@ const U_HEIGHT = 0.05; // 5cm per U slot
 /** Base clearance from chassis front face (before yaw compensation) */
 const LABEL_FRONT_GAP_RACK = 0.02;
 const LABEL_FRONT_GAP_FLOOR = 0.018;
-/** Max yaw from device front toward camera (radians) */
-const LABEL_MAX_YAW = (30 * Math.PI) / 180;
-/** Extra air so glyphs clear the front face after yaw */
-const LABEL_FACE_EPS = 0.012;
-/** Hide nameplates beyond this distance (meters) to protect GPU */
-const LABEL_MAX_DISTANCE = 28;
-
 // Pre-allocate temporary ThreeJS objects to avoid garbage collection overhead
 const _box = new THREE.Box3();
 const _size = new THREE.Vector3();
 const _dragHit = new THREE.Vector3();
 const _planeNormal = new THREE.Vector3();
-const _labelCamLocal = new THREE.Vector3();
-const _labelWorldPos = new THREE.Vector3();
 /** Light glass tint — dark gray looked "black", not transparent */
 const _ghostGlass = new THREE.Color('#b8c5d4');
 
@@ -336,7 +328,7 @@ function createNameplateTexture(name: string): { texture: THREE.CanvasTexture; a
 }
 
 /**
- * Device name plate: near front face, yaws toward camera (±30° max).
+ * Device name plate anchored to the chassis, sized by the shared layout.
  * CanvasTexture plane (cheap) with Roboto + SDF-like outline to match former Text look.
  */
 function DeviceNameLabel({
@@ -346,17 +338,19 @@ function DeviceNameLabel({
   isSelected,
   isDimmed,
   fontSize,
+  priority,
   maxWidth = .68,
 }: {
   name: string;
   isSelected: boolean;
   isDimmed: boolean;
   fontSize: number;
+  priority: number;
   maxWidth?: number;
   alert: boolean;
   light: boolean;
 }) {
-  const yawRef = useRef<THREE.Group>(null);
+  const plateRef = useRef<THREE.Group>(null);
   const fill = light
     ? alert ? '#591684' : isSelected ? '#005a71' : '#102639'
     : alert ? '#e0a6ff' : isSelected ? '#a5f3fc' : '#e2ecf6';
@@ -375,61 +369,20 @@ function DeviceNameLabel({
     };
   }, []);
 
-  const { texture, halfTextW, planeH, planeW } = useMemo(() => {
-    const built = createNameplateTexture(name);
-    // Keep tall devices from dominating the row and leave padding around 1U labels.
-    const h = Math.min(.082, fontSize * 1.4);
-    const w = Math.min(maxWidth, h * built.aspect);
-    return {
-      texture: built.texture,
-      halfTextW: w / 2,
-      planeH: Math.min(h, 1.25 * w / built.aspect),
-      planeW: w,
-    };
-    // fontGen forces rebuild after Roboto loads
-  }, [name, fontSize, fontGen, maxWidth]);
-
-  useEffect(() => {
-    return () => {
-      texture.dispose();
-    };
-  }, [texture]);
-
-  useFrame(({ camera }) => {
-    const g = yawRef.current;
-    const parent = g?.parent;
-    if (!g || !parent) return;
-
-    // Distance cull — keep GPU load bounded in large rooms
-    parent.getWorldPosition(_labelWorldPos);
-    if (camera.position.distanceToSquared(_labelWorldPos) > LABEL_MAX_DISTANCE * LABEL_MAX_DISTANCE) {
-      g.visible = false;
-      return;
-    }
-    g.visible = true;
-
-    // Camera in front-face local space (+Z = device front)
-    parent.worldToLocal(_labelCamLocal.copy(camera.position));
-    const rawYaw = Math.atan2(_labelCamLocal.x, _labelCamLocal.z);
-    // Limit forward travel so long names stay aligned with their own rack unit.
-    const maxYaw = Math.min(LABEL_MAX_YAW, .008 / halfTextW);
-    const yaw = THREE.MathUtils.clamp(rawYaw, -maxYaw, maxYaw);
-    // Keep both left/right edges of the rotated plate at z >= 0 in parent space
-    const clearZ = halfTextW * Math.abs(Math.tan(yaw)) + LABEL_FACE_EPS;
-    g.rotation.set(0, yaw, 0);
-    g.position.set(0, 0, clearZ);
-  });
+  const { texture, aspect } = useMemo(() => createNameplateTexture(name), [name,fontGen]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useNameplate(plateRef,aspect,maxWidth,Math.min(.09,fontSize*1.5),priority);
 
   return (
-    <group ref={yawRef}>
+    <group ref={plateRef}>
       <mesh
-        renderOrder={isSelected ? 30 : 20}
-        frustumCulled
+        renderOrder={20+priority}
+        frustumCulled={false}
         // Labels are visual only — do not steal raycasts from the chassis
         // (missed chassis + floor pointerUp was clearing selection / connect mode).
         raycast={() => null}
       >
-        <planeGeometry args={[planeW, planeH]} />
+        <planeGeometry args={[1,1]} />
         <shaderMaterial
           uniforms={{
             mask: { value:texture }, ink:{ value:new THREE.Color(fill) },
@@ -437,7 +390,15 @@ function DeviceNameLabel({
             alpha:{ value:isDimmed ? .8 : .98 },
           }}
           vertexShader={`varying vec2 tex;
-            void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`}
+            void main(){
+              tex=uv;
+              vec4 center=modelViewMatrix[3];
+              center.xy+=position.xy*vec2(length(modelViewMatrix[0].xyz),length(modelViewMatrix[1].xyz));
+              gl_Position=projectionMatrix*center;
+              center.z+=length(modelViewMatrix[2].xyz);
+              vec4 biased=projectionMatrix*center;
+              gl_Position.z=biased.z/biased.w*gl_Position.w;
+            }`}
           fragmentShader={`uniform sampler2D mask;
             uniform vec3 ink, rim;
             uniform float alpha;
@@ -778,8 +739,7 @@ export default function Device3D({
       )}
 
       {/*
-        3D Text labels: base at chassis front; yaw ±30° with dynamic +Z clearance
-        so rotated glyphs do not clip into the mesh (no need to always pull far out).
+        3D Text labels: base at chassis front; screen-facing with a depth bias for oblique views.
       */}
       {showLabel && (
         <group
@@ -793,6 +753,8 @@ export default function Device3D({
             name={remaining === null ? device.name : `${device.name} · ${remaining > 0 ? `Exp ${remaining}d` : remaining === 0 ? 'Exp today' : `Late ${-remaining}d`}`}
             alert={remaining !== null}
             light={lightLabel}
+            priority={hover ? 6 : isSelected ? 5 : status==='CRITICAL' ? 3 :
+              status==='WARNING' ? 2 : remaining!==null ? 1 : isDimmed ? -1 : 0}
             isSelected={isSelected}
             isDimmed={isDimmed}
             maxWidth={labelWidth}

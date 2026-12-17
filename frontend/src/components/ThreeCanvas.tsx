@@ -1,6 +1,8 @@
-import { packet } from '../../../backend/src/utils/kuai';
-import { KuaiBag } from './scene/KuaiBag';
-import { SnackEditor, visibleSnacks, type SnackScene } from './scene/SnackEditor';
+import { bodyOf } from '../../../backend/src/utils/kuai';
+import { NameplateLayout } from './scene/NameplateLayout';
+import { SnackLayer } from './scene/KuaiBag';
+import { visibleSnacks } from './scene/snackMotion';
+import { SnackEditor, type SnackScene } from './scene/SnackEditor';
 import { useTheme } from '../context/ThemeContext';
 import { hasDuplexFace, occupiedPorts, worldPort } from '../lib/devicePorts';
 import { PortOccupancy } from './scene/SocketPanel';
@@ -103,7 +105,7 @@ export default function ThreeCanvas({
   const snackScene = useRef<SnackScene|null>(null);
   const preview = useRef<THREE.Group|null>(null);
   const [editBag,setEditBag] = useState<string|null>(null);
-  const placing = !!snackRefresh && editBag !== null;
+  const projectBags = useRef<((camera:THREE.Camera)=>void)|null>(null);
   const bags = useMemo(()=>visibleSnacks(room),[room]);
   useEffect(()=>setEditBag(null),[room.id,!!snackRefresh]);
   /** Track pointer movement so orbit-drag does not clear selection. */
@@ -249,7 +251,7 @@ export default function ThreeCanvas({
     if (!selectedId || !deviceConnections.length) return [];
     const obstacles = collectCableObstacles({
       racks: room.racks,
-      devices: [...room.devices ?? [], ...bags.map(bag => ({...bag,...packet}))],
+      devices: [...(room.devices ?? []), ...bags.map(bag => ({...bag,...bodyOf(bag)}))],
     });
     const endpoints = deviceConnections.flatMap(conn => {
       const forward = conn.sourceDeviceId === selectedId;
@@ -400,12 +402,8 @@ export default function ThreeCanvas({
       >
         <color attach="background" args={[light ? '#dae7f2' : '#091321']} />
         <RoomLighting light={light} />
-        {bags.map(bag=><group key={bag.id} visible={!placing || editBag!==bag.id}>
-          <KuaiBag pose={bag}/>
-        </group>)}
-        {placing && <group ref={preview} visible={false}>
-          <KuaiBag pose={{x:0,y:0,z:0,rotation:0}} preview/>
-        </group>}
+        {(bags.length>0 || editBag!==null || !!room.snacks?.items.length) &&
+          <SnackLayer bags={bags} selected={editBag} preview={preview} project={projectBags}/>}
         <RoomWalls light={light} width={room.width} depth={room.depth} height={room.height || 3} />
 
         <mesh
@@ -440,6 +438,7 @@ export default function ThreeCanvas({
           sceneKey={room.id}
         />
 
+        <NameplateLayout>
         <PortOccupancy.Provider value={occupancy}>
           {room.racks.map((rack) => (
             <Rack3D
@@ -483,6 +482,7 @@ export default function ThreeCanvas({
           })}
 
         </PortOccupancy.Provider>
+        </NameplateLayout>
 
         {/* Preview all ports on the selected device — kind colors, live links green */}
         {showPorts && !focusedRun && selectedDevice && (() => {
@@ -536,7 +536,7 @@ export default function ThreeCanvas({
           </group>;
         })}
       </Canvas>
-      {snackRefresh && <SnackEditor key={room.id} room={room} scene={snackScene} preview={preview}
+      {snackRefresh && <SnackEditor key={room.id} room={room} scene={snackScene} preview={preview} project={projectBags}
         refresh={snackRefresh} editing={editBag} setEditing={setEditBag}/> }
     </div>
   );

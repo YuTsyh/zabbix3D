@@ -62,7 +62,11 @@ test('Asset REST APIs', async (t) => {
 
   await t.test('Room snacks are shared, collision checked, versioned and admin-only', async () => {
     const room=await prisma.room.create({data:{name:'Snack test',width:4,depth:4,height:3}});
-    await prisma.rack.create({data:{roomId:room.id,name:'Test rack',x:2,y:2,rotation:45}});
+    const rack=await prisma.rack.create({data:{roomId:room.id,name:'Test rack',x:2,y:2,rotation:45}});
+    const model=await prisma.assetModel.create({data:{name:'Test snack 2U',heightU:2,type:'SERVER'}});
+    for(const uPosition of [1,4]) await prisma.device.create({data:{
+      rackId:rack.id,assetModelId:model.id,uPosition,name:'Test server '+uPosition
+    }});
     const place=(cookie:string,body:object)=>app.inject({method:'PUT',url:'/api/rooms/'+room.id+'/snacks',headers:{cookie},payload:body});
     const pose={x:2,y:2,z:2.192,rotation:45};
     const request={revision:'',pose};
@@ -84,8 +88,21 @@ test('Asset REST APIs', async (t) => {
     assert.equal(moved.statusCode,200);
     const remove=await place(adminCookie,{revision:moved.json().revision,id,pose:null});
     assert.deepEqual(remove.json().items,[]);
+    const empty=remove.json().revision;
+    for(const z of [.003,.053,.101,.153,.203]){
+      const denied=await place(adminCookie,{revision:empty,pose:{...pose,flat:true,z}});
+      assert.equal(denied.statusCode,409);
+    }
+    const flat={...pose,flat:true,z:.103};
+    const slot=await place(adminCookie,{revision:empty,pose:flat});
+    assert.equal(slot.statusCode,200);
+    assert.equal(slot.json().items[0].flat,true);
+    assert.equal((await place(adminCookie,{revision:slot.json().revision,pose:flat})).statusCode,409);
+    const snapshot=await app.inject({url:'/api/export/json',headers:{cookie:adminCookie}});
+    assert.equal(snapshot.json().rooms.find((r:any)=>r.id===room.id).snacks[0].flat,true);
     await app.inject({method:'DELETE',url:'/api/rooms/'+room.id,headers:{cookie:adminCookie}});
     assert.equal(await prisma.appSetting.findUnique({where:{key:'room.snacks.'+room.id}}),null);
+    await prisma.assetModel.delete({where:{id:model.id}});
   });
 
   await t.test('Authentication check - blocks unauthenticated requests', async () => {

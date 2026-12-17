@@ -314,7 +314,7 @@ export default async function assetRoutes(app: FastifyInstance) {
     const key = snackPrefix + req.params.id;
     const result = await prisma.$transaction(async tx => {
       const room = await tx.room.findUnique({ where:{ id:req.params.id }, include:{
-        racks:{ include:{ devices:{ select:{ id:true } } } },
+        racks:{ include:{ devices:{ select:{ uPosition:true, assetModel:{ select:{ heightU:true } } } } } },
         devices:{ where:{ rackId:null }, include:{ assetModel:true } },
       } });
       if (!room) return 'missing';
@@ -324,7 +324,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       if (isPose(input.pose)) {
         if (!fits(room,roomSolids(room),items,input.pose)) return 'collision';
         const { x,y,z,rotation } = input.pose;
-        items.push({ id:input.id ?? randomUUID(), x,y,z,rotation });
+        items.push({ id:input.id ?? randomUUID(), x,y,z,rotation, ...(input.pose.flat ? {flat:true} : {}) });
       }
       const next = { revision:randomUUID(), items };
       const value = JSON.stringify(next);

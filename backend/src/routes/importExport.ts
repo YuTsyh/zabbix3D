@@ -722,7 +722,7 @@ export default async function importExportRoutes(app: FastifyInstance) {
               if (!isPose(bag) || typeof bag.id !== 'string' || !bag.id || bag.id.length > 64)
                 throw new RackPlacementError('invalid snack placement');
               const {id,x,y,z,rotation} = bag;
-              merged.set(id,{id,x,y,z,rotation});
+              merged.set(id,{id,x,y,z,rotation,...(bag.flat ? {flat:true} : {})});
             }
             if (merged.size) {
               const value = JSON.stringify({revision:randomUUID(),items:[...merged.values()]});
