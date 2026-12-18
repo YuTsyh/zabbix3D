@@ -167,7 +167,8 @@ dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
 }
 .volumes button { display: flex; gap: 7px; align-items: center; justify-content: space-between; text-align: left; }
 .volumes button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.volumes button b { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.volumes button span b { overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.volumes button > b { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 540px) {
   .volumes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .volumes button { font-size: .8rem; }

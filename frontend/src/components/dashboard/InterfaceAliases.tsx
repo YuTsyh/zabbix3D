@@ -31,7 +31,7 @@ class AliasError extends Error {
   constructor(readonly status: number) { super('Interface alias request failed'); }
 }
 
-/** Only read owned aliases when a switch's network trend is open, never while
+/** Only read owned aliases while a disk or network trend is open, never while
  * the dashboard is polling. Only a confirmed server receipt changes names. */
 export function useInterfaceAliases(device: string | undefined, hostId: string | undefined, enabled: boolean) {
   const scope = enabled && device && hostId ? JSON.stringify([device, hostId]) : '';
@@ -103,8 +103,8 @@ export function InterfaceName({ original, alias }: { original: string; alias?: s
   </span>;
 }
 
-export function InterfaceAliasControls({ original, alias, identity, canEdit, saving, zh, save, refresh, showName = true }: {
-  original: string; alias?: string; identity?: string; canEdit: boolean; saving: boolean; zh: boolean; showName?: boolean;
+export function InterfaceAliasControls({ disk = false, original, alias, identity, canEdit, saving, zh, save, refresh, showName = true }: {
+  disk?: boolean; original: string; alias?: string; identity?: string; canEdit: boolean; saving: boolean; zh: boolean; showName?: boolean;
   save: (identity: string, alias: string | null) => Promise<void>; refresh: () => void;
 }) {
   const [editing, edit] = useState(false);
@@ -115,14 +115,14 @@ export function InterfaceAliasControls({ original, alias, identity, canEdit, sav
   const field = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const text = zh ? {
-    edit: '更名', alias: '介面別名', cancel: '取消', prepare: '儲存', wait: '儲存中…', reset: '還原原名',
+    edit: '更名', alias: disk ? '磁碟別名' : '介面別名', cancel: '取消', prepare: '儲存', wait: '儲存中…', reset: '還原原名',
     saved: '已儲存別名', original: '已還原原名', length: '請輸入 1–48 個字元，不能含控制字元。',
-    changed: '介面可能已更新，請重新讀取後再確認。', refresh: '重新讀取', denied: '目前沒有更名權限。',
+    changed: '監控項目可能已更新，請重新讀取後再確認。', refresh: '重新讀取', denied: '目前沒有更名權限。',
     failed: '未能確認別名是否儲存，請重新讀取。',
   } : {
-    edit: 'Rename', alias: 'Interface alias', cancel: 'Cancel', prepare: 'Save', wait: 'Saving…', reset: 'Restore original',
+    edit: 'Rename', alias: disk ? 'Disk alias' : 'Interface alias', cancel: 'Cancel', prepare: 'Save', wait: 'Saving…', reset: 'Restore original',
     saved: 'Alias saved', original: 'Original name restored', length: 'Use 1–48 characters without control characters.',
-    changed: 'This interface may have changed. Refresh before editing again.', refresh: 'Refresh', denied: 'Renaming is not permitted.',
+    changed: 'This item may have changed. Refresh before editing again.', refresh: 'Refresh', denied: 'Renaming is not permitted.',
     failed: 'Save not confirmed. Refresh to check the current name.',
   };
   function close() {

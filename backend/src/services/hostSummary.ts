@@ -60,7 +60,7 @@ export function readRules(value?: string): Rules {
   return {};
 }
 
-export function choices(rows: {key_?: string; name?: string; units?: string; lastvalue?: string; value_type?: string | number}[]): Choice[] {
+export function choices(rows: {itemid?: string; key_?: string; name?: string; units?: string; lastvalue?: string; value_type?: string | number}[]): Choice[] {
   return rows.filter(row => validKey(row.key_) && ['0','3'].includes(String(row.value_type))
     && String(row.lastvalue ?? '').trim() && Number.isFinite(Number(row.lastvalue)))
     .map(row => ({ key: row.key_!, name: row.name || row.key_!, units: (row.units || '').trim(), value: String(row.lastvalue), numeric: true }));
@@ -142,6 +142,21 @@ export function hostSummary(rows: Parameters<typeof choices>[0], map: MetricMap,
     if (mapped[field] != null) defaults.sources[field] = { key: map[field], mode: 'raw', units: '%' };
   }
   const result = applyRules(defaults, Object.keys(rules).length ? choices(rows) : [], rules);
+  // Resolve after overrides so custom disk and network sources can also be named.
+  // The 80-row preview is incomplete and cannot be used for identity lookup.
+  const named: Array<{ key: string; itemId?: string } | undefined> = [result.sources.disk, ...(result.volumes ?? []),
+    ...(result.interfaces ?? []).flatMap(port => [port.netIn, port.netOut])];
+  const ids = new Map<string, string | undefined>();
+  for (const source of named) if (source) ids.set(source.key, undefined);
+  if (ids.size) {
+    for (const row of rows) {
+      if (row.key_ && ids.has(row.key_) && row.itemid) ids.set(row.key_, row.itemid);
+    }
+    for (const source of named) {
+      const itemId = source && ids.get(source.key);
+      if (source && itemId && /^\d{1,20}$/.test(itemId)) source.itemId = itemId;
+    }
+  }
   // Only keep inherited global overrides in the legacy mapped values.
   for (const field of ['cpu','memory','disk'] as const) {
     if (rules[field] && !result.unavailable.includes(field)) delete mapped[field];

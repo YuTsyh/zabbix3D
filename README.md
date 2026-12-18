@@ -46,7 +46,7 @@ In a second terminal, run `npm run dev --prefix frontend` from the repository ro
 A fresh installation with no Zabbix credentials includes **3 racks, 17 devices, 29 cables and 18 simulated hosts**. Sample readings change every 30 seconds. All screenshots on this page use this built-in inventory.
 
 1. Select **Demo Storage-B** in **Operations** to locate the disk alert in rack B, U5–8.
-2. Open **Demo Compute-A → VMs** and find the memory warning on **Demo-Queue**. Select a CPU, RAM, disk or network reading to open its trend. Switch interfaces to compare inbound and outbound traffic.
+2. Open **Demo Compute-A → VMs** and find the memory warning on **Demo-Queue**. Select a CPU, RAM, disk or network reading to open its trend. Switch interfaces to compare inbound and outbound traffic. Admins can rename disks and network interfaces on hosts and VMs directly in the trend dialog.
 3. Search for **Demo Switch-B** and select **2D map**. Follow a port to its peer, preview the effect of disconnecting the switch, or locate a device in 3D.
 4. Open **Demo API-C** to inspect its contract. Pull the lamp cord to switch to the [light theme](docs/images/overview-zh.png).
 

@@ -192,6 +192,33 @@ try {
   await page.keyboard.press('Escape');
   await expect(chart).toHaveCount(0);
   okay('VM memory trend renders real multi-point Demo Lab history and Escape closes it');
+  // The same original labels occur on different hosts. Keep VM aliases isolated.
+  for (const [metric, label, name] of [
+    ['disk', '磁碟別名', '佇列資料區'], ['netIn', '介面別名', '佇列上行'],
+  ]) {
+    const open = async () => {
+      await queue.locator('[data-usage=' + metric + ']').click();
+      await expect(chart.getByRole('slider')).toBeVisible();
+      return page.getByRole('dialog');
+    };
+    const dialog = await open();
+    await dialog.getByRole('button', { name: /^更名/ }).click();
+    await dialog.getByRole('textbox', { name: label }).fill(name);
+    await dialog.getByRole('button', { name: '儲存', exact: true }).click();
+    await expect(dialog.getByText('已儲存別名')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(chart).toHaveCount(0);
+    await open();
+    await expect(dialog.getByRole('group').getByText(name, { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(chart).toHaveCount(0);
+    await page.locator('[data-tour=info-metrics] [data-usage=' + metric + ']').click();
+    await expect(dialog.getByRole('button', { name: /^更名/ })).toBeVisible();
+    await expect(dialog.getByText(name, { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(chart).toHaveCount(0);
+  }
+  okay('VM disk and network aliases persist without renaming the primary host');
   const metricsDialog = page.getByRole('dialog', { name: /Zabbix 監控項目/ });
   async function showPrimary() {
     await page.locator('[data-tour=info-items]').click();

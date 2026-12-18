@@ -253,7 +253,7 @@ test('Asset REST APIs', async (t) => {
     }
   });
 
-  await t.test('Switch aliases are local, validated and scoped by device, Zabbix source and counter identity', async () => {
+  await t.test('Disk and network aliases are local, validated and scoped by device, Zabbix source and counter identity', async () => {
     const { interfaceSourceScope } = await import('../services/zabbixConnection.js');
     const { parseZabbixItemsToMetrics } = await import('../utils/parseZabbixMetrics.js');
     const { aliasPrefix } = await import('../services/interfaceAliases.js');
@@ -264,7 +264,8 @@ test('Asset REST APIs', async (t) => {
     const demo='demo:switch-a';
     const bind=host+','+demo;
     const one=await prisma.device.create({data:{name:'Alias switch A',assetModelId:model.id,rackId:rack.id,uPosition:1,zabbixHostId:bind}});
-    const two=await prisma.device.create({data:{name:'Alias switch B',assetModelId:model.id,rackId:rack.id,uPosition:2,zabbixHostId:bind}});
+    const computer=await prisma.assetModel.create({data:{name:'Server alias fixture',type:'SERVER',heightU:1}});
+    const two=await prisma.device.create({data:{name:'Alias server B',assetModelId:computer.id,rackId:rack.id,uPosition:2,zabbixHostId:bind}});
     const server=await prisma.device.findFirstOrThrow({where:{id:{notIn:[one.id,two.id]}}});
     const siteA={url:'https://fixture-a.example.invalid/zabbix/api_jsonrpc.php',token:'sample-a',web:true} as const;
     const siteB={url:'https://fixture-b.example.invalid/zabbix/api_jsonrpc.php',token:'sample-b',web:true} as const;
@@ -331,8 +332,41 @@ test('Asset REST APIs', async (t) => {
       assert.equal(demoSaved.statusCode,200,demoSaved.body);
       assert.equal(demoSaved.json().aliases[demoMetric],'示範上聯');
 
+      const { hostSummary } = await import('../services/hostSummary.js');
+      const disk = 'vfs.fs.size[/data,pused]';
+      const custom = 'custom.capacity';
+      const network = 'custom.traffic';
+      async function serverCache(itemid: string) {
+        const rows = [
+          { key_: disk, itemid, lastvalue: '72', units: '%', value_type: '0' },
+          { key_: custom, itemid: '8201', lastvalue: '33', units: '%', value_type: '0' },
+          { key_: network, itemid: '8202', lastvalue: '100', units: 'bps', value_type: '3' },
+        ];
+        const data = hostSummary(rows, {cpu:'',memory:'',disk:''}, {
+          disk: { key: custom, mode: 'used' }, netIn: { key: network, mode: 'raw' },
+        });
+        await prisma.zabbixStatusCache.update({where:{hostId:host},data:{
+          metrics:JSON.stringify({...data,interfaceAliasScope:interfaceSourceScope(siteA)})}});
+      }
+      await serverCache('8200');
+      const ids = (await get(two.id)).json().interfaceIds;
+      for (const metric of [disk, custom, network]) {
+        const options = { id:two.id, key:metric };
+        assert.match(ids[metric], /^[a-zA-Z0-9_-]{43}$/);
+        assert.equal((await set(ids[metric], 'denied', {...options, cookie:viewerCookie})).statusCode,403);
+        assert.equal((await set(ids[metric], 'local '+ids[metric].slice(0,4), options)).statusCode,200);
+      }
+      const names = (await get(two.id)).json().aliases;
+      assert.equal(Object.keys(names).length,3);
+      assert.deepEqual((await get(one.id)).json().aliases,{});
+      await serverCache('8299');
+      assert.equal((await get(two.id)).json().aliases[disk],undefined);
+      assert.equal((await set(ids[disk], 'stale', {id:two.id,key:disk})).statusCode,409);
+      await serverCache('8200');
       const snap=await backup();
-      assert.equal(snap.settings.filter((setting:any)=>setting.key.startsWith(aliasPrefix)).length,2);
+      assert.equal(snap.settings.filter((setting:any)=>setting.key.startsWith(aliasPrefix)).length,3);
+      assert.equal((await set(ids[disk], null, {id:two.id,key:disk})).json().aliases[disk],undefined);
+      await liveCache(interfaceSourceScope(siteA));
       assert.equal(JSON.stringify(snap).includes(siteA.url),false);
       assert.equal((await set(key,null)).statusCode,200);
       assert.deepEqual((await get()).json().aliases,{});
@@ -343,6 +377,8 @@ test('Asset REST APIs', async (t) => {
       assert.equal((await backup()).checksum,snap.checksum);
       assert.equal((await get()).json().aliases[rx],'核心上聯');
       assert.equal((await get(one.id,demo)).json().aliases[demoMetric],'示範上聯');
+      await serverCache('8200');
+      assert.deepEqual((await get(two.id)).json().aliases,names);
 
       await prisma.device.update({where:{id:one.id},data:{zabbixHostId:demo}});
       assert.deepEqual((await get()).json(),{aliases:{},interfaceIds:{},editable:false});
@@ -355,7 +391,7 @@ test('Asset REST APIs', async (t) => {
       await prisma.appSetting.deleteMany({where:{key:{startsWith:aliasPrefix}}});
       await prisma.zabbixStatusCache.deleteMany({where:{hostId:{in:[host,demo]}}});
       await prisma.room.deleteMany({where:{id:room.id}});
-      await prisma.assetModel.deleteMany({where:{id:model.id}});
+      await prisma.assetModel.deleteMany({where:{id:{in:[model.id,computer.id]}}});
     }
   });
 

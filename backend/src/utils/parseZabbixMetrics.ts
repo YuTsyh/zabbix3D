@@ -16,6 +16,7 @@
 
 export type UsageSource = {
   key: string;
+  itemId?: string;
   mode: 'percent' | 'inverse' | 'ratio' | 'available' | 'load' | 'raw';
   units?: string;
   total?: number;

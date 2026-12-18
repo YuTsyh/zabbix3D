@@ -123,7 +123,7 @@ test('does not write invalid lengths and does not update names or close the tren
   expect(patch).not.toHaveBeenCalled();
   fill('測試不上');
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-  expect(await screen.findByText(/介面可能已更新/)).toBeVisible();
+  expect(await screen.findByText(/監控項目可能已更新/)).toBeVisible();
   expect(screen.getByRole('button', { name: '儲存' })).toBeDisabled();
   expect(within(modal).getByRole('button', { name: /eth 1\/0\/7.*↓/ })).toBeVisible();
   expect(within(modal).queryByText('測試不上')).not.toBeInTheDocument();
@@ -133,7 +133,7 @@ test('does not write invalid lengths and does not update names or close the tren
   openEditor();
   fill('再確認');
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
-  await screen.findByText(/介面可能已更新/);
+  await screen.findByText(/監控項目可能已更新/);
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   await screen.findByRole('button', { name: '更名 · ' + original });
   expect(patch).toHaveBeenCalledTimes(2);
@@ -179,4 +179,36 @@ test('a lost save receipt times out without claiming success; refresh may recove
   }
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(await screen.findByText('機房上聯',{ exact: true })).toBeVisible();
+});
+
+test('a single custom disk offers a local alias and keeps the original label without a picker', async () => {
+  const key = 'custom.disk';
+  let alias: string | null = null;
+  const history = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit) => {
+    if (path.endsWith('/history')) {
+      history(JSON.parse(String(options.body)).key);
+      return response({ points: [] });
+    }
+    if (options.method === 'PATCH') {
+      const payload = JSON.parse(String(options.body));
+      expect(payload).toMatchObject({ hostId, key, identity });
+      alias = payload.alias;
+    }
+    return response({ aliases: alias ? { [key]: alias } : {}, interfaceIds: { [key]: identity }, editable: true });
+  }));
+  mount(true, { metrics: { disk: 60, sources: { disk: { key, mode: 'percent', units: '%' } },
+    items: [{ key, name: 'Storage A', value: '60', units: '%' }] } });
+  fireEvent.click(screen.getByRole('button', { name: /^磁碟.*查看趨勢/ }));
+  const edit = await screen.findByRole('button', { name: '更名 · Storage A' });
+  fireEvent.click(edit);
+  fireEvent.change(screen.getByRole('textbox', { name: '磁碟別名' }), { target: { value: '共用區' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }));
+  expect(await screen.findByText('共用區')).toBeVisible();
+  expect(screen.getByText('Storage A')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '更名 · Storage A' }));
+  fireEvent.click(screen.getByRole('button', { name: '還原原名' }));
+  await screen.findByText('已還原原名');
+  expect(screen.queryByText('共用區')).not.toBeInTheDocument();
+  expect(history).toHaveBeenCalledExactlyOnceWith(key);
 });

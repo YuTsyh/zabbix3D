@@ -170,18 +170,22 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const channel = nic?.netIn ?? nic?.netOut;
   const direction = nic ? (nic.netIn ? 'netIn' : 'netOut') : current?.field;
   const chartKey = channel?.key || volume?.key || current?.key;
-  const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && !!nic && !!visiblePorts.length);
-  const nicKey = nic ? portKey(nic) : '';
-  const nicAlias = nic && aliasFor(nic, aliasDirectory.aliases);
-  const nicIdentity = nicKey ? aliasDirectory.identity(nicKey) : undefined;
-  const canRename = !!onSourcesChanged && !!nicIdentity;
-  const hasPortPicker = ports.length > 1;
-  const showAliasHeader = canRename || (!hasPortPicker && !!nicAlias);
-  const nicTitle = nic && [(showAliasHeader || nicAlias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
-    nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
   const defaultVolume = volumes.find(v => v.key === disk?.key);
-  const diskLabel = (volume ?? defaultVolume)?.label;
-  const title = current?.field === 'disk' && diskLabel ? diskLabel : current?.name;
+  const isDisk = current?.field === 'disk';
+  const defaultLabel = defaultVolume?.label || (isDisk && metrics.items?.find(item => item.key === disk?.key)?.name)
+    || (zh ? '預設' : 'Default');
+  const diskLabel = volume?.label || defaultLabel;
+  const aliasKey = isDisk ? chartKey : nic && visiblePorts.length ? portKey(nic) : undefined;
+  const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && !!aliasKey);
+  const alias = nic ? aliasFor(nic, aliasDirectory.aliases) : aliasKey && aliasDirectory.aliases.get(aliasKey);
+  const identity = aliasKey ? aliasDirectory.identity(aliasKey) : undefined;
+  const canRename = !!onSourcesChanged && !!identity;
+  const hasPicker = isDisk ? otherDisks.length > 0 : ports.length > 1;
+  const showAliasHeader = canRename || (!hasPicker && !!alias);
+  const original = nic?.label || diskLabel;
+  const nicTitle = nic && [(showAliasHeader || alias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
+    nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
+  const title = isDisk && (hasPicker || !showAliasHeader) ? alias || diskLabel : current?.name;
   const diskReading = volume ? Number(volume.value.toFixed(1)) + '%' : disk?.reading;
   const configure = onSourcesChanged && device && hostId ? <button type="button" className={css.configure}
     title={zh ? '指標來源' : 'Metric sources'} aria-label={zh ? '指標來源' : 'Metric sources'} onClick={() => edit('sources')}>⋯</button> : null;
@@ -245,25 +249,26 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </div>
         {current.field === 'disk' && otherDisks.length > 0 && <div className={css.volumes} role="group" aria-label={zh ? '磁碟與分割區' : 'Volumes'}>
           {[defaultVolume, ...otherDisks].map((v,i) => {
-            const label = v?.label || (zh ? '預設' : 'Default');
+            const label = v?.label || defaultLabel;
             const total = v?.total && v.capacityUnit ? formatMetricDisplay(v.total, v.capacityUnit) : '';
-            const hint = [[label, total].filter(Boolean).join(' · '), v?.datastoreId].filter(Boolean).join('\n');
+            const name = aliasDirectory.aliases.get(v?.key || current.key || '');
+            const hint = [[name, label, total].filter(Boolean).join(' · '), v?.datastoreId].filter(Boolean).join('\n');
             return <button type="button" key={v?.key || current.key} title={hint}
               aria-pressed={i === 0 ? !volume : v === volume} onClick={() => pick(i && v ? v.key : '')}>
-              <span>{label}</span><b>{i && v ? Number(v.value.toFixed(1)) + '%' : current.reading}</b>
+              <InterfaceName original={label} alias={name} /><b>{i && v ? Number(v.value.toFixed(1)) + '%' : current.reading}</b>
             </button>;
           })}
         </div>}
         {nic && ports.length > 1 && <PortPicker ports={visiblePorts} current={nic} zh={zh} choose={choosePort} aliases={aliasDirectory.aliases}
           hidden={ports.length-activePorts.length} showAll={showAll} failed={check?.failed} searching={checkIdle && !check}
           toggle={() => { choosePort(portKey(nic)); setShowAll(!showAll); }} />}
-        {nic && !!visiblePorts.length && showAliasHeader && <InterfaceAliasControls
-          key={JSON.stringify([device, hostId, nicKey, nicIdentity])} original={nic.label} alias={nicAlias}
-          identity={nicIdentity} canEdit={canRename} saving={aliasDirectory.saving} zh={zh}
-          showName={!hasPortPicker} refresh={aliasDirectory.retry}
-          save={(identity, next) => aliasDirectory.save(nicKey, identity, next)} />}
+        {aliasKey && showAliasHeader && <InterfaceAliasControls
+          key={JSON.stringify([device, hostId, aliasKey, identity])} disk={isDisk} original={original} alias={alias}
+          identity={identity} canEdit={canRename} saving={aliasDirectory.saving} zh={zh}
+          showName={!hasPicker} refresh={aliasDirectory.retry}
+          save={(id, next) => aliasDirectory.save(aliasKey, id, next)} />}
         {aliasDirectory.failed && !!onSourcesChanged && <small role="status">
-          {zh ? '無法載入介面別名。' : 'Interface aliases could not be loaded.'}{' '}
+          {zh ? '無法載入別名。' : 'Aliases could not be loaded.'}{' '}
           <button type="button" onClick={aliasDirectory.retry}>{zh ? '重試' : 'Retry'}</button>
         </small>}
         {(!nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
