@@ -154,7 +154,7 @@ export const SPOTLIGHT_TOURS: Partial<Record<SpotlightTourId, SpotlightStep[]>> 
     step('view-presets','切換鏡頭','Switch cameras','從機櫃正面、背面或上方檢視。','Inspect the front, rear or top of the selected device or room.'),
     step('view-favorite','收藏目前角度','Save this angle','輸入名稱並按收藏。每間機房最多八組。','Enter a name and save up to eight views per room.'),
     step('view-settings summary','顯示時區','Time zone','選擇時區後會重新載入，趨勢、告警與登入紀錄會一併換算。','Changing time zone reloads the page and updates charts, alerts and sign-in times.'),
-    step('rack-capacity','機櫃容量','Rack capacity','按視角後展開機櫃容量，可切換機櫃查看最大連續空間和已用埠。管理員另可查設備異動。','Expand Rack capacity under Views to compare free blocks and used ports. Admins can also review device history.'),
+    step('rack-capacity','查看機櫃','Inspect rack','點這裡，或直接點 3D 機櫃的頂蓋、銘牌。側欄可切換機櫃、查看連續空位與剩餘埠，點告警或合約提醒可篩選設備。','Use this shortcut or select the rack roof or nameplate in 3D. Switch racks, check free space and ports, or filter by alerts and contracts in the sidebar.'),
   ],
   panelNotes: [
     step('info-notes summary', '展開備註', 'Open notes', '點這一列展開設備備註。', 'Select this row to open the notes.'),

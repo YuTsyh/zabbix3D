@@ -6,10 +6,10 @@ import type {RoomData} from '../scene/roomTypes';
 import {deviceView,type OperationRow} from '../../lib/operations';
 import {splitHostIds} from '../../utils/hostIds';
 import {parseView,serialize,preset} from './viewLinks';
-import {RackInsights,type Insights} from './RackInsights';
+import {DeviceHistory} from './RackInsights';
 import css from './ViewTools.module.css';
 
-type Props={preview?:boolean; sites?:{name:string;url:string}[];insights:Insights;room:RoomData; row?:OperationRow; username:string; web?:string; zh:boolean;
+type Props={preview?:boolean; sites?:{name:string;url:string}[];admin:boolean; rackId?:string; onRack?:(id:string)=>void;room:RoomData; row?:OperationRow; username:string; web?:string; zh:boolean;
   camera:{current:View|null}; go:(view:View)=>void;};
 type Favorite={name:string;view:string};
 function read(key:string):Favorite[]{
@@ -18,7 +18,7 @@ function read(key:string):Favorite[]{
     return Array.isArray(items)?items.filter(v=>typeof v?.name==='string' && typeof v.view==='string' && parseView(v.view)).slice(0,8):[];
   }catch{return []}
 }
-export function ViewTools({preview,sites,insights,room,row,username,web,zh,camera,go}:Props) {
+export function ViewTools({preview,sites,admin,rackId,onRack,room,row,username,web,zh,camera,go}:Props) {
   const key='twin.views.v1.'+JSON.stringify([username,room.id]);
   const [items,setItems]=useState(()=>read(key));
   const [message,setMessage]=useState('');
@@ -30,6 +30,7 @@ export function ViewTools({preview,sites,insights,room,row,username,web,zh,camer
     ...((Intl as typeof Intl & {supportedValuesOf?:(k:string)=>string[]}).supportedValuesOf?.('timeZone')??[])
   ])));
   const [expanded,setExpanded]=useState(false);
+  const rack = room.racks.find(r => r.id === rackId) ?? row?.rack ?? room.racks[0];
   const title=zh?'視角':'Views';
   const hosts=splitHostIds(row?.device.zabbixHostId).filter(id=>/^\d+$/.test(id));
   useEffect(()=>{
@@ -88,7 +89,11 @@ export function ViewTools({preview,sites,insights,room,row,username,web,zh,camer
           <button type="button" onClick={()=>jump(parseView(item.view))}>{item.name}</button>
           <button type="button" aria-label={(zh?'移除 ':'Remove ')+item.name} onClick={()=>save(items.filter(i=>i!==item))}>×</button>
         </section>)}
-        <RackInsights {...insights} room={room} row={row} zh={zh}/>
+        {rack && (onRack || preview) && <button type="button" data-tour="rack-capacity" onClick={() => {
+          dialog.current?.close();
+          onRack?.(rack.id);
+        }}>{zh ? '查看機櫃' : 'Inspect rack'} · {rack.name} →</button>}
+        {row && admin && <DeviceHistory id={row.id} zh={zh}/>}
         <details className={css.insight} data-tour="view-settings" onToggle={e=>setExpanded(e.currentTarget.open)}>
           <summary>{zh?'顯示時區':'Display time zone'} · {timeZone}</summary>
           {expanded && <select value={timeZone} aria-label={zh?'顯示時區':'Display time zone'} onChange={e=>{

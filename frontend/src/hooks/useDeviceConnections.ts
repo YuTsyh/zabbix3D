@@ -1,3 +1,4 @@
+import { confirmAction, notify } from '../lib/feedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { indexDeviceConnections, type DeviceConnectionRow } from '../lib/connectionIndex';
 import type { HistoryAction } from './useLayoutHistory';
@@ -54,6 +55,7 @@ export function cableHistory(
 
 export function useDeviceConnections(opts: {
   roomsVersion: unknown;
+  deviceName?: (id: string) => string | undefined;
   language: 'en' | 'zh';
   pushAction: PushAction;
   enabled?: boolean;
@@ -128,18 +130,23 @@ export function useDeviceConnections(opts: {
       await refreshAllConnections();
       return true;
     } catch (err) {
-      window.alert(language === 'zh' ? '接線失敗，請檢查連接埠與網路' : String(err));
+      notify(language === 'zh' ? '接線失敗' : 'Connection failed',
+        language === 'zh' ? '請檢查連接埠與網路。' : String(err), true);
       return false;
     }
   };
 
   const handleDeleteConnection = async (connId: string): Promise<boolean> => {
-    if (!window.confirm(language === 'zh' ? '確定要解除這條線路嗎？' : 'Remove this cable?')) {
-      return false;
-    }
+    const snap = connectionIndex.byId(connId);
+    if (!snap) return false;
+    const zh = language === 'zh';
+    const endpoint = (id?: string, name?: string, port?: string) =>
+      [name || (id && opts.deviceName?.(id)), port].filter(Boolean).join(' · ');
+    const detail = [endpoint(snap.sourceDeviceId, snap.sourceDevice?.name, snap.sourcePort),
+      endpoint(snap.targetDeviceId, snap.targetDevice?.name, snap.targetPort)].filter(Boolean).join('\n↔  ');
+    if (!await confirmAction(zh ? '解除這條線路？' : 'Remove this cable?', detail || snap.portLabel || '',
+      zh ? '解除線路' : 'Remove cable')) return false;
     try {
-      const snap = connectionIndex.byId(connId);
-      if (!snap) return false;
       const { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel } = snap;
       const payload = { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel };
       const id = refs.current.get(connId) ?? { current: connId };
@@ -149,7 +156,7 @@ export function useDeviceConnections(opts: {
       await refreshAllConnections();
       return true;
     } catch (err) {
-      window.alert(language === 'zh' ? '解除線路失敗，請檢查連線' : String(err));
+      notify(zh ? '解除線路失敗' : 'Could not remove cable', zh ? '請檢查連線。' : String(err), true);
       return false;
     }
   };

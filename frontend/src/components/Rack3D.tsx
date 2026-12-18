@@ -30,6 +30,8 @@ export interface RackData {
 
 interface Rack3DProps {
   rack: RackData;
+  rackSelected?: boolean;
+  onSelectRack?: (id: string) => void;
   selectedDevice: DeviceData | null;
   onSelectDevice: (device: DeviceData) => void;
   devicesStatus: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>;
@@ -47,6 +49,8 @@ interface Rack3DProps {
 
 export default function Rack3D({
   rack,
+  rackSelected,
+  onSelectRack,
   selectedDevice,
   onSelectDevice,
   devicesStatus,
@@ -77,7 +81,8 @@ export default function Rack3D({
         - entire subtree no-raycast: Html occlude must NOT treat the glass box as a
           solid occluder (that was why rack device labels stayed invisible)
       */}
-      <RackTrim width={width} depth={depth} height={height} name={rack.name} units={rack.heightU} opacity={rackOpacity} />
+      <RackTrim width={width} depth={depth} height={height} name={rack.name} units={rack.heightU} opacity={rackOpacity}
+        selected={rackSelected} onSelect={onSelectRack && (() => onSelectRack(rack.id))} />
       <NoRaycast>
         <mesh position={[0, height / 2, 0]}>
           <boxGeometry args={[width, height, depth]} />

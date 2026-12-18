@@ -17,9 +17,35 @@
 
 .insight { border-top:1px solid var(--stroke-control); padding-top:10px; font-size:.82rem; line-height:1.8; }
 .insight summary { cursor:pointer; color:var(--accent); }
-.insight select { color:inherit; background:var(--surface-control); border:1px solid var(--stroke-control); padding:6px; margin:8px 0; border-radius:6px; max-width:100%; }
-.insight meter { width:100%; }
 .insight ol { padding-inline-start:1.4em; }
 .insight li { margin-bottom:8px; }
 
 .panel[data-preview] { position:fixed; inset:0; z-index:1000; pointer-events:none; }
+
+.rackTitle, .ports, .slot, .vacant {
+  display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums;
+}
+.rackTitle { margin-top:12px; color:var(--text-secondary); }
+.rackTitle select {
+  min-width:0; flex:1; padding:6px; border-radius:6px; font:inherit; font-weight:600;
+  color:var(--text-primary); background:var(--surface-control); border:1px solid var(--stroke-control);
+}
+.usage { display:block; width:100%; height:12px; margin:5px 0; }
+.space { color:var(--text-secondary); font-size:.8rem; }
+.space b { color:var(--accent); }
+.ports { flex-wrap:wrap; justify-content:space-between; font-size:.74rem; color:var(--text-secondary); margin:8px 0 14px; }
+.ports b { color:var(--text-primary); font-weight:500; }
+.slots { display:grid; gap:5px; margin:12px 0 0; padding:0; list-style:none; }
+.slots li { min-width:0; }
+.slots button { padding:8px; gap:3px; min-height:36px; }
+.slot strong { flex:1; min-width:0; }
+.slot > span:first-child, .vacant span {
+  min-width:6.8ch; font:500 .73rem var(--font-mono); color:var(--text-secondary);
+}
+.vacant { padding:6px 8px; border:1px dashed var(--stroke-control); border-radius:6px; color:var(--accent); font-size:.76rem; }
+
+@media (max-width:760px) {
+  .rackTitle { margin-top:6px; }
+  .ports { margin:4px 0 8px; }
+  .slots { margin-top:6px; }
+}

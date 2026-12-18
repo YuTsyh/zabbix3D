@@ -17,6 +17,8 @@ export interface RoomData {
 export interface ThreeCanvasProps {
   room: RoomData;
   selectedDevice: DeviceData | null;
+  selectedRackId?: string;
+  onSelectRack?: (id: string) => void;
   onSelectDevice: (device: DeviceData | null) => void;
   devicesStatus: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>;
   showLabel?: boolean;

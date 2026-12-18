@@ -1,3 +1,5 @@
+import { RackInsights } from './dashboard/RackInsights';
+import { rackView } from './dashboard/capacity';
 import ConnectionMap from './ConnectionMap';
 import { buildDeviceNameIndex } from '../lib/topology';
 import { applyFontScale, readFontScale } from '../lib/preferences';
@@ -68,6 +70,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const { t, language, setLanguage } = useLanguage();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [selectedRackId, setSelectedRackId] = useState<string>();
   const [selectedDevice, setSelectedDevice] = useState<DeviceData | null>(null);
   const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('priority');
@@ -83,6 +86,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [showAdmin, setShowAdmin] = useState(false);
   const adminTransition = useRef<ViewTransition | null>(null);
   const toggleAdmin = () => {
+    setSelectedRackId(undefined);
     const toggle = () => setShowAdmin(current => !current);
     if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       toggle();
@@ -190,6 +194,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     roomsVersion.current = null;
     setShowAdmin(false);
     setPairingSource(null);
+    setSelectedRackId(undefined);
     setSelectedDevice(null);
     setSearchQuery('');
     selectStatusReqRef.current++;
@@ -267,6 +272,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     handleDeleteConnection,
   } = useDeviceConnections({
     roomsVersion: rooms,
+    deviceName: id => operations.byId.get(id)?.name,
     language,
     pushAction: layoutHistory.pushAction,
     enabled: !isFallback && rooms.length > 0,
@@ -292,7 +298,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const { pinnedKeys, togglePinKey, vmPinnedKeys, toggleVmPinKey, pinError, clearPinError } =
     useMetricPins(selectedDevice, isFallback, refreshPins, language === 'zh');
 
-  const [route, setRoute] = useState<{ ids: string[]; contracts: boolean }>();
+  const [route, setRoute] = useState<{ ids: string[]; contracts: boolean; rackId?: string }>();
   const defaultInspectionRoute = useMemo(() => ({
     ids: operations.lists.all.map(row => row.id), contracts: false,
   }), [operations.lists.all]);
@@ -314,6 +320,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     selectedDeviceIdRef.current = deviceId;
 
     // Instant highlight / panel (keep prior metrics if re-selecting same device)
+    setSelectedRackId(undefined);
     setRoute(sequence ?? defaultInspectionRoute);
     if (!already) {
       setExpandedVMs({});
@@ -529,7 +536,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   // Keep the path stable between refreshes, but always show current device data.
   const visibleRows = useMemo(() => route ? route.ids.flatMap(id => {
     const row = operations.byId.get(id);
-    return row && (row.monitored || route.contracts && row.remaining !== null) ? [row] : [];
+    return row && (route.rackId ? row.rack?.id === route.rackId : row.monitored || route.contracts && row.remaining !== null) ? [row] : [];
   }) : operations.lists.all, [route, operations.byId, operations.lists.all]);
   const cursor = selectedRow ? visibleRows.indexOf(selectedRow) : -1;
   const openRow = (row: OperationRow, sequence?: typeof route) => {
@@ -539,12 +546,31 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setPinnedCableId(null);
     sidebar.current?.scrollTo({ top: 0 });
   };
+  const rackEnabled = !showAdmin && !guide && !practice && !cableTour && !pairingSource;
+  const activeRack = rackEnabled && !viewDevice ? viewRoom?.racks.find(r => r.id === selectedRackId) : undefined;
+  const locateRack = useCallback((id: string) => {
+    const rack = viewRoom?.racks.find(r => r.id === id);
+    if (!rack || !viewRoom) return;
+    const canvas = document.querySelector('canvas[data-room-scene]');
+    const aspect = canvas ? canvas.clientWidth / Math.max(1, canvas.clientHeight) : 1;
+    setCameraRequest({ roomId: viewRoom.id, view: rackView(rack, aspect) });
+  }, [viewRoom]);
+  const inspectRack = useCallback((id: string, locate = false) => {
+    if (!rackEnabled || !viewRoom?.racks.some(r => r.id === id)) return;
+    selectStatusReqRef.current++;
+    setSelectedDevice(null);
+    setPinnedCableId(null);
+    setRoute(undefined);
+    setSelectedRackId(id);
+    if (locate) locateRack(id);
+  }, [rackEnabled, viewRoom, locateRack]);
   const [invalidLink,setInvalidLink]=useState(false);
   useViewLinks(rooms,operations,(row,room,view)=>{
     setInvalidLink(false);
     if(row) openRow(row);
     else {
       setSelectedRoom(rooms.find(r=>r.id===room.id)??null);
+      setSelectedRackId(undefined);
       setSelectedDevice(null);
       setPinnedCableId(null);
       selectStatusReqRef.current++;
@@ -556,6 +582,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (!restore) lastOpened.current = null;
     selectStatusReqRef.current++;
     setPairingSource(null);
+    setSelectedRackId(undefined);
     setSelectedDevice(null);
     setPinnedCableId(null);
     setQueueFilter(filter);
@@ -564,8 +591,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (restore) queueFocusRequest.current = 'queue';
   };
   useLayoutEffect(() => {
-    if (selectedDevice && sidebar.current) sidebar.current.scrollTop = 0;
-  }, [selectedDevice?.id]);
+    if ((selectedDevice || activeRack) && sidebar.current) sidebar.current.scrollTop = 0;
+    if (activeRack) sidebar.current?.querySelector<HTMLSelectElement>('[data-tour="rack-panel"] select')?.focus({ preventScroll: true });
+  }, [selectedDevice?.id, activeRack?.id]);
   useLayoutEffect(() => {
     const root = sidebar.current;
     const requested = queueFocusRequest.current;
@@ -670,6 +698,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (device) handleSelectDeviceById(device.id);
     else if (!pairingSourceRef.current) {
       selectStatusReqRef.current++;
+      setSelectedRackId(undefined);
       setSelectedDevice(null);
     }
   }, [practice, handleSelectDeviceById]);
@@ -777,6 +806,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         <button className="btn-cyber" onClick={() => {
           setRooms([]);
           setSelectedRoom(null);
+          setSelectedRackId(undefined);
           setSelectedDevice(null);
           setDevicesStatus({});
           setLoading(true);
@@ -836,7 +866,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       </div>}
       <DashboardToolbar
         tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} zh={zh} username={user.username}
-          insights={{operations,days,admin:isAdmin,wires:connectionsReady && !connectionError ? allConnections:undefined}}
+          admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
           web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}
           go={view=>setCameraRequest({roomId:viewRoom.id,view})}/>}
@@ -852,6 +882,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             selectStatusReqRef.current += 1;
             setPairingSource(null);
             setSelectedRoom(room);
+            setSelectedRackId(undefined);
             setSelectedDevice(null);
           }
         }}
@@ -871,14 +902,23 @@ export default function DashboardView({ user }: DashboardViewProps) {
         onOpenTopology={setSearchMapId}
         getStatusColor={getStatusColor}
         overview={operations.counts}
-        activeStatus={viewDevice ? undefined : filter}
+        activeStatus={viewDevice || activeRack ? undefined : filter}
         onFilterStatus={adminMode ? undefined : showQueue}
       />
 
       <div className={styles.dashboardBody}>
         {!adminMode && (
           <aside ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
-            {!viewDevice && rooms.length > 0 && (
+            {activeRack && viewRoom && <RackInsights key={activeRack.id} zh={zh}
+              rack={activeRack} racks={viewRoom.racks} operations={operations} days={days}
+              wires={connectionsReady && !connectionError ? allConnections : undefined}
+              onRack={id => inspectRack(id, true)} onLocate={() => locateRack(activeRack.id)}
+              onBack={() => showQueue(queueFilter, true)}
+              onOpen={(row, ids) => {
+                queueFocusRequest.current = 'device';
+                openRow(row, { ids, contracts: true, rackId: activeRack.id });
+              }} />}
+            {!viewDevice && !activeRack && rooms.length > 0 && (
               <OperationsPanel zh={zh} data={operations} filter={filter} days={days}
                 onReorder={isAdmin ? fetchDashboardData : undefined}
                 onOpen={row => {
@@ -893,7 +933,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
             {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
-              onBack={() => practice?.full ? setPractice({ ...practice, deviceId: undefined, inspect: false }) : showQueue(queueFilter, true)}
+              backToRack={rackEnabled && route?.rackId === selectedRow.rack?.id && !!route?.rackId}
+              onBack={() => {
+                if (practice?.full) setPractice({ ...practice, deviceId: undefined, inspect: false });
+                else if (rackEnabled && route?.rackId && route.rackId === selectedRow.rack?.id) inspectRack(route.rackId, true);
+                else showQueue(queueFilter, true);
+              }}
               onLocate={() => setCameraRequest({ roomId: selectedRow.room.id, view: deviceView(selectedRow) })}
               onHome={() => setCameraRequest({ roomId: selectedRow.room.id, view: null })}
               cycle={cursor >= 0 && visibleRows.length > 1 && !pairingSource ? {
@@ -997,12 +1042,14 @@ export default function DashboardView({ user }: DashboardViewProps) {
               cameraStateRef.current = null;
               selectStatusReqRef.current += 1;
               setSelectedRoom(room);
+              setSelectedRackId(undefined);
               setSelectedDevice(null);
             }
           }}
           onSelectDeviceId={(id) => {
             if (!id) {
               selectStatusReqRef.current += 1;
+              setSelectedRackId(undefined);
               setSelectedDevice(null);
               return;
             }
@@ -1030,6 +1077,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 room={viewRoom}
                 selectedDevice={selectedRow?.device ?? viewDevice}
                 onSelectDevice={selectFromScene}
+                selectedRackId={activeRack?.id}
+                onSelectRack={rackEnabled ? inspectRack : undefined}
                 devicesStatus={devicesStatus}
                 showLabel={showDeviceLabels}
                 onHoverDevice={handleHoverDevice}

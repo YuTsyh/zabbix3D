@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback';
 import { usePanelDialog } from './usePanelDialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
@@ -248,7 +249,9 @@ export default function UserGuide({
 
   const deleteBug = async (id: string) => {
     if (!canEdit) return;
-    if (!window.confirm(language === 'zh' ? '確定刪除這筆問題回報？' : 'Delete this bug report?')) return;
+    const zh = language === 'zh';
+    if (!await confirmAction(zh ? '刪除問題回報？' : 'Delete this bug report?',
+      selectedBug?.title ?? '', zh ? '刪除回報' : 'Delete report')) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/guide/bugs/${id}`, {

@@ -147,13 +147,13 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
   </div>;
 }
 
-export function DeviceNavigation({ row, zh, onBack, onLocate, onHome, cycle }: {
-  row: OperationRow; zh: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
+export function DeviceNavigation({ row, zh, backToRack, onBack, onLocate, onHome, cycle }: {
+  row: OperationRow; zh: boolean; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
   cycle?: { index: number; total: number; move: (step: number) => void };
 }) {
   return <div className={styles.navigation}>
     <div className={styles.actions}>
-      <button type="button" onClick={onBack} data-tour="ops-back">{zh ? '← 總覽' : '← List'}</button>
+      <button type="button" onClick={onBack} data-tour="ops-back">{backToRack ? (zh ? '← 機櫃' : '← Rack') : (zh ? '← 總覽' : '← List')}</button>
       <button type="button" data-tour="ops-locate" onClick={onLocate}>{zh ? '定位' : 'Locate'}</button>
       <button type="button" data-tour="ops-fit" onClick={onHome}>{zh ? '全景' : 'Fit'}</button>
       {cycle && <>

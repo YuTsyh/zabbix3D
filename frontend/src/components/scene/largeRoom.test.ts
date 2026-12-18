@@ -100,3 +100,16 @@ test('dense rooms bound mask uploads by rendered pixel density without reducing 
   expect(maskHeight(count,1.5)).toBe(63);
   expect(maskHeight(count,2)).toBe(84);
 });
+
+test('free rack ranges include both boundaries and never bridge an installed device', () => {
+  const rack = room.racks[0];
+  const ops = buildOperations([room], 0, 30, {});
+  const inspect = (devices: typeof rack.devices) =>
+    capacity({ ...rack, heightU: 10, devices }, occupiedPorts([]), ops, 30);
+  expect(inspect([]).gaps).toEqual([{ start: 1, end: 10, size: 10 }]);
+  expect(inspect(rack.devices.slice(0, 5)).gaps).toEqual([]);
+  expect(inspect([{ ...rack.devices[0], uPosition: 2 }, rack.devices[3]])).toMatchObject({
+    free: 6, largest: 3,
+    gaps: [{ start: 1, end: 1, size: 1 }, { start: 4, end: 6, size: 3 }, { start: 9, end: 10, size: 2 }],
+  });
+});

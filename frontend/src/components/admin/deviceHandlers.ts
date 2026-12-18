@@ -1,3 +1,4 @@
+import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { HistoryAction } from '../../hooks/useLayoutHistory';
 import type { AdminTab, DeviceFormState } from './adminTypes';
@@ -353,7 +354,13 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
   };
 
   const handleDeleteDevice = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this device?')) return;
+    const device = rooms.flatMap(room => [
+      ...(room.devices ?? []), ...(room.racks ?? []).flatMap((rack: any) => rack.devices ?? []),
+    ]).find(d => d.id === id);
+    const zh = language === 'zh';
+    if (!await confirmAction(zh ? '刪除設備？' : 'Delete device?',
+      [device?.name, zh ? '相關線路也會一併移除。' : 'Related cables will also be removed.'].filter(Boolean).join('\n'),
+      zh ? '刪除設備' : 'Delete device')) return;
     try {
       const res = await fetch(`/api/devices/${id}`, { method: 'DELETE' });
       if (res.ok) {

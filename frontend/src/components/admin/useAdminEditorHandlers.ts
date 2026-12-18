@@ -134,6 +134,7 @@ export function createAdminEditorHandlers(deps: AdminEditorHandlerDeps) {
   };
 
   const roomRack = createRoomRackHandlers({
+    language,
     rooms,
     roomForm,
     setRoomForm,
@@ -173,6 +174,7 @@ export function createAdminEditorHandlers(deps: AdminEditorHandlerDeps) {
   });
 
   const model = createModelHandlers({
+    assetModels,
     language,
     rooms,
     modelForm,

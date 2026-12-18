@@ -1,0 +1,31 @@
+.dialog, .notice {
+  color: var(--text-primary); background: var(--surface-card);
+  border: 1px solid var(--stroke-control); border-radius: 12px;
+  box-shadow: 0 12px 38px rgb(0 0 0 / .3); font: .87rem/1.55 var(--font-sans);
+  overflow-wrap: anywhere; max-height: 85dvh; overflow-y: auto;
+}
+.dialog { margin: auto; width: min(92vw, 420px); padding: 20px; }
+.dialog::backdrop { background: rgb(3 7 14 / .62); }
+.dialog strong { font-size: 1.03rem; }
+.dialog p, .notice p { color: var(--text-secondary); margin: 7px 0 0; white-space: pre-wrap; }
+.dialog p:empty, .notice p:empty { display: none; }
+.controls { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.controls button, .notice button {
+  color: var(--text-primary); background: var(--surface-control); border: 1px solid var(--stroke-control);
+  font: inherit; min-height: 36px; padding: 5px 14px; border-radius: 7px; cursor: pointer;
+}
+.controls .danger { color: var(--tone-error); border-color: currentColor; }
+.controls .primary { color: var(--accent); }
+.controls button:hover, .notice button:hover { background: var(--surface-hover); }
+.controls button:focus-visible, .notice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notice {
+  position: fixed; z-index: 20000; right: 14px; bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; pointer-events: auto;
+  max-width: min(420px, calc(100vw - 28px)); border-inline-start: 3px solid var(--accent);
+}
+.notice[data-error=true] { border-inline-start-color: var(--tone-error); }
+.notice p { font-size: .8rem; text-wrap: balance; }
+.notice button { flex: none; width: 34px; padding: 0; background: transparent; font-size: 1.05rem; }
+@media (pointer: coarse) {
+  .controls button, .notice button { min-width: 44px; min-height: 44px; }
+}

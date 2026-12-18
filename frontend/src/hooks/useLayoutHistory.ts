@@ -1,3 +1,4 @@
+import { notify } from '../lib/feedback';
 import { useCallback, useRef, useState } from 'react';
 
 /** One undo/redo step as inverse API operations (stable — no full layout replace). */
@@ -92,7 +93,7 @@ export function useLayoutHistory(onRestored?: () => void | Promise<void>) {
       return true;
     } catch (e: any) {
       console.error('Undo failed', e);
-      alert(e?.message || 'Undo failed');
+      notify(document.documentElement.lang.startsWith('zh') ? '復原失敗' : 'Undo failed', e?.message, true);
       return false;
     } finally {
       busyRef.current = false;
@@ -117,7 +118,7 @@ export function useLayoutHistory(onRestored?: () => void | Promise<void>) {
       return true;
     } catch (e: any) {
       console.error('Redo failed', e);
-      alert(e?.message || 'Redo failed');
+      notify(document.documentElement.lang.startsWith('zh') ? '重做失敗' : 'Redo failed', e?.message, true);
       return false;
     } finally {
       busyRef.current = false;

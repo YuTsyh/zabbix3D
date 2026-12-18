@@ -1,3 +1,4 @@
+import { confirmAction, notify } from '../../lib/feedback';
 import { restoreDiff } from './restoreDiff';
 import styles from '../AdminEditor.module.css';
 
@@ -35,7 +36,7 @@ export async function exportLayoutJson({language, onError}: {
     const data = JSON.parse(await blob.text());
     if (data.version !== '3.0' || !data.checksum || !Array.isArray(data.settings)) throw new Error();
     downloadBlob(blob, 'datacenter-export.json');
-    window.alert((zh ? '已匯出機房備份 v3.0' : 'Inventory backup v3.0 exported') + '\n' + summary(data, zh)
+    notify(zh ? '已匯出機房備份 v3.0' : 'Inventory backup v3.0 exported', summary(data, zh)
       + (zh ? '\n不含帳號、連線憑證、日誌或外部模型檔。' : '\nExcludes accounts, credentials, logs and external model files.'));
   } catch {
     onError(zh ? '匯出失敗，請確認管理權限、伺服器版本及備份大小。' : 'Export failed. Check admin access, server version and backup size.');
@@ -117,7 +118,9 @@ export function importLayoutJson(opts: {
         preview = (zh ? '含設定 · 新增 '+added+'、修改 '+changed+'、刪除 '+removed
           : 'Including settings · Add '+added+', change '+changed+', remove '+removed)+'\n\n';
       }
-      if (replace && !window.confirm(preview + (zh ? '確定覆蓋現有資料？請先保留目前的備份。' : 'Replace current data? Keep a backup before proceeding.'))) return;
+      if (replace && !await confirmAction(zh ? '覆蓋現有資料？' : 'Replace current inventory?',
+        preview + (zh ? '還原前請先保留目前的備份。' : 'Keep a backup before proceeding.'),
+        zh ? '覆蓋還原' : 'Replace inventory')) return;
       const fileConnections = data.connections ?? data.cables ?? [];
       const payload = { ...data, connections: fileConnections, mode, replace, expectedChecksum };
       const res = await fetch('/api/import/json', {
@@ -159,11 +162,16 @@ export function importLayoutJson(opts: {
               ? `\n\nWarning: file had ${inputN} cables, 0 restored.${sample}`
               : '');
         if (imp.verified) {
-          window.alert(cableMsg + (zh ? '\n已逐項核對機房與設定。' : '\nInventory and settings verified.'));
+          await confirmAction(zh ? '還原完成，已核對機房與設定' : 'Inventory and settings verified',
+            cableMsg, zh ? '重新載入' : 'Reload', false);
           window.location.reload();
           return;
         }
-        window.alert(cableMsg);
+        if (skip || skipDev || (inputN > 0 && !imp.connections)) {
+          await confirmAction(zh ? '請核對匯入結果' : 'Review import results', cableMsg, zh ? '知道了' : 'Close', false);
+        } else {
+          notify(zh ? '匯入完成' : 'Import complete', cableMsg);
+        }
         onSuccess();
         onRefreshModels();
       } else {

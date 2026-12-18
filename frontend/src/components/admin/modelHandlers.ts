@@ -1,3 +1,4 @@
+import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, SetStateAction } from 'react';
 import type { HistoryAction } from '../../hooks/useLayoutHistory';
 import {
@@ -8,6 +9,7 @@ import type { ModelFormState } from './adminTypes';
 import { exportLayoutJson, importLayoutJson } from './importExport';
 
 export type ModelHandlerDeps = {
+  assetModels: {id: string; name: string}[];
   language: 'en' | 'zh';
   rooms: any[];
   modelForm: ModelFormState;
@@ -23,6 +25,7 @@ export type ModelHandlerDeps = {
 
 export function createModelHandlers(deps: ModelHandlerDeps) {
   const {
+    assetModels,
     language,
     modelForm,
     setModelForm,
@@ -127,7 +130,9 @@ export function createModelHandlers(deps: ModelHandlerDeps) {
   };
 
   const handleDeleteModel = async (id: string) => {
-    if (!confirm('Delete this asset model?')) return;
+    const zh = language === 'zh';
+    if (!await confirmAction(zh ? '刪除設備型號？' : 'Delete model?',
+      assetModels.find(model => model.id === id)?.name ?? '', zh ? '刪除型號' : 'Delete model')) return;
     try {
       const res = await fetch(`/api/asset-models/${id}`, { method: 'DELETE' });
       if (res.ok) {

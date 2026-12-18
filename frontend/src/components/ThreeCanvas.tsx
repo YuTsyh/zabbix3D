@@ -104,6 +104,8 @@ function ThreeCanvas({
   room,
   selectedDevice,
   onSelectDevice,
+  selectedRackId,
+  onSelectRack,
   devicesStatus,
   showLabel,
   onHoverDevice,
@@ -210,6 +212,13 @@ function ThreeCanvas({
     onSelectDevice(device);
   }, [onSelectDevice]);
 
+  // A rack is selected on click, never at the start of an orbit gesture.
+  const pickRack = (id: string) => {
+    if (pointerGesture.current.dragged || deviceDragRef.current || gesturePickIdRef.current || pairingActiveRef.current) return;
+    hitDeviceThisGestureRef.current = true;
+    onSelectRack?.(id);
+  };
+
   /**
    * Empty-floor / miss clear.
    * Never clear when: connect-mode, this gesture already picked a device, orbit-drag,
@@ -225,7 +234,7 @@ function ThreeCanvas({
       setCablePin(null);
       return;
     }
-    if (selectedDevice) {
+    if (selectedDevice || selectedRackId) {
       onSelectDevice(null);
     }
   };
@@ -405,6 +414,8 @@ function ThreeCanvas({
             <Rack3D
               key={rack.id}
               rack={rack}
+              rackSelected={rack.id === selectedRackId}
+              onSelectRack={onSelectRack && !pairingActive && !allowManipulate ? pickRack : undefined}
               selectedDevice={selectedDevice}
               onSelectDevice={selectDeviceFromScene}
               devicesStatus={devicesStatus}

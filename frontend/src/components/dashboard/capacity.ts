@@ -1,3 +1,4 @@
+import type { CameraViewState } from '../scene/cameraTypes';
 import type {RackData} from '../Rack3D';
 import type {Operations} from '../../lib/operations';
 import {isNetworkPort,isPowerOutletPort} from '../../lib/cableGeometry';
@@ -18,10 +19,26 @@ export function capacity(rack:RackData,ports:Map<string,Set<string>>,ops:Operati
     if(row && (row.status==='CRITICAL'||row.status==='WARNING'))alerts++;
     if(row?.remaining!=null && row.remaining<=days)due++;
   }
-  let start=0,largest=0,gap=0;
-  for(let u=1;u<=rack.heightU;u++){
-    gap=used.has(u)?0:gap+1;
-    if(gap>largest){largest=gap;start=u-gap+1}
+  const gaps: { start: number; end: number; size: number }[] = [];
+  let start = 0, largest = 0;
+  for (let u = 1; u <= rack.heightU;) {
+    if (used.has(u)) { u++; continue; }
+    const first = u;
+    while (u <= rack.heightU && !used.has(u)) u++;
+    const size = u - first;
+    gaps.push({ start: first, end: u - 1, size });
+    if (size > largest) { largest = size; start = first; }
   }
-  return {used:used.size,free:rack.heightU-used.size,start,largest,network,outlets,connected,powered,alerts,due};
+  return {used:used.size,free:rack.heightU-used.size,start,largest,gaps,network,outlets,connected,powered,alerts,due};
+}
+
+// Fit the front face, including the cap, inside a 45° vertical field of view.
+export function rackView(rack: RackData, aspect = 1): CameraViewState {
+  const mid = (rack.heightU * .05 + .092) / 2;
+  const angle = rack.rotation * Math.PI / 180;
+  const distance = (rack.depth || 1) / 2 + Math.max(mid, (rack.width || .6) / (2 * Math.max(.1, aspect))) * 2.85;
+  return {
+    target: [rack.x, mid, rack.y],
+    position: [rack.x + Math.sin(angle) * distance, mid + .12, rack.y + Math.cos(angle) * distance],
+  };
 }

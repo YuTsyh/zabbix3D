@@ -882,6 +882,8 @@
 }
 
 @media (max-width: 760px) {
+  .sidebarNormal:has([data-tour="rack-panel"]) { flex-basis: 58%; min-height: 308px; }
+  .dashboardBody:has([data-tour="rack-panel"]) { min-height: 504px; }
   .sidebarNormal:has([data-tour="info-header"]) { flex-basis: 60%; gap: 10px; }
   .contractForm { gap: 5px 8px; }
   .sidebarNormal:has([data-tour="outlet-map"]) { flex-basis: 54%; min-height: 288px; gap: 8px; }

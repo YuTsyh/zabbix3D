@@ -1,8 +1,10 @@
+import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, SetStateAction } from 'react';
 import type { HistoryAction } from '../../hooks/useLayoutHistory';
 import type { RackFormState, RoomFormState } from './adminTypes';
 
 export type RoomRackHandlerDeps = {
+  language: 'en' | 'zh';
   rooms: any[];
   roomForm: RoomFormState;
   setRoomForm: Dispatch<SetStateAction<RoomFormState>>;
@@ -19,6 +21,7 @@ export type RoomRackHandlerDeps = {
 
 export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
   const {
+    language,
     rooms,
     roomForm,
     setRoomForm,
@@ -127,9 +130,12 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
   };
 
   const handleDeleteRoom = async (id: string) => {
-    if (!confirm('Delete this room and all its racks/devices?')) return;
+    const room = rooms.find((r: any) => r.id === id);
+    const zh = language === 'zh';
+    if (!await confirmAction(zh ? '刪除機房？' : 'Delete room?',
+      [room?.name, zh ? '包含所有機櫃、設備與相關線路。' : 'All racks, devices and related cables will also be removed.'].filter(Boolean).join('\n'),
+      zh ? '刪除機房' : 'Delete room')) return;
     try {
-      const room = rooms.find((r: any) => r.id === id);
       const res = await fetch(`/api/rooms/${id}`, { method: 'DELETE' });
       if (res.ok) {
         if (room && pushHistory) {
@@ -272,9 +278,12 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
   };
 
   const handleDeleteRack = async (id: string) => {
-    if (!confirm('Delete this rack and all its devices?')) return;
+    const rack = rooms.flatMap((r: any) => (r.racks || []).map((rk: any) => ({ ...rk, roomId: rk.roomId || r.id }))).find((rk: any) => rk.id === id);
+    const zh = language === 'zh';
+    if (!await confirmAction(zh ? '刪除機櫃？' : 'Delete rack?',
+      [rack?.name, zh ? '包含櫃內設備與相關線路。' : 'All devices in the rack and their cables will also be removed.'].filter(Boolean).join('\n'),
+      zh ? '刪除機櫃' : 'Delete rack')) return;
     try {
-      const rack = rooms.flatMap((r: any) => (r.racks || []).map((rk: any) => ({ ...rk, roomId: rk.roomId || r.id }))).find((rk: any) => rk.id === id);
       const res = await fetch(`/api/racks/${id}`, { method: 'DELETE' });
       if (res.ok) {
         if (rack && pushHistory) {

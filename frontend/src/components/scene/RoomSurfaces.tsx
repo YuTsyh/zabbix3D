@@ -1,5 +1,5 @@
 import { useHardware, type Hardware } from './hardware';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRackTexturePool } from './rackTextures';
 import * as THREE from 'three';
 
@@ -108,10 +108,19 @@ function useSharedRackMap(key: string, make: () => THREE.CanvasTexture) {
   return entry.value;
 }
 
-export function RackTrim({ width, height, depth, name, units, opacity }: {
+export function RackTrim({ width, height, depth, name, units, opacity, selected, onSelect }: {
+  selected?: boolean; onSelect?: () => void;
   width: number; height: number; depth: number; name: string; units: number; opacity: number;
 }) {
   const finish = useHardware();
+  const [hovered, setHovered] = useState(false);
+  const interactive = !!onSelect && opacity >= .75;
+  useEffect(() => {
+    if (!interactive) setHovered(false);
+    if (!hovered || !interactive) return;
+    document.body.style.cursor = 'pointer';
+    return () => { if (document.body.style.cursor === 'pointer') document.body.style.cursor = 'default'; };
+  }, [hovered, interactive]);
   const plate = useMap(() => texture(512, 80, c => {
     rect(c, finish.label, 0, 0, 512, 80);
     rect(c, finish.accent, 0, 0, 10, 80);
@@ -149,10 +158,25 @@ export function RackTrim({ width, height, depth, name, units, opacity }: {
       <planeGeometry args={[width * 2.25, depth * 1.8]} />
       <meshBasicMaterial transparent map={shadow} depthWrite={false} />
     </mesh>
-    <mesh position={[0, height + .046, 0]} raycast={() => null}>
+    {/* Only the existing cap above the last U is interactive. The glass, rails and slots stay transparent to picks. */}
+    <mesh position={[0, height + .046, 0]}
+      raycast={interactive ? THREE.Mesh.prototype.raycast : () => null}
+      onPointerOver={interactive ? e => { e.stopPropagation(); setHovered(true); } : undefined}
+      onPointerOut={() => setHovered(false)}
+      onPointerMove={interactive ? e => e.stopPropagation() : undefined}
+      onPointerDown={interactive ? e => e.stopPropagation() : undefined}
+      onPointerUp={interactive ? e => e.stopPropagation() : undefined}
+      onClick={interactive ? e => {
+        e.stopPropagation();
+        if (e.button === 0 && e.delta <= 6) onSelect?.();
+      } : undefined}>
       <boxGeometry args={[width, .092, depth]} />
-      <meshStandardMaterial color={finish.body} roughness={.62} />
+      <meshStandardMaterial color={selected ? finish.selected : hovered ? finish.hover : finish.body} roughness={.62} />
     </mesh>
+    {(selected || hovered) && <mesh position={[0, height + .006, depth / 2 + .002]} raycast={() => null}>
+      <planeGeometry args={[width, .012]} />
+      <meshBasicMaterial color={selected ? finish.selection : finish.hoverEdge} toneMapped={false} />
+    </mesh>}
     <mesh position={[0, height + .046, depth / 2 + .001]} raycast={() => null}>
       <planeGeometry args={[width, .092]} />
       <meshBasicMaterial map={plate} toneMapped={false} />
