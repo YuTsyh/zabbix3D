@@ -121,7 +121,7 @@ try {
     await page.locator('button[type=submit]').click();
     await expect(page.locator('[data-tour=practice-exit]')).toBeVisible();
     await page.locator('[data-tour=practice-exit]').click();
-    await expect(page.getByText('維運總覽', { exact: true })).toBeVisible();
+    await expect(mobile ? page.locator('[data-sheet-handle]') : page.getByText('維運總覽', { exact: true })).toBeVisible();
     return { page, context };
   }
   async function switchTrend(page) {

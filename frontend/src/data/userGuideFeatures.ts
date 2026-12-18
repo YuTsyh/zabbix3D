@@ -78,14 +78,16 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlZh: '滑鼠或觸控手勢',
     controlEn: 'Mouse or touch gestures',
     pointsZh: [
-      '左鍵拖曳或單指滑動可旋轉視角。',
+      '左鍵拖曳或單指滑動可旋轉視角。手機可切到「平移」後用單指拖曳，點 ＋／− 縮放，點小屋回到全景。',
+      '手機點底部摘要或設備開啟資訊，上滑展開、下滑收起。右上角可收起全部面板，再點一次恢復。左上角可切換機房或開啟工具。',
       '右鍵拖曳或雙指同向滑動可平移視角。',
       '滾輪或雙指捏合可縮放。退出練習會還原原本視角。',
       '視角有上下限制，不會翻到地板下方。',
       '進入管理時相機角度會保留（3D 畫面不會整個重載）。',
     ],
     pointsEn: [
-      'Left-drag or swipe with one finger to orbit.',
+      'Left-drag or swipe to orbit. On phones, choose Pan to drag with one finger, tap +/− to zoom or use Home to fit the room.',
+      'Tap the bottom summary or a device for details. Swipe the handle up or down to resize. The top right button hides or restores all panels. Use the top left menu for rooms and tools.',
       'Right-drag or slide two fingers to pan.',
       'Scroll or pinch to zoom. Exiting practice restores your view.',
       'Vertical angle is limited so you stay above the floor.',

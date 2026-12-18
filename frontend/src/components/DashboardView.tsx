@@ -1,3 +1,4 @@
+import { useMobileRoom, RoomTools, SheetHandle, CameraPad } from './dashboard/MobileRoom';
 import { RackInsights } from './dashboard/RackInsights';
 import { rackView } from './dashboard/capacity';
 import ConnectionMap from './ConnectionMap';
@@ -11,7 +12,7 @@ import { flushSync } from 'react-dom';
 import { PendantLamp } from './PendantLamp';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
-import { buildOperations, deviceView, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
+import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { Accounts } from './Accounts';
@@ -75,6 +76,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('priority');
   const [cameraRequest, setCameraRequest] = useState<CameraRequest>();
+  const mobile = useMobileRoom();
+  const { reveal, fold } = mobile;
   const sidebar = useRef<HTMLElement>(null);
   const lastOpened = useRef<string | null>(null);
   const queueFocusRequest = useRef<'device' | 'queue' | 'locate' | null>(null);
@@ -309,6 +312,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const handleSelectDeviceById = useCallback((deviceId: string, sequence?: typeof route) => {
     const found = operations.byId.get(deviceId);
     if (!found) return;
+    reveal();
     const { room: foundRoom, device: foundDev } = found;
     const status =
       foundDev.status
@@ -358,7 +362,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       .catch(() => {
         /* keep optimistic selection */
       });
-  }, [devicesStatus, selectedRoom?.id, isFallback, operations.byId, defaultInspectionRoute]);
+  }, [devicesStatus, selectedRoom?.id, isFallback, operations.byId, defaultInspectionRoute, reveal]);
 
   const [syncComplete, setSyncComplete] = useState(false);
   // Cancel stale status reads when an administrator starts a manual sync.
@@ -561,9 +565,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setSelectedDevice(null);
     setPinnedCableId(null);
     setRoute(undefined);
+    reveal();
     setSelectedRackId(id);
     if (locate) locateRack(id);
-  }, [rackEnabled, viewRoom, locateRack]);
+  }, [rackEnabled, viewRoom, locateRack, reveal]);
   const [invalidLink,setInvalidLink]=useState(false);
   useViewLinks(rooms,operations,(row,room,view)=>{
     setInvalidLink(false);
@@ -579,6 +584,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   },()=>setInvalidLink(true));
   const showQueue = (filter: QueueFilter, restore = false) => {
     setRoute(undefined);
+    reveal();
     if (!restore) lastOpened.current = null;
     selectStatusReqRef.current++;
     setPairingSource(null);
@@ -586,7 +592,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setSelectedDevice(null);
     setPinnedCableId(null);
     setQueueFilter(filter);
-    if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null });
+    if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null, frameRacks: mobile.small });
     sidebar.current?.scrollTo({ top: 0 });
     if (restore) queueFocusRequest.current = 'queue';
   };
@@ -697,11 +703,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (practice) return;
     if (device) handleSelectDeviceById(device.id);
     else if (!pairingSourceRef.current) {
+      fold();
       selectStatusReqRef.current++;
       setSelectedRackId(undefined);
       setSelectedDevice(null);
     }
-  }, [practice, handleSelectDeviceById]);
+  }, [practice, handleSelectDeviceById, fold]);
 
   if (loading) {
     return (
@@ -714,13 +721,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const isAdmin = user?.role === 'ADMIN' && !isFallback;
   const adminForceTab = tour ? tourAdminTab(tour) : null;
   const adminMode = (tour ? !!adminForceTab : showAdmin) && isAdmin && !cableTour && !practice?.full;
+  const phone = mobile.small && !adminMode && !guide && !cableTour && !!viewRoom;
+  const compact = phone && !practice;
   const displayPins = example && example.id !== selectedDevice?.id
     ? parsePinnedMetricKeys(example.device.pinnedMetricKeys) : pinnedKeys;
 
   return (
     <ActiveAlerts.Provider value={operations}>
     <ZabbixWeb.Provider value={zabbixSyncStatus?.web}>
-    <div data-dashboard="" className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
+    <div data-dashboard="" data-mobile={phone ? (practice ? 'practice' : mobile.focus ? 'focus' : mobile.menu ? 'tools' : 'room') : undefined}
+      data-sheet={compact && !mobile.focus ? mobile.sheet : undefined} className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
       <header className={styles.dashboardHeader} data-tour="header">
         <div>
           <h2 className={`glow-text-neon ${styles.headerTitle}`}>
@@ -865,6 +875,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         <button type="button" onClick={()=>setInvalidLink(false)}>×</button>
       </div>}
       <DashboardToolbar
+        mobileTools={compact && <RoomTools mobile={mobile} zh={zh} />}
         tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} zh={zh} username={user.username}
           admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
@@ -876,6 +887,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         onSelectRoom={(roomId) => {
           const room = rooms.find(r => r.id === roomId);
           if (room) {
+            fold();
             // Drop previous room orbit pivot so left-drag re-centers on the new room
             setCameraRequest(undefined);
             cameraStateRef.current = null;
@@ -896,7 +908,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
         searchQuery={query} previewSearch={previewSearch}
         onSearchChange={setSearchQuery}
         filteredDevices={filteredDevices}
-        onSelectDeviceFromList={handleSelectDeviceFromList}
+        onSelectDeviceFromList={device => {
+          if (compact) {
+            mobile.setSheet('half');
+            if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+          }
+          handleSelectDeviceFromList(device);
+        }}
         hasTopology={adminMode || tour || practice || isFallback || !connectionsReady || connectionError
           ? undefined : id => connectionIndex.forDevice(id).incident.length > 0}
         onOpenTopology={setSearchMapId}
@@ -908,11 +926,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
       <div className={styles.dashboardBody}>
         {!adminMode && (
-          <aside ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
+          <aside id="room-details" ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
             {activeRack && viewRoom && <RackInsights key={activeRack.id} zh={zh}
               rack={activeRack} racks={viewRoom.racks} operations={operations} days={days}
               wires={connectionsReady && !connectionError ? allConnections : undefined}
-              onRack={id => inspectRack(id, true)} onLocate={() => locateRack(activeRack.id)}
+              onRack={id => inspectRack(id, true)} onLocate={() => { if (compact) fold(); locateRack(activeRack.id); }}
               onBack={() => showQueue(queueFilter, true)}
               onOpen={(row, ids) => {
                 queueFocusRequest.current = 'device';
@@ -939,8 +957,14 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 else if (rackEnabled && route?.rackId && route.rackId === selectedRow.rack?.id) inspectRack(route.rackId, true);
                 else showQueue(queueFilter, true);
               }}
-              onLocate={() => setCameraRequest({ roomId: selectedRow.room.id, view: deviceView(selectedRow) })}
-              onHome={() => setCameraRequest({ roomId: selectedRow.room.id, view: null })}
+              onLocate={() => {
+                if (compact) fold();
+                setCameraRequest({ roomId: selectedRow.room.id, view: deviceView(selectedRow) });
+              }}
+              onHome={() => {
+                if (compact) fold();
+                setCameraRequest({ roomId: selectedRow.room.id, view: null });
+              }}
               cycle={cursor >= 0 && visibleRows.length > 1 && !pairingSource ? {
                 index: cursor, total: visibleRows.length,
                 move: step => openRow(visibleRows[(cursor + step + visibleRows.length) % visibleRows.length],
@@ -1030,6 +1054,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
           </aside>
         )}
 
+        {compact && !mobile.focus && <SheetHandle mobile={mobile} zh={zh}
+          name={viewDevice?.name || activeRack?.name}
+          context={selectedRow ? locationLabel(selectedRow, zh) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
+
         <AdminEditor
           rooms={rooms}
           onRefresh={fetchDashboardData}
@@ -1086,6 +1114,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 allConnections={allConnections}
                 cameraStateRef={cameraStateRef}
                 cameraRequest={cameraRequest}
+                touchPan={phone ? mobile.pan : undefined}
                 guideTarget={sceneTour && example && stage === (tour === 'drag3d' ? 1 : 0) ? deviceFace(example) : undefined}
                 guideWireId={cableTour && (cableTour.stage === 'trace' || cableTour.stage === 'compare')
                   ? cableTour.sample.id : undefined}
@@ -1100,6 +1129,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
               />
             )}
 
+            {phone && viewRoom && <CameraPad mobile={mobile} zh={zh}
+              zoom={zoom => setCameraRequest({roomId: viewRoom.id, view: null, zoom})}
+              fit={() => setCameraRequest({roomId: viewRoom.id, view: null, frameRacks: true})} />}
             {/* Float over canvas — does not push toolbar/body layout */}
             {pairingSource && !adminMode && !cableTour && !practice && (
               <div className={styles.pairingOverlay} data-tour="pairing-banner" role="status">
@@ -1126,15 +1158,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
               </div>
             )}
 
-            {practice && selectedRoom && <NavigationPractice zh={zh} initial={practice.initial} camera={cameraStateRef} full={practice.full} hasDevices={operations.lists.all.length > 0}
+            {practice && selectedRoom && <NavigationPractice mobile={phone} zh={zh} initial={practice.initial} camera={cameraStateRef} full={practice.full} hasDevices={operations.lists.all.length > 0}
               preview={view => setCameraRequest({ roomId: selectedRoom.id, view })}
               close={() => {
                 if (practice.full) rememberTour();
-                setCameraRequest({ roomId: selectedRoom.id, view: practice.initial });
+                setCameraRequest({ roomId: selectedRoom.id, view: practice.initial, frameRacks: phone && !practice.initial });
+                mobile.setPan(false);
                 setPractice(null);
                 requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true }));
               }} />}
-            {!practice && hoveredDevice && (
+            {!practice && (!phone || tour === 'hover') && hoveredDevice && (
               <div ref={tour === 'hover' ? null : tooltip} data-tour="hover-info" style={{
                 position: tour === 'hover' ? 'absolute' : 'fixed',
                 left: tour === 'hover' ? '50%' : 0,
@@ -1215,6 +1248,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
           if (tourId === 'nav3d' || tourId === 'overview' && replay) {
             if (selectedRoom && cameraStateRef.current) {
+              mobile.setPan(false);
               setPractice({ initial: cameraStateRef.current, full: !!replay });
               setHoveredDevice(null);
             } else setGuide({ id: tourId, index: 0, steps: [], camera: null, scroll: 0,

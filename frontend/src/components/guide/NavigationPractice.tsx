@@ -28,8 +28,8 @@ const selectors = [
   '[data-tour="ops-fit"]', '[data-tour="ops-back"]',
 ];
 
-export default function NavigationPractice({ zh, camera, initial, preview, close, full, hasDevices }: {
-  zh: boolean; camera: RefObject<CameraViewState | null>; initial: CameraViewState | null;
+export default function NavigationPractice({ zh, mobile, camera, initial, preview, close, full, hasDevices }: {
+  zh: boolean; mobile?: boolean; camera: RefObject<CameraViewState | null>; initial: CameraViewState | null;
   preview: (view: CameraViewState | null) => void; close: () => void;
   full: boolean; hasDevices: boolean;
 }) {
@@ -109,12 +109,17 @@ export default function NavigationPractice({ zh, camera, initial, preview, close
       });
     };
     const wheel = (e: WheelEvent) => { if (step === 2) { begin(e); check(); } };
+    const zoomTap = (e: MouseEvent) => {
+      if (ready && step === 2 && e.target instanceof Element && e.target.closest('[data-zoom]')) setDone(true);
+    };
+    viewport.addEventListener('click', zoomTap);
     viewport.addEventListener('pointerdown', begin, true);
     window.addEventListener('pointerup', check, true);
     viewport.addEventListener('wheel', wheel, { capture: true, passive: true });
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
+      viewport.removeEventListener('click', zoomTap);
       viewport.removeEventListener('pointerdown', begin, true);
       window.removeEventListener('pointerup', check, true);
       viewport.removeEventListener('wheel', wheel, true);
@@ -129,6 +134,11 @@ export default function NavigationPractice({ zh, camera, initial, preview, close
     : ['Left-drag or swipe with one finger in the room.', 'Right-drag or slide two fingers together.', 'Scroll the wheel or pinch with two fingers.',
     'Overview lists alerts and expiring contracts. Select Inspect to see monitored devices.', 'Pick the highlighted device to view metrics and alerts. Search also finds devices.',
     'Select Fit to see where this device sits in the room.', 'Select List to return. Open Help for cabling and other walkthroughs.'];
+  if (mobile) {
+    tips[0] = zh ? '點上方「旋轉」，單指拖動機房。' : 'Choose Orbit and drag with one finger.';
+    tips[1] = zh ? '點「平移」，單指拖動機房。' : 'Choose Pan and drag with one finger.';
+    tips[2] = zh ? '點上方 ＋ 或 −，也可以用雙指縮放。' : 'Tap + or − above, or pinch to zoom.';
+  }
   return <div ref={panel} tabIndex={-1} role="region" aria-label={zh ? '視角練習' : 'Camera practice'}
     className={css.panel} data-tour="camera-practice" data-step={step} data-done={done}>
     <div aria-live="polite" aria-atomic="true">

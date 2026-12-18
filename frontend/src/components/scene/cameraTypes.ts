@@ -4,7 +4,7 @@ export type CameraViewState = {
 };
 
 /** Each explicit navigation action creates one request. Polling keeps the same object. */
-export type CameraRequest = { roomId: string; view: CameraViewState | null };
+export type CameraRequest = { roomId: string; view: CameraViewState | null; zoom?: number; frameRacks?: boolean };
 
 /** Frame all eight room corners at a 45 degree vertical field of view.
  * Project each corner onto camera right, up and back, then keep a small margin.

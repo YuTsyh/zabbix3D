@@ -5,6 +5,7 @@ import { SearchIcon, RefreshIcon } from '../Icons';
 
 export interface DashboardToolbarProps {
   tools?: React.ReactNode;
+  mobileTools?: React.ReactNode;
   t: (key: string) => string;
   rooms: Array<{ id: string; name: string; width: number; depth: number }>;
   selectedRoomId: string;
@@ -37,7 +38,7 @@ export interface DashboardToolbarProps {
 }
 
 export default function DashboardToolbar({
-  t, tools,
+  t, tools, mobileTools,
   rooms,
   selectedRoomId,
   onSelectRoom,
@@ -133,6 +134,7 @@ export default function DashboardToolbar({
         </button>
       </div>}
 
+      {mobileTools}
       <div className={styles.topSearchWrapper} data-tour="toolbar-search"
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
         <SearchIcon

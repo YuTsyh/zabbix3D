@@ -155,7 +155,7 @@ try {
     const skip = page.locator('[data-tour=practice-exit]');
     await expect(skip).toBeVisible({ timeout });
     await skip.click();
-    await expect(page.getByText('維運總覽', { exact: true })).toBeVisible({ timeout });
+    await expect(mobile ? page.locator('[data-sheet-handle]') : page.getByText('維運總覽', { exact: true })).toBeVisible({ timeout });
     return { context, page, canvas };
   }
   const { context, page, canvas } = await start(1440, 950);
@@ -470,6 +470,28 @@ try {
   const { page: mobile, canvas: smallCanvas } = await start(390, 844, true);
   await smallCanvas.scrollIntoViewIfNeeded();
   await capture(mobile, '06-mobile-3d-overview', '以 390×844 觸控 viewport 登入，捲至互動 3D。', '實際 WebGL canvas 可見；頁面不超出 390px。');
+  const dashboard = mobile.locator('[data-dashboard]');
+  await expect(dashboard).toHaveAttribute('data-sheet', 'peek');
+  const roomSize = await smallCanvas.boundingBox();
+  assert(roomSize.height >= 844 * .8, 'Default phone view should prioritize the room');
+  await mobile.getByRole('button', { name: '平移', exact: true }).tap();
+  await expect(mobile.getByRole('button', { name: '平移', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await mobile.getByRole('button', { name: '放大', exact: true }).tap();
+  await mobile.getByRole('button', { name: '全部收起' }).tap();
+  await expect(dashboard).toHaveAttribute('data-mobile', 'focus');
+  await expect.poll(async () => (await smallCanvas.boundingBox()).height).toBeGreaterThan(roomSize.height);
+  await mobile.getByRole('button', { name: '恢復面板' }).tap();
+  await mobile.getByRole('button', { name: /展開資訊/ }).tap();
+  await expect(mobile.locator('[data-tour=operations]')).toBeVisible();
+  await mobile.getByRole('button', { name: '展開詳細資訊' }).tap();
+  await expect(dashboard).toHaveAttribute('data-sheet', 'full');
+  await mobile.getByRole('button', { name: '全部收起' }).tap();
+  await expect(smallCanvas).toBeVisible();
+  await mobile.getByRole('button', { name: '恢復面板' }).tap();
+  await expect(dashboard).toHaveAttribute('data-sheet', 'full');
+  await mobile.getByRole('button', { name: /收起資訊/ }).tap();
+  await expect(dashboard).toHaveAttribute('data-sheet', 'peek');
+  okay('compact phone controls and resizable details preserve the room');
   await mobile.getByRole('combobox', {name:/搜尋設備/}).fill('Demo Switch-B');
   const mobileTrigger = mobile.getByRole('button',{name:'2D 線路圖 · Demo Switch-B'});
   const touchTarget = await mobileTrigger.boundingBox();
@@ -485,6 +507,7 @@ try {
   await expect(mobile.getByRole('button',{name:'2D 線路圖 · Demo Switch-B'})).toBeFocused();
   await assertViewport(mobile, 390, 'direct topology');
   await selectBySearch(mobile, 'Demo Switch-B');
+  await expect(dashboard).toHaveAttribute('data-sheet', 'half');
   await mobile.getByRole('button', { name: '2D 線路圖' }).tap();
   const mobileWires = mobile.getByRole('dialog', { name: '2D 連接圖' });
   await expect(mobileWires).toBeVisible();
@@ -493,6 +516,7 @@ try {
   await expect(mobileWires).not.toBeVisible();
   await expect(smallCanvas).toBeVisible();
   await assertViewport(mobile, 390, 'dashboard');
+  await mobile.getByRole('button', { name: '機房與工具' }).tap();
   await mobile.getByRole('button', { name: '登出' }).tap();
   await expect(mobile.locator('#username')).toBeVisible();
   okay('390px mobile touch map and logout');

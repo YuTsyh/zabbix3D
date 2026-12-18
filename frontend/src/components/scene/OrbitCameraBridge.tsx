@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { Vector3 } from 'three';
+import { TOUCH, Vector3 } from 'three';
 import { fitCable, fitRoom, type CameraViewState, type CameraRequest } from './cameraTypes';
 
 function isValidVec3(v: unknown): v is [number, number, number] {
@@ -30,7 +30,7 @@ export function OrbitCameraBridge({
   request,
   guidePath,
   roomSize,
-  enabled = true,
+  enabled = true, touchPan = false,
   sceneKey,
 }: {
   defaultTarget: [number, number, number];
@@ -40,6 +40,7 @@ export function OrbitCameraBridge({
   guidePath?: Vector3[];
   roomSize: [number, number, number];
   enabled?: boolean;
+  touchPan?: boolean;
   /** Room id (or similar). When it changes, re-center; do not reuse other-room pivot. */
   sceneKey?: string;
 }) {
@@ -50,7 +51,7 @@ export function OrbitCameraBridge({
   const guidedAspect = useRef<number | null>(null);
   const lastRequest = useRef<CameraRequest | undefined>(undefined);
   const flight = useRef<{
-    from: Vector3; to: Vector3; pivot: Vector3; target: Vector3; elapsed: number;
+    duration: number; from: Vector3; to: Vector3; pivot: Vector3; target: Vector3; elapsed: number;
   } | null>(null);
   /** null = not yet applied for current sceneKey */
   const appliedKeyRef = useRef<string | null>(null);
@@ -94,9 +95,20 @@ export function OrbitCameraBridge({
     if (request && request.roomId === key && (lastRequest.current !== request || refit)) {
       lastRequest.current = request;
       guidedAspect.current = tracing ? aspect : null;
-      const next = tracing ? fitCable(guidePath, aspect) : request.view ?? fitRoom(...roomSize, aspect);
+      let next = request.view;
+      if (tracing) next = fitCable(guidePath, aspect);
+      else if (request.frameRacks) next = { position: defaultPosition, target: defaultTarget };
+      else if (request.zoom) {
+        // A second tap continues towards the previous zoom destination.
+        const offset = camera.position.clone().sub(controls.target);
+        const pending = flight.current;
+        const distance = pending?.duration === .2 ? pending.to.distanceTo(pending.target) : offset.length();
+        offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, distance * request.zoom)));
+        next = { position: offset.add(controls.target).toArray(), target: controls.target.toArray() };
+      } else next ??= fitRoom(...roomSize, aspect);
       if (isValidCameraState(next)) {
         flight.current = {
+          duration: request.zoom ? .2 : .48,
           from: camera.position.clone(), to: new Vector3(...next.position),
           pivot: controls.target.clone(), target: new Vector3(...next.target),
           elapsed: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : 0,
@@ -107,7 +119,7 @@ export function OrbitCameraBridge({
     if (move) {
       // The first frame after a long idle may contain the whole idle interval.
       move.elapsed += Math.min(delta, 0.05);
-      const t = Math.min(1, move.elapsed / 0.48);
+      const t = Math.min(1, move.elapsed / move.duration);
       const ease = t * t * (3 - 2 * t);
       camera.position.lerpVectors(move.from, move.to, ease);
       controls.target.lerpVectors(move.pivot, move.target, ease);
@@ -128,6 +140,7 @@ export function OrbitCameraBridge({
     <OrbitControls
       ref={controlsRef}
       onStart={() => { flight.current = null; }}
+      touches={{ ONE: touchPan ? TOUCH.PAN : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }}
       makeDefault
       enabled={enabled}
       maxPolarAngle={Math.PI / 2 - 0.05}

@@ -113,7 +113,7 @@ function ThreeCanvas({
   allConnections = deviceConnections,
   cameraStateRef,
   guideTarget,
-  cameraRequest,
+  cameraRequest, touchPan,
   guideWireId,
   allowManipulate = false,
   snackRefresh,
@@ -132,6 +132,8 @@ function ThreeCanvas({
   const bags = useMemo(()=>visibleSnacks(room),[room]);
   useEffect(()=>setEditBag(null),[room.id,!!snackRefresh]);
   /** Track pointer movement so orbit-drag does not clear selection. */
+  // A finger can start a pan, pinch or orbit directly over a chassis.
+  const touchPick = useRef<{ id: number; device?: DeviceData } | null>(null);
   const pointerGesture = useRef({ x: 0, y: 0, dragged: false });
   /**
    * True if this pointer gesture already hit a device (select). Floor pointerUp /
@@ -209,7 +211,8 @@ function ThreeCanvas({
     gesturePickIdRef.current = nextLockedId;
     if (!accept) return;
     hitDeviceThisGestureRef.current = true;
-    onSelectDevice(device);
+    if (touchPick.current) touchPick.current.device = device;
+    else onSelectDevice(device);
   }, [onSelectDevice]);
 
   // A rack is selected on click, never at the start of an orbit gesture.
@@ -251,10 +254,17 @@ function ThreeCanvas({
     const radius = Math.max(0, ...room.racks.map(r => Math.hypot(r.x - center[0], r.y - center[2])));
     const distance = room.racks.length ? Math.max(4.4, radius * 2.4 + 2.2)
       : Math.max(3.5, Math.max(room.width, room.depth) * .7);
-    const yaw = (room.racks[0]?.rotation || 0) * Math.PI / 180 - .43;
+    const portrait = touchPan !== undefined && window.innerHeight > window.innerWidth;
+    const yaw = (room.racks[0]?.rotation || 0) * Math.PI / 180 - (portrait ? .12 : .43);
+    if (portrait && room.racks.length) {
+      // Frame the installed row, with enough width for the outer cabinet faces.
+      const scale = window.innerHeight / window.innerWidth;
+      const depth = Math.max(4, (radius + .45) * scale * 2.25 + .55);
+      return [center[0] + Math.sin(yaw) * depth, center[1] + depth * .2, center[2] + Math.cos(yaw) * depth];
+    }
     return [center[0] + Math.sin(yaw) * distance, center[1] + distance * .34,
       center[2] + Math.cos(yaw) * distance];
-  }, [center, room.racks, room.width, room.depth]);
+  }, [center, room.racks, room.width, room.depth, touchPan]);
 
   const getPortWorldPosition = useMemo(() => {
     const devices = new Map<string, { device: DeviceData; x: number; y: number; z: number; rotation: number }>();
@@ -329,8 +339,20 @@ function ThreeCanvas({
     <div
       style={{ width: '100%', height: '100%', position: 'relative' }}
       // Capture so gesture reset runs *before* R3F device pointerDown marks hitDevice
-      onPointerDownCapture={(e) => notePointerDown(e.clientX, e.clientY)}
-      onPointerMove={(e) => notePointerMove(e.clientX, e.clientY)}
+      onPointerDownCapture={e => {
+        notePointerDown(e.clientX, e.clientY);
+        touchPick.current = !allowManipulate && e.pointerType === 'touch' ? {id: e.pointerId} : null;
+        if (touchPick.current && !e.isPrimary) pointerGesture.current.dragged = true;
+      }}
+      onPointerMoveCapture={e => notePointerMove(e.clientX, e.clientY)}
+      onPointerCancelCapture={() => { touchPick.current = null; pointerGesture.current.dragged = true; }}
+      onPointerUpCapture={e => {
+        const pick = touchPick.current;
+        if (!pick || pick.id !== e.pointerId) return;
+        touchPick.current = null;
+        notePointerMove(e.clientX, e.clientY);
+        if (pick.device && !pointerGesture.current.dragged) onSelectDevice(pick.device);
+      }}
     >
       <Canvas
         key={webglEpoch}
@@ -379,13 +401,6 @@ function ThreeCanvas({
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[room.width / 2, -0.01, room.depth / 2]}
-          onPointerDown={(e) => {
-            // Do NOT stopPropagation — OrbitControls needs the gesture
-            notePointerDown(e.clientX, e.clientY);
-          }}
-          onPointerMove={(e) => {
-            notePointerMove(e.clientX, e.clientY);
-          }}
           onPointerUp={() => {
             clearSelectionIfClick();
           }}
@@ -401,6 +416,7 @@ function ThreeCanvas({
           defaultTarget={center}
           defaultPosition={cameraPosition}
           cameraStateRef={cameraStateRef}
+          touchPan={touchPan}
           request={cameraRequest}
           guidePath={guideRun?.points}
           roomSize={[room.width, room.depth, room.height || 3]}

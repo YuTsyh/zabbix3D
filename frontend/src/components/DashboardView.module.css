@@ -939,3 +939,62 @@
   .topControlBar button.searchMap { min-height:44px; }
   .topControlBar input.topSearchInput[data-has-map=true] { min-height:46px; }
 }
+
+/* Compact room viewer. Admin and guided previews retain their own target layout. */
+.dashboardContainer[data-mobile] {
+  overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.dashboardContainer[data-mobile]:not([data-mobile="tools"]) :is(.dashboardHeader,.topControlItem,.topOverviewWidget),
+.dashboardContainer[data-mobile="focus"] .topControlBar,
+.dashboardContainer[data-mobile="practice"] .topControlBar { display: none; }
+.dashboardContainer[data-mobile] .topControlBar {
+  gap: 6px; padding: 6px; min-height: 0; flex-wrap: nowrap;
+}
+.dashboardContainer[data-mobile] .topSearchWrapper { flex: 1 1 0; min-width: 0; max-width: none; order: 1; }
+.dashboardContainer[data-mobile] .topSearchInput { font-size: 16px; min-height: 44px; }
+.dashboardContainer[data-mobile] .topSearchInput::placeholder { color: var(--text-muted); }
+.dashboardContainer[data-mobile] .topControlBar button { min-height: 44px; }
+.dashboardContainer[data-mobile] .topOverviewItem { padding-inline: 4px; min-width: 0; flex: 1; justify-content: center; }
+.dashboardContainer[data-mobile] .topSearchDropdown { left: -50px; width: calc(100% + 100px); }
+.dashboardContainer[data-mobile="tools"] { overflow-y: auto; }
+.dashboardContainer[data-mobile="tools"] .topControlBar { flex-wrap: wrap; }
+.dashboardContainer[data-mobile="tools"] .topControlItem:first-child { flex: 1 0 100%; }
+.dashboardContainer[data-mobile="tools"] .topOverviewWidget { flex: 1 0 100%; }
+.dashboardContainer[data-mobile="tools"] .topSearchWrapper { flex-basis: calc(100% - 100px); }
+.dashboardContainer[data-mobile] .dashboardBody { flex-direction: column; min-height: 0; }
+.dashboardContainer[data-mobile] .dashboardBody > :last-child { flex: 1 1 0; height: auto; }
+.dashboardContainer[data-mobile] .sidebarNormal {
+  order: 2; width: 100%; max-width: none; min-width: 0; min-height: 0; flex: 0 0 46%;
+  padding: 10px 14px max(14px,env(safe-area-inset-bottom)); gap: 8px; overflow-x: hidden;
+  background: var(--surface-card); border: 0; overscroll-behavior: contain; scrollbar-gutter: auto;
+}
+.dashboardContainer[data-mobile] .sidebarNormal > * { flex-shrink: 0; }
+.dashboardContainer[data-mobile] .sidebarNormal :is(summary, [data-tour="ops-locate"], [data-tour="ops-fit"], [data-tour="ops-back"]) { min-height: 40px; }
+.dashboardContainer[data-mobile][data-sheet="peek"] [data-sheet-handle] { padding-bottom: env(safe-area-inset-bottom); }
+.dashboardContainer[data-mobile][data-sheet="full"] .sidebarNormal { flex: 1 1 auto; }
+/* Leave the scene mounted behind the fully expanded sheet. */
+.dashboardContainer[data-mobile][data-sheet="full"] .dashboardBody > :last-child {
+  position: absolute; inset: 0; visibility: hidden;
+}
+.dashboardContainer[data-sheet] .sidebarNormal [data-tour="operations"] h3,
+.dashboardContainer[data-sheet] .sidebarNormal [data-tour="ops-location"]:not([data-tour="operations"] *),
+.dashboardContainer[data-mobile][data-sheet="full"] [data-camera-pad],
+.dashboardContainer[data-mobile="focus"] .sidebarNormal,
+.dashboardContainer[data-mobile][data-sheet="peek"] .sidebarNormal,
+.dashboardContainer[data-mobile="practice"]:has([data-tour="camera-practice"]:is([data-step="0"],[data-step="1"],[data-step="2"])) .sidebarNormal { display: none; }
+.dashboardContainer[data-mobile="tools"] .dashboardBody { min-height: 300px; }
+.dashboardContainer[data-mobile="practice"] [data-camera-pad] { top: 10px; bottom: auto; }
+.dashboardContainer[data-mobile="practice"]:has([data-tour="camera-practice"]:not([data-step="0"],[data-step="1"],[data-step="2"])) [data-camera-pad] { display: none; }
+@media (max-height: 550px) and (orientation:landscape) {
+  .dashboardContainer[data-mobile][data-sheet="half"] .dashboardBody { padding-right: min(48%,380px); }
+  .dashboardContainer[data-mobile][data-sheet="half"] [data-sheet-handle],
+  .dashboardContainer[data-mobile][data-sheet="half"] .sidebarNormal {
+    position: absolute; right: 0; top: 0; width: min(48%,380px);
+  }
+  .dashboardContainer[data-mobile][data-sheet="half"] .sidebarNormal { top: 48px; bottom: 0; }
+  .dashboardContainer[data-mobile="focus"] .dashboardBody { padding-right: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboardContainer[data-mobile] .sidebarNormal { animation: mobileDetails .16s ease-out; }
+  @keyframes mobileDetails { from { opacity: .55; transform: translateY(8px); } }
+}

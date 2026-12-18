@@ -25,6 +25,7 @@ export interface ThreeCanvasProps {
   onHoverDevice?: (device: DeviceData | null, x: number, y: number) => void;
   deviceConnections?: Wire[];
   allConnections?: Wire[];
+  touchPan?: boolean;
   cameraRequest?: CameraRequest;
   guideWireId?: string;
   guideTarget?: CameraViewState['target'];

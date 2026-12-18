@@ -1,0 +1,43 @@
+.menu, .hide, .restore, .pad button, .handle button {
+  color: var(--text-primary); font: 600 .85rem/1.2 var(--font-sans); background: transparent;
+  display: flex; align-items: center; justify-content: center; border: 0; padding: 0 8px;
+  min-width: 44px; min-height: 44px; cursor: pointer; touch-action: manipulation;
+}
+.menu, .hide { flex: none; border-radius: 8px; }
+.menu { order: 1; }
+.hide { order: 2; }
+.menu[aria-expanded=true], .pad button[aria-pressed=true] {
+  background: var(--surface-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+.restore, .pad {
+  position: absolute; z-index: 3; background: var(--surface-card);
+  border-radius: 10px; border: 1px solid var(--stroke-control); box-shadow: 0 3px 14px rgb(0 0 0 / .2);
+}
+.restore { top: max(10px,env(safe-area-inset-top)); right: max(10px,env(safe-area-inset-right)); }
+.pad {
+  bottom: 12px; left: 50%; transform: translateX(-50%); display: flex;
+  gap: 2px; padding: 3px; width: max-content;
+}
+.pad button { border-radius: 7px; }
+.pad button:nth-child(-n+2) { min-width: 54px; }
+.pad button:last-child { border-left: 1px solid var(--border-glass); }
+.handle {
+  order: 1; display: flex; position: relative; flex: none; z-index: 6;
+  background: var(--surface-card); border-top: 1px solid var(--stroke-control);
+  box-shadow: 0 -5px 18px rgb(0 0 0 / .12); padding: 3px 8px 0;
+}
+.handle::before {
+  content: ''; position: absolute; top: 4px; width: 36px; height: 3px;
+  left: calc(50% - 18px); border-radius: 6px; background: var(--text-muted); opacity: .55; pointer-events: none;
+}
+.handle button:first-child {
+  flex: 1; min-width: 0; gap: 10px; touch-action: none; user-select: none;
+  text-align: left; justify-content: flex-start;
+}
+.handle svg { flex: none; color: var(--accent); }
+.handle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
+.handle span { white-space: nowrap; font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--tone-error); }
+.handle span:last-child { color: var(--tone-warn); }
+.handle button:focus-visible, .pad button:focus-visible, .restore:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
