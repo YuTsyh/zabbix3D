@@ -11,6 +11,17 @@ interface Entry {
 const Plates=createContext<ReturnType<typeof createLabelLayout>|null>(null);
 const point=new THREE.Vector3(), normal=new THREE.Vector3(), toEye=new THREE.Vector3();
 
+// The layout caps glyph planes at 42 CSS pixels. Dense rooms can use the
+// actual display resolution without changing the layout or dropping labels.
+export function maskHeight(deviceCount:number, dpr:number) {
+  return deviceCount > 200 ? Math.ceil(42 * Math.max(1, Math.min(2, dpr))) : 168;
+}
+
+export function useNameplateMaskHeight() {
+  const count = useContext(Plates)?.deviceCount ?? 0;
+  return maskHeight(count, useThree(state => state.viewport.dpr));
+}
+
 export function useNameplate(group:RefObject<THREE.Group|null>, aspect:number, width:number, height:number, rank:number,cabinet:string,reveal:()=>void) {
   const plates=useContext(Plates);
   const invalidate=useThree(state=>state.invalidate);
@@ -183,7 +194,8 @@ export function createLabelLayout(room: RoomData) {
     }
     return true;
   }
-  return { add, update };
+  const deviceCount = room.racks.reduce((n,rack) => n + rack.devices.length, room.devices?.length ?? 0);
+  return { add, update, deviceCount };
 }
 
 export function NameplateLayout({room, moving, children}:{room:RoomData; moving:boolean; children:ReactNode}) {

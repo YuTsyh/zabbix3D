@@ -1,6 +1,6 @@
 import {test,expect} from 'vitest';
 import {Group, PerspectiveCamera, Vector3} from 'three';
-import {createLabelLayout, labelVisibility} from './NameplateLayout';
+import {createLabelLayout, labelVisibility, maskHeight} from './NameplateLayout';
 import type {RoomData} from './roomTypes';
 import {buildOperations} from '../../lib/operations';
 import {buildGraph,impact,sharedPeers} from '../../lib/connectionGraph';
@@ -90,4 +90,13 @@ test('static label frames agree with fresh projection after camera, layout, size
   expect(moving.group.visible).toBe(false);
   remove[0]();
   expect(layout.update(camera,size)).toBe(true);
+});
+
+test('dense rooms bound mask uploads by rendered pixel density without reducing display size',()=>{
+  const count=createLabelLayout(room).deviceCount;
+  expect(count).toBe(1000);
+  expect(maskHeight(40,1)).toBe(168);
+  expect(maskHeight(count,1)).toBe(42);
+  expect(maskHeight(count,1.5)).toBe(63);
+  expect(maskHeight(count,2)).toBe(84);
 });

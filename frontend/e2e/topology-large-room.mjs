@@ -101,7 +101,7 @@ try {
         const paint = CanvasRenderingContext2D.prototype.strokeText;
         window.__measure = { draws:0, masks:0 };
         CanvasRenderingContext2D.prototype.strokeText = function (...args) {
-          if (this.canvas.height === 168 && !masks.has(this.canvas)) {
+          if ((this.canvas.dataset.deviceNameplate !== undefined || this.canvas.height === 168) && !masks.has(this.canvas)) {
             masks.add(this.canvas);
             window.__measure.masks++;
           }

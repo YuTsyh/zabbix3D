@@ -1,6 +1,6 @@
 import { createDeferredNameplate } from './scene/nameplateAsset';
 import { createModelInstance } from './scene/modelInstance';
-import { useNameplate } from './scene/NameplateLayout';
+import { useNameplate, useNameplateMaskHeight } from './scene/NameplateLayout';
 import { useHardware } from './scene/hardware';
 import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
 import { ConnectedPorts, SocketPanel } from './scene/SocketPanel';
@@ -184,7 +184,7 @@ const LABEL_FONT = `700 ${LABEL_CANVAS_FONT_PX}px "Segoe UI", "Microsoft JhengHe
 const NAMEPLATE_QUAD = new THREE.PlaneGeometry(1, 1);
 let labelMeasureContext: CanvasRenderingContext2D | null | undefined;
 
-function measureNameplate(name: string) {
+function measureNameplate(name: string, maskHeight: number) {
   if (labelMeasureContext === undefined) {
     labelMeasureContext = document.createElement('canvas').getContext('2d');
   }
@@ -192,24 +192,26 @@ function measureNameplate(name: string) {
   const padX = Math.ceil(fontPx * .72);
   const h = Math.ceil(fontPx * 1.9);
   const ctx = labelMeasureContext;
-  if (!ctx) return { w: h, h, padX, baseline: h / 2 };
+  if (!ctx) return { maskHeight, w: h, h, padX, baseline: h / 2 };
   ctx.font = LABEL_FONT;
   const metrics = ctx.measureText(name);
   const w = Math.min(2048, Math.ceil(metrics.width) + padX * 2);
   return {
-    w, h, padX,
+    maskHeight, w, h, padX,
     baseline: (h + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2,
   };
 }
 
-function createNameplateTexture(name: string, { w, h, padX, baseline }: ReturnType<typeof measureNameplate>) {
+function createNameplateTexture(name: string, { maskHeight, w, h, padX, baseline }: ReturnType<typeof measureNameplate>) {
   const fontPx = LABEL_CANVAS_FONT_PX;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = Math.ceil(w * maskHeight / h);
+  canvas.height = maskHeight;
+  canvas.dataset.deviceNameplate = '';
   const ctx = canvas.getContext('2d');
   if (!ctx) return new THREE.CanvasTexture(canvas);
 
+  ctx.scale(canvas.width / w, canvas.height / h);
   // Fade out in both directions to soften vents without a visible rectangular plate.
   // Bake coverage only. Colour uniforms can change without re-uploading every label.
   const rim = '0, 0, 0';
@@ -296,7 +298,8 @@ function DeviceNameLabel({
     return () => { active = false; };
   }, [name]);
 
-  const metrics = useMemo(() => measureNameplate(name), [name,fontGen]);
+  const maskHeight = useNameplateMaskHeight();
+  const metrics = useMemo(() => measureNameplate(name,maskHeight), [name,fontGen,maskHeight]);
   const material = useRef<THREE.ShaderMaterial>(null);
   const asset = useMemo(() => createDeferredNameplate<typeof metrics, THREE.CanvasTexture>(), []);
   const reveal = useCallback(() => {
