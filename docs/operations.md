@@ -52,8 +52,9 @@ For a single host or VM, open a trend and use the source editor to search for me
 ### Disk and network aliases
 
 Open a disk or network trend on any monitored device or linked VM. Select a disk,
-partition, datastore or network interface, then choose **Rename** and save a name
-of 1–48 characters. For a single item, go straight to **Rename**. Use **Rename →
+partition, datastore or network interface, then choose **Rename** in the toolbar above the list.
+Type 1–48 characters directly in the selected cell. Press Enter to save or Esc
+to cancel. For a single item, go straight to **Rename**. Use **Rename →
 Restore original** to remove the alias. Only admins can edit. Everyone can see
 the original label alongside the alias. Both traffic directions share one name.
 

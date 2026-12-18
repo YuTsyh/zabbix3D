@@ -8,7 +8,7 @@ import type { Metrics } from './Telemetry';
 import css from './Telemetry.module.css';
 
 import { ValueTables } from './ValueTables';
-import { InterfaceAliasControls, InterfaceName, useInterfaceAliases } from './InterfaceAliases';
+import { AliasPicker, useInterfaceAliases } from './InterfaceAliases';
 import SourceEditor, { type Field } from './SourceEditor';
 type Props = {
   onSourcesChanged?: () => void;
@@ -54,39 +54,6 @@ function useIdlePorts(device?: string, hostId?: string, enabled = false) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [device,hostId,enabled]);
   return enabled && check?.hostId === hostId ? check : undefined;
-}
-
-function PortPicker({ ports, current, choose, aliases, zh, hidden, showAll, toggle, failed, searching }: {
-  ports: Port[]; current: Port; choose: (key: string) => void; aliases: ReadonlyMap<string, string>; zh: boolean;
-  hidden: number; showAll: boolean; toggle: () => void; failed?: boolean; searching: boolean;
-}) {
-  const [query, search] = useState('');
-  const filter = query.trim().toLowerCase();
-  const visible = ports.length <= 8 || !filter ? ports : ports.filter(p =>
-    p.label.toLowerCase().includes(filter) || aliasFor(p, aliases)?.toLowerCase().includes(filter));
-  return <div className={css.adapters} role="group" aria-label={zh ? '網路介面' : 'Network interfaces'}>
-    {(ports.length > 8 || hidden > 0 || failed || searching) && <div>
-      {ports.length > 8 && <input type="search" aria-label={zh ? '搜尋網卡' : 'Find interface'} placeholder={zh ? '搜尋網卡或連接埠' : 'Find interface or port'}
-        value={query} onChange={e => search(e.target.value)} />}
-      {ports.length > 8 && <small>{visible.length} / {ports.length}</small>}
-      {searching && <small role="status">{zh ? '檢查近 24h…' : 'Checking 24h…'}</small>}
-      {failed && <small role="status">{zh ? '無法確認近 24h 流量，已顯示全部' : '24h check unavailable. Showing all.'}</small>}
-      {hidden > 0 && <button type="button" className={css.idle} aria-pressed={showAll} onClick={toggle}
-        title={zh ? '近 24 小時接收與傳送皆為零' : 'No inbound or outbound traffic in 24 hours'}>
-        {zh ? (showAll ? '隱藏' : '顯示') + '零流量 · ' + hidden : (showAll ? 'Hide' : 'Show') + ' idle · ' + hidden}
-      </button>}
-    </div>}
-    <div className={css.ports}>
-      {!ports.length && <small role="status">{zh ? '所有介面近 24 小時皆無流量' : 'All interfaces idle for 24 hours'}</small>}
-      {ports.length > 0 && !visible.length && <small role="status">{zh ? '沒有符合的網卡' : 'No matching interfaces'}</small>}
-      {visible.map(p => <button type="button" key={portKey(p)} aria-pressed={p === current}
-        title={p.label + (p.speed ? ' · ' + formatMetricDisplay(p.speed,'bps') : '')}
-        onClick={() => choose(portKey(p))}>
-        <InterfaceName original={p.label} alias={aliasFor(p, aliases)} />
-        <span>↓ {rateText(p.netIn)} <i>↑ {rateText(p.netOut)}</i></span>
-      </button>)}
-    </div>
-  </div>;
 }
 
 function capacity(value: number, source: Source, rate: boolean, zh: boolean) {
@@ -182,7 +149,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const canRename = !!onSourcesChanged && !!identity;
   const hasPicker = isDisk ? otherDisks.length > 0 : ports.length > 1;
   const showAliasHeader = canRename || (!hasPicker && !!alias);
-  const original = nic?.label || diskLabel;
+  const hiddenPorts = ports.length - activePorts.length;
   const nicTitle = nic && [(showAliasHeader || alias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
     nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
   const title = isDisk && (hasPicker || !showAliasHeader) ? alias || diskLabel : current?.name;
@@ -247,26 +214,33 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
               : <>{row.name} <b>{row.reading}</b></>}
           </button>)}
         </div>
-        {current.field === 'disk' && otherDisks.length > 0 && <div className={css.volumes} role="group" aria-label={zh ? '磁碟與分割區' : 'Volumes'}>
-          {[defaultVolume, ...otherDisks].map((v,i) => {
+        {(isDisk || nic) && (hasPicker || showAliasHeader) && <AliasPicker
+          key={isDisk ? 'disk' : 'network'} disk={isDisk} zh={zh} multiple={hasPicker}
+          selected={aliasKey} identity={canRename ? identity : undefined}
+          saving={aliasDirectory.saving} refresh={aliasDirectory.retry}
+          save={(id, next) => aliasDirectory.save(aliasKey!, id, next)}
+          choose={key => isDisk ? pick(key === current.key ? '' : key) : choosePort(key)}
+          tools={nic && ((checkIdle && !check) || check?.failed || hiddenPorts > 0) && <>
+            {checkIdle && !check && <small role="status">{zh ? '檢查近 24h…' : 'Checking 24h…'}</small>}
+            {check?.failed && <small role="status">{zh ? '無法確認近 24h 流量，已顯示全部' : '24h check unavailable. Showing all.'}</small>}
+            {hiddenPorts > 0 && <button type="button" className={css.idle} aria-pressed={showAll}
+              onClick={() => { choosePort(portKey(nic)); setShowAll(!showAll); }}
+              title={zh ? '近 24 小時接收與傳送皆為零' : 'No inbound or outbound traffic in 24 hours'}>
+              {zh ? (showAll ? '隱藏' : '顯示') + '零流量 · ' + hiddenPorts : (showAll ? 'Hide' : 'Show') + ' idle · ' + hiddenPorts}
+            </button>}
+          </>}
+          options={isDisk ? [defaultVolume, ...otherDisks].map((v, i) => {
+            const key = v?.key || current.key!;
             const label = v?.label || defaultLabel;
             const total = v?.total && v.capacityUnit ? formatMetricDisplay(v.total, v.capacityUnit) : '';
-            const name = aliasDirectory.aliases.get(v?.key || current.key || '');
-            const hint = [[name, label, total].filter(Boolean).join(' · '), v?.datastoreId].filter(Boolean).join('\n');
-            return <button type="button" key={v?.key || current.key} title={hint}
-              aria-pressed={i === 0 ? !volume : v === volume} onClick={() => pick(i && v ? v.key : '')}>
-              <InterfaceName original={label} alias={name} /><b>{i && v ? Number(v.value.toFixed(1)) + '%' : current.reading}</b>
-            </button>;
-          })}
-        </div>}
-        {nic && ports.length > 1 && <PortPicker ports={visiblePorts} current={nic} zh={zh} choose={choosePort} aliases={aliasDirectory.aliases}
-          hidden={ports.length-activePorts.length} showAll={showAll} failed={check?.failed} searching={checkIdle && !check}
-          toggle={() => { choosePort(portKey(nic)); setShowAll(!showAll); }} />}
-        {aliasKey && showAliasHeader && <InterfaceAliasControls
-          key={JSON.stringify([device, hostId, aliasKey, identity])} disk={isDisk} original={original} alias={alias}
-          identity={identity} canEdit={canRename} saving={aliasDirectory.saving} zh={zh}
-          showName={!hasPicker} refresh={aliasDirectory.retry}
-          save={(id, next) => aliasDirectory.save(aliasKey, id, next)} />}
+            const alias = aliasDirectory.aliases.get(key);
+            return { key, label, alias, hint: [[alias, label, total].filter(Boolean).join(' · '), v?.datastoreId].filter(Boolean).join('\n'),
+              value: <b>{i && v ? Number(v.value.toFixed(1)) + '%' : current.reading}</b> };
+          }) : visiblePorts.map(p => ({
+            key: portKey(p), label: p.label, alias: aliasFor(p, aliasDirectory.aliases),
+            hint: p.label + (p.speed ? ' · ' + formatMetricDisplay(p.speed,'bps') : ''),
+            value: <span>↓ {rateText(p.netIn)} <i>↑ {rateText(p.netOut)}</i></span>,
+          }))} />}
         {aliasDirectory.failed && !!onSourcesChanged && <small role="status">
           {zh ? '無法載入別名。' : 'Aliases could not be loaded.'}{' '}
           <button type="button" onClick={aliasDirectory.retry}>{zh ? '重試' : 'Retry'}</button>

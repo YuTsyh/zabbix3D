@@ -177,11 +177,8 @@ dialog:has(> .switcher) h2 { overflow-wrap: anywhere; flex: 1; }
 .volumes button[aria-pressed=true] { color: var(--accent); border-color: var(--accent-border); background: var(--surface-hover); }
 .usage > span { min-width: 0; max-width: 100%; }
 
-.adapters { flex: none; min-width: 0; }
-.adapters > div:first-child:not(.ports) { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.adapters .idle { flex: none; padding: 5px 8px; font-size: .76rem; margin-left: auto; }
-.adapters .idle[aria-pressed=true] { color: var(--accent); border-color: var(--accent-border); }
-.adapters input[type=search] { flex: 1; min-width: 0; }
+.idle { padding: 5px 8px; font-size: .76rem; }
+.idle[aria-pressed=true] { color: var(--accent); border-color: var(--accent-border); }
 .ports { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 5px;
   overflow-y: auto; max-height: clamp(112px,21dvh,173px); overscroll-behavior: contain; }
 .ports button { display: grid; gap: 3px; text-align: left; font-variant-numeric: tabular-nums; }

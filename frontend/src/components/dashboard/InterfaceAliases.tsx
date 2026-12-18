@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import styles from './InterfaceAliases.module.css';
+import css from './Telemetry.module.css';
 import { withDeadline } from '../../lib/request';
 
 type Directory = {
@@ -103,17 +104,37 @@ export function InterfaceName({ original, alias }: { original: string; alias?: s
   </span>;
 }
 
-export function InterfaceAliasControls({ disk = false, original, alias, identity, canEdit, saving, zh, save, refresh, showName = true }: {
-  disk?: boolean; original: string; alias?: string; identity?: string; canEdit: boolean; saving: boolean; zh: boolean; showName?: boolean;
+type Option = { key: string; label: string; alias?: string; hint: string; value: ReactNode };
+
+export function AliasPicker({ disk, zh, multiple, selected, options, identity, saving, tools, choose, save, refresh }: {
+  disk: boolean; zh: boolean; multiple: boolean; selected?: string; options: Option[]; identity?: string;
+  saving: boolean; tools?: ReactNode; choose: (key: string) => void;
   save: (identity: string, alias: string | null) => Promise<void>; refresh: () => void;
 }) {
-  const [editing, edit] = useState(false);
+  const [query, search] = useState('');
+  const searchable = options.length > 8;
+  const filter = searchable && query.trim().toLowerCase();
+  const visible = filter ? options.filter(o =>
+    o.label.toLowerCase().includes(filter) || o.alias?.toLowerCase().includes(filter)) : options;
+  const current = visible.find(o => o.key === selected);
+  const original = current?.label;
+  const alias = current?.alias;
+  const [editingId, edit] = useState<string>();
+  const editing = !!identity && !!current && editingId === identity;
+  const formId = useId();
   const [draft, setDraft] = useState('');
   const [failure, setFailure] = useState<'length' | 'changed' | 'denied' | 'save'>();
   const [notice, setNotice] = useState<'saved' | 'reset'>();
   const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const errorId = useId();
+  useEffect(() => {
+    edit(undefined);
+    setNotice(undefined);
+    setFailure(undefined);
+  }, [selected, identity]);
+  const group = disk ? (zh ? '磁碟與分割區' : 'Volumes') : (zh ? '網路介面' : 'Network interfaces');
+  const find = disk ? (zh ? '搜尋磁碟' : 'Find volume') : (zh ? '搜尋網卡' : 'Find interface');
   const text = zh ? {
     edit: '更名', alias: disk ? '磁碟別名' : '介面別名', cancel: '取消', prepare: '儲存', wait: '儲存中…', reset: '還原原名',
     saved: '已儲存別名', original: '已還原原名', length: '請輸入 1–48 個字元，不能含控制字元。',
@@ -126,12 +147,12 @@ export function InterfaceAliasControls({ disk = false, original, alias, identity
     failed: 'Save not confirmed. Refresh to check the current name.',
   };
   function close() {
-    edit(false);
+    edit(undefined);
     setFailure(undefined);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
   async function write(value: string | null) {
-    if (!identity || !canEdit || saving) return;
+    if (!identity || !editing || saving) return;
     const trimmed = value?.trim() ?? null;
     if (trimmed !== null && (!trimmed || [...trimmed].length > 48 || /[\p{Cc}\p{Cf}]/u.test(trimmed))) {
       setFailure('length');
@@ -141,6 +162,8 @@ export function InterfaceAliasControls({ disk = false, original, alias, identity
     setFailure(undefined);
     try {
       await save(identity, trimmed);
+      // Keep a renamed selection visible if the query matched only the old alias.
+      if (filter && !original?.toLowerCase().includes(filter) && !trimmed?.toLowerCase().includes(filter)) search('');
       setNotice(trimmed === null ? 'reset' : 'saved');
       close();
     } catch (error) {
@@ -148,34 +171,57 @@ export function InterfaceAliasControls({ disk = false, original, alias, identity
         ? error.status === 409 ? 'changed' : error.status === 403 ? 'denied' : 'save' : 'save');
     }
   }
-  const submit = (event: FormEvent) => { event.preventDefault(); void write(draft); };
-  if (!canEdit && (!alias || !showName)) return null;
-  return <div className={styles.control} data-compact={!showName}>
-    {showName && <InterfaceName original={original} alias={alias} />}
-    {canEdit && identity && !editing && <button type="button" ref={trigger} disabled={saving}
-      aria-label={text.edit + ' · ' + original} onClick={() => { setDraft(alias ?? ''); setNotice(undefined); edit(true); }}>
-      {text.edit}
-    </button>}
-    {!!notice && !editing && <small className={styles.notice} role="status">{notice === 'saved' ? text.saved : text.original}</small>}
-    {canEdit && identity && editing && <form className={styles.form} onSubmit={submit}
-      onKeyDown={event => {
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) close(); }
-      }}>
-      <label>
-        <span>{text.alias}</span>
-        <input type="text" aria-invalid={failure === 'length' || undefined} aria-describedby={failure ? errorId : undefined}
-          autoFocus ref={field} value={draft} placeholder={original} readOnly={saving}
-          onChange={event => { setDraft(event.target.value); setFailure(old => old === 'changed' || old === 'save' ? old : undefined); }} />
-      </label>
-      <div className={styles.actions}>
-        <button type="submit" disabled={saving || failure === 'changed' || failure === 'save'}>{saving ? text.wait : text.prepare}</button>
+  const retry = failure === 'changed' || failure === 'save';
+  const input = editing && <form id={formId} className={styles.form}
+    onSubmit={event => { event.preventDefault(); if (!retry) void write(draft); }}>
+    <input type="text" aria-label={text.alias} aria-invalid={failure === 'length' || undefined}
+      aria-describedby={failure ? errorId : undefined} autoFocus ref={field} value={draft}
+      placeholder={original} readOnly={saving} onFocus={event => event.target.select()}
+      onChange={event => { setDraft(event.target.value); if (!retry) setFailure(undefined); }} />
+  </form>;
+  return <div className={styles.picker} onKeyDown={event => {
+    if (editing && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!saving) close();
+    }
+  }}>
+    {(searchable || tools || identity || !multiple) && <div className={styles.toolbar}>
+      {!multiple ? <div className={styles.single}>
+        {input || <InterfaceName original={original || group} alias={alias} />}
+      </div> : editing ? <small className={styles.label} title={original}>{original}</small>
+        : searchable ? <>
+          <input type="search" aria-label={find} placeholder={find} value={query} onChange={e => search(e.target.value)} />
+          <small className={styles.count}>{visible.length} / {options.length}</small>
+        </> : <small className={styles.label}>{group}</small>}
+      {!editing && tools}
+      {!!notice && !editing && <small className={styles.notice} role="status">{notice === 'saved' ? text.saved : text.original}</small>}
+      {identity && !editing && <button type="button" ref={trigger} disabled={!current || saving}
+        aria-label={original ? text.edit + ' · ' + original : text.edit}
+        onClick={() => { setDraft(alias ?? ''); setNotice(undefined); edit(identity); }}>
+        {text.edit}
+      </button>}
+      {editing && <div className={styles.actions}>
+        <button type="submit" form={formId} disabled={saving || retry}>{saving ? text.wait : text.prepare}</button>
         <button type="button" disabled={saving} onClick={close}>{text.cancel}</button>
-        {!!alias && failure !== 'changed' && failure !== 'save' && <button type="button" disabled={saving} onClick={() => void write(null)}>{text.reset}</button>}
-        {(failure === 'changed' || failure === 'save') && <button type="button" onClick={() => { close(); refresh(); }}>{text.refresh}</button>}
-      </div>
-      {!!failure && <small role="alert" id={errorId}>
-        {failure === 'length' ? text.length : failure === 'changed' ? text.changed : failure === 'denied' ? text.denied : text.failed}
-      </small>}
-    </form>}
+        {!!alias && !retry && <button type="button" disabled={saving} onClick={() => void write(null)}>{text.reset}</button>}
+        {retry && <button type="button" onClick={() => { close(); refresh(); }}>{text.refresh}</button>}
+      </div>}
+    </div>}
+    {failure && editing && <small role="alert" id={errorId}>
+      {failure === 'length' ? text.length : failure === 'changed' ? text.changed : failure === 'denied' ? text.denied : text.failed}
+    </small>}
+    {multiple && <div className={disk ? css.volumes : css.ports} role="group" aria-label={group}>
+      {!options.length && <small role="status">{zh ? '所有介面近 24 小時皆無流量' : 'All interfaces idle for 24 hours'}</small>}
+      {!!options.length && !visible.length && <small role="status">{disk ? (zh ? '沒有符合的磁碟' : 'No matching volumes')
+        : (zh ? '沒有符合的網卡' : 'No matching interfaces')}</small>}
+      {visible.map(o => <div className={styles.cell} key={o.key}>
+        <button type="button" title={o.hint} aria-pressed={o.key === selected} disabled={saving}
+          onClick={() => choose(o.key)}>
+          <InterfaceName original={o.label} alias={o.alias} />{o.value}
+        </button>
+        {o.key === selected && input}
+      </div>)}
+    </div>}
   </div>;
 }

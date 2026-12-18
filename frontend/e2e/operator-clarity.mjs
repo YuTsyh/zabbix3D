@@ -254,10 +254,24 @@ try {
   await chooseBackup(page, start.dialog, backup);
   const rename = start.dialog.getByRole('button', { name: /^更名/ });
   await expect(rename).toBeVisible();
-  await rename.click();
-  await start.dialog.getByRole('textbox', { name: '介面別名' }).fill(alias);
+  async function editCell(dialog, cell, label) {
+    const chart = dialog.getByRole('region', { name: '歷史趨勢' });
+    const top = (await chart.boundingBox()).y;
+    const before = await cell.boundingBox();
+    await dialog.getByRole('button', { name: /^更名/ }).click();
+    const input = dialog.getByRole('textbox', { name: label });
+    await expect(input).toBeFocused();
+    const box = await input.boundingBox();
+    assert(box.x >= before.x && box.x + box.width <= before.x + before.width + 1 &&
+      box.y >= before.y && box.y + box.height <= before.y + before.height + 1, 'Edit inside selected cell');
+    assert(Math.abs((await chart.boundingBox()).y - top) <= 1, 'Editing must not shift the trend');
+    assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Toolbar must fit the dialog');
+    return input;
+  }
+  const inline = await editCell(start.dialog, backup, '介面別名');
+  await inline.fill(alias);
   const written = page.waitForResponse(res => isAlias(res, 'PATCH'));
-  await start.dialog.getByRole('button', { name: '儲存', exact: true }).click();
+  await inline.press('Enter');
   const response = await written;
   assert.equal(response.status(), 200);
   const payload = response.request().postDataJSON();
@@ -325,6 +339,14 @@ try {
 
   await checkVolumes(page, reloaded.dialog);
   await checkVolumes(readonly.page, fresh.dialog);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const disk = reloaded.dialog.getByRole('group', { name: '磁碟與分割區' }).getByRole('button', { pressed: true });
+  const draft = await editCell(reloaded.dialog, disk, '磁碟別名');
+  await draft.fill('取消測試');
+  await draft.press('Escape');
+  await expect(disk).toBeVisible();
+  await expect(reloaded.dialog.getByRole('button', { name: /^更名/ })).toBeFocused();
+  console.log('PASS inline network and volume editing stays in the selected cell, Enter saves and Esc cancels');
 
   assert.deepEqual(errors, [], 'Unexpected browser errors');
   if (evidence) {

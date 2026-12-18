@@ -65,8 +65,17 @@ test('renames and restores a switch interface without replacing metric keys or r
   await screen.findByRole('button', { name: '更名 · ' + original });
   await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
   expect(fetcher).toHaveBeenCalledWith(url + '?hostId=' + hostId, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  const searchBox = within(modal).getByRole('searchbox');
+  const rename = screen.getByRole('button', { name: '更名 · ' + original });
+  expect(searchBox.parentElement).toContainElement(rename);
+  fireEvent.change(searchBox, { target: { value: '1/0/8' } });
+  expect(rename).toBeDisabled();
+  fireEvent.change(searchBox, { target: { value: '' } });
+  const cell = within(modal).getByRole('button', { name: /eth 1\/0\/7.*↓/ }).parentElement;
   openEditor();
-  expect(screen.getByRole('textbox', { name: '介面別名' })).toHaveFocus();
+  const input = screen.getByRole('textbox', { name: '介面別名' });
+  expect(input).toHaveFocus();
+  expect(cell).toContainElement(input);
   fill('  機房上行  ');
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
   expect(await screen.findByText('已儲存別名')).toBeVisible();
@@ -75,7 +84,7 @@ test('renames and restores a switch interface without replacing metric keys or r
 
   const picker = within(modal).getByRole('group', { name: '網路介面' });
   expect(within(picker).getByRole('button', { name: /機房上行.*eth 1\/0\/7/ })).toHaveAttribute('aria-pressed', 'true');
-  const search = within(picker).getByRole('searchbox');
+  const search = within(modal).getByRole('searchbox');
   fireEvent.change(search, { target: { value: '機房上行' } });
   expect(within(picker).queryByRole('button', { name: /eth 1\/0\/8/ })).not.toBeInTheDocument();
   fireEvent.change(search, { target: { value: original } });
@@ -125,7 +134,7 @@ test('does not write invalid lengths and does not update names or close the tren
   fireEvent.click(screen.getByRole('button', { name: '儲存' }));
   expect(await screen.findByText(/監控項目可能已更新/)).toBeVisible();
   expect(screen.getByRole('button', { name: '儲存' })).toBeDisabled();
-  expect(within(modal).getByRole('button', { name: /eth 1\/0\/7.*↓/ })).toBeVisible();
+  expect(within(modal).getByRole('textbox', { name: '介面別名' })).toHaveValue('測試不上');
   expect(within(modal).queryByText('測試不上')).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole('textbox', { name: '介面別名' }), { key: 'Escape' });
   expect(screen.queryByRole('textbox', { name: '介面別名' })).not.toBeInTheDocument();
