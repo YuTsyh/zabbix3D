@@ -9,16 +9,26 @@
   font-size: .84rem;
 }
 .trend header b { flex: 1 0 120px; min-width: 0; overflow-wrap: anywhere; }
-.trend > p { min-height: 140px; display: grid; place-content: center; }
+/* Reserve the same readout, plot and time-axis rows while history is in flight.
+   Allow wrapped values and expanded timestamps to grow without clipping. */
+.body {
+  --readout-height: calc(58px + max(30px, 1.5rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--readout-height), auto) var(--plot-height, clamp(104px, 17dvh, 166px)) minmax(calc(44px + 1.2rem), auto);
+}
+.state { grid-row: 1 / -1; display: grid; align-content: center; justify-items: center; gap: 8px; }
+.state p { text-align: center; }
+.state button { margin-inline-start: 6px; }
 .reading, .hint, .jump { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.reading { margin: 8px 0 18px; }
+.reading { margin: 8px 0 18px; align-content: center; }
 .reading strong { color: var(--accent); font-size: 1.1rem; }
 .reading span, .hint { color: var(--text-secondary); font-size: .78rem; }
 .jump { margin-left: auto; gap: 4px; }
 .trend .jump button { padding: 3px 6px; font-size: .76rem; min-height: 30px; }
 .hint { justify-content: space-between; margin-top: 44px; }
 .chart { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-right: 6px; font-size: .78rem; }
-.axis, .plot { position: relative; height: clamp(104px,17dvh,166px); min-width: 0; color: var(--text-secondary); }
+.axis, .plot { position: relative; min-width: 0; color: var(--text-secondary); }
 .axis b { visibility: hidden; display: block; font-weight: 400; height: 0; }
 .axis span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .plot { cursor: crosshair; touch-action: pan-y; }
@@ -37,11 +47,12 @@
   .hint { gap: 2px; }
   .hint span:first-child { display: none; }
   .chart { font-size: .72rem; }
+  .body { --readout-height: calc(88px + 1.6rem); }
   .reading { gap: 4px 8px; }
 }
 @media (max-width: 600px), (max-height: 740px) {
   .trend { padding: 9px; }
-  .axis, .plot { height: 110px; }
+  .body { --plot-height: 110px; }
 }
 
 .trend [data-direction="1"] { color: var(--tone-warn); }

@@ -228,12 +228,17 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
       {data.network.missing === 'in' ? (zh ? '接收資料讀取失敗' : 'Inbound unavailable') : (zh ? '傳送資料讀取失敗' : 'Outbound unavailable')}
       <button type="button" onClick={() => { setData(undefined); setRetry(n => n + 1); }}>{zh ? '重試' : 'Retry'}</button>
     </div>}
-    {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
-      : !data ? <p role="alert">{zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.'}
-        <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
-      : !data.points.length ? <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>
-      : <Plot series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />}
-    {sampled && !data?.points.length && <TimeDetails zh={zh}
-      times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
+    <div className={css.body}>
+      {data?.points.length
+        ? <Plot series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />
+        : <div className={css.state}>
+          {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
+            : !data ? <p role="alert">{zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.'}
+              <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
+            : <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>}
+          {sampled && <TimeDetails zh={zh}
+            times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
+        </div>}
+    </div>
   </section>;
 }

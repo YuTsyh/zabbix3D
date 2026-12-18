@@ -140,13 +140,51 @@ try {
     assert.equal(response.status(), 200, 'Alias directory should load');
     return { dialog, response };
   }
+  async function checkStableHistory(page, dialog, button) {
+    const chart = dialog.getByRole('region', { name: '歷史趨勢' });
+    const layout = async () => {
+      const { y, height } = await chart.boundingBox();
+      return [y, height, (await button.boundingBox()).y];
+    };
+    await expect(chart.getByRole('slider')).toBeVisible();
+    await dialog.evaluate(el => Promise.all(el.getAnimations()
+      .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime))
+      .map(a => a.finished)));
+    const before = await layout();
+    // Hold the response so even fast local requests render the loading state.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const hold = async route => { await gate; await route.continue(); };
+    await page.route('**/history', hold);
+    try {
+      await button.click();
+      await expect(chart.getByRole('status')).toBeVisible();
+      const loading = await layout();
+      release();
+      await expect(chart.getByRole('slider')).toBeVisible();
+      const loaded = await layout();
+      console.log('history layout', page.viewportSize().width, before, loading, loaded);
+      assert(loading.every((value, i) => Math.abs(value - loaded[i]) <= 1 && Math.abs(value - before[i]) <= 1),
+        'Chart top, height and selector position must stay stable throughout loading');
+    } finally {
+      release();
+      await page.unroute('**/history', hold);
+    }
+    return chart;
+  }
+  async function checkVolumes(page, dialog) {
+    await dialog.getByRole('button', { name: /^磁碟/ }).first().click();
+    const volumes = dialog.getByRole('group', { name: '磁碟與分割區' });
+    await checkStableHistory(page, dialog, volumes.getByRole('button').nth(1));
+    await checkStableHistory(page, dialog, dialog.getByRole('button', { name: '7d' }));
+  }
   async function chooseBackup(page, dialog, button) {
     const history = [inKey, outKey].map((key, index) => page.waitForResponse(res => {
       if (res.request().method() !== 'POST' || !new URL(res.url()).pathname.endsWith('/history')) return false;
       const request = res.request().postDataJSON();
       return request.key === key && request.hostId === hostId && request.metric === (index ? 'netOut' : 'netIn');
     }));
-    await button.click();
+    const chart = await checkStableHistory(page, dialog, button);
     const received = await Promise.all(history);
     const series = await Promise.all(received.map(async response => {
       assert.equal(response.status(), 200);
@@ -154,7 +192,6 @@ try {
       assert(Array.isArray(points) && points.length > 1, 'Both original interface keys must return real history');
       return points;
     }));
-    const chart = dialog.getByRole('region', { name: '歷史趨勢' });
     await expect(chart.locator('svg polyline[data-direction]')).toHaveCount(2);
     return { chart, series };
   }
@@ -285,6 +322,9 @@ try {
   await expect(originalPort.locator('b')).toHaveText(original);
   await expect(fresh.dialog.getByText(alias, { exact: true })).toHaveCount(0);
   console.log('PASS restore original and verify after fresh reload with reader');
+
+  await checkVolumes(page, reloaded.dialog);
+  await checkVolumes(readonly.page, fresh.dialog);
 
   assert.deepEqual(errors, [], 'Unexpected browser errors');
   if (evidence) {
