@@ -653,7 +653,13 @@ export default function UserGuide({
           </div>
         )}
 
-        {topTab !== 'updates' && <footer className={styles.footerBar}>
+        {topTab === 'updates' ? (
+          <a className={styles.repository} href="https://github.com/YuTsyh/zabbix3D"
+            target="_blank" rel="noopener noreferrer"
+            aria-label={language === 'zh' ? 'GitHub 原始碼（另開分頁）' : 'GitHub source code (opens in a new tab)'}>
+            GitHub <span aria-hidden="true">↗</span>
+          </a>
+        ) : <footer className={styles.footerBar}>
           <span role="status" className={styles.footerStatus}>{statusMsg || ''}</span>
           {canEdit && isGuide && (
             <span className={styles.footerHint}>

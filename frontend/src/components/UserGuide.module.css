@@ -522,6 +522,16 @@
   font-size: .88rem;
   line-height: 1.65;
 }
+.repository {
+  flex: none;
+  align-self: flex-end;
+  margin: auto 12px 6px;
+  padding: 8px;
+  color: var(--text-secondary);
+  font-size: .8rem;
+  text-underline-offset: 3px;
+}
+.repository:hover, .repository:focus-visible { color: var(--accent); }
 .updates article {
   display: grid;
   grid-template-columns: 8.5rem minmax(0, 1fr);
