@@ -14,10 +14,9 @@ import {
 } from '../data/userGuideContent';
 import { hasSpotlightTour, tourNeedsAdmin } from './guide/spotlightTypes';
 import { CloseIcon, EditIcon } from './Icons';
-import { releaseNotes } from '../data/releaseNotes';
 import styles from './UserGuide.module.css';
 
-type TopTab = GuideMode | 'bugs' | 'updates';
+type TopTab = GuideMode | 'bugs';
 
 interface BugReport {
   id: string;
@@ -314,6 +313,13 @@ export default function UserGuide({
                 </button>
               </>
             )}
+            <a className={styles.repository} href="https://github.com/YuTsyh/zabbix3D"
+              target="_blank" rel="noopener noreferrer"
+              aria-label={language === 'zh' ? 'GitHub 原始碼（另開分頁）' : 'GitHub source code (opens in a new tab)'}>
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.11.81-.25.81-.57v-2.2c-3.29.72-3.99-1.4-3.99-1.4-.53-1.37-1.31-1.73-1.31-1.73-1.07-.74.08-.72.08-.72 1.18.08 1.8 1.22 1.8 1.22 1.05 1.81 2.75 1.29 3.43.99.11-.76.41-1.28.75-1.57-2.62-.3-5.38-1.31-5.38-5.84 0-1.29.46-2.35 1.22-3.17-.12-.3-.53-1.5.12-3.13 0 0 .99-.32 3.25 1.21a11.3 11.3 0 0 1 5.91 0c2.26-1.53 3.25-1.21 3.25-1.21.65 1.63.24 2.83.12 3.13.76.82 1.22 1.88 1.22 3.17 0 4.54-2.76 5.54-5.39 5.83.42.37.8 1.09.8 2.2v3.22c0 .32.21.69.82.57A11.8 11.8 0 0 0 12 .5Z" />
+              </svg>
+            </a>
             <button type="button" className={styles.closeBtn} onClick={dismiss} aria-label={language === 'zh' ? '關閉說明' : 'Close guide'}>
               <CloseIcon size={16} />
             </button>
@@ -332,7 +338,6 @@ export default function UserGuide({
           {([
             ['view', '一般模式', 'View mode'],
             ['edit', '編輯模式（管理）', 'Edit mode (Admin)'],
-            ['updates', '更新紀錄', 'Release notes'],
             ['bugs', '問題回報', 'Bug reports'],
           ] as const).map(([tab, zh, en]) => (
             <button type="button" key={tab} data-guide-tab={tab} aria-pressed={topTab === tab}
@@ -349,26 +354,7 @@ export default function UserGuide({
           ))}
         </div>
 
-        {topTab === 'updates' ? (
-          <section className={styles.updates} aria-label={language === 'zh' ? '更新紀錄' : 'Release notes'} tabIndex={0}>
-            {releaseNotes.map(({ date, guide, ...copy }, index) => (
-              <article key={date + copy.en.title}>
-                <div className={styles.when}>
-                  <time dateTime={date}>{date.slice(5).replace('-', '/')}</time>
-                  {index === 0 && <strong>{language === 'zh' ? '最新' : 'Latest'}</strong>}
-                </div>
-                <div>
-                  <h3>{copy[language].title}</h3>
-                  {copy[language].changes.length > 0 && <ul>{copy[language].changes.map(item => <li key={item}>{item}</li>)}</ul>}
-                  {guide && <button className={styles.readGuide} type="button" onClick={() => {
-                    setFeatureId(guide);
-                    setTopTab('view');
-                  }}>{language === 'zh' ? '查看操作說明 →' : 'Read the guide →'}</button>}
-                </div>
-              </article>
-            ))}
-          </section>
-        ) : isGuide ? (
+        {isGuide ? (
           <div className={styles.body}>
             <nav className={styles.featureNav}>
               {features.map((f) => (
@@ -653,13 +639,7 @@ export default function UserGuide({
           </div>
         )}
 
-        {topTab === 'updates' ? (
-          <a className={styles.repository} href="https://github.com/YuTsyh/zabbix3D"
-            target="_blank" rel="noopener noreferrer"
-            aria-label={language === 'zh' ? 'GitHub 原始碼（另開分頁）' : 'GitHub source code (opens in a new tab)'}>
-            GitHub <span aria-hidden="true">↗</span>
-          </a>
-        ) : <footer className={styles.footerBar}>
+        <footer className={styles.footerBar}>
           <span role="status" className={styles.footerStatus}>{statusMsg || ''}</span>
           {canEdit && isGuide && (
             <span className={styles.footerHint}>
@@ -679,7 +659,7 @@ export default function UserGuide({
                   : 'Sign in to file a bug report'}
             </span>
           )}
-        </footer>}
+        </footer>
       </div>
     </dialog>
   );
