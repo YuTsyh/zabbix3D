@@ -924,9 +924,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
         onFilterStatus={adminMode ? undefined : showQueue}
       />
 
-      <div className={styles.dashboardBody}>
+      <div className={styles.dashboardBody} data-room-body="">
         {!adminMode && (
-          <aside id="room-details" ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
+          <div className={styles.sheet}>
+            {compact && !mobile.focus && <SheetHandle mobile={mobile} zh={zh}
+              name={viewDevice?.name || activeRack?.name}
+              context={selectedRow ? locationLabel(selectedRow, zh) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
+          <aside id="room-details" inert={compact && mobile.sheet === 'peek'} ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
             {activeRack && viewRoom && <RackInsights key={activeRack.id} zh={zh}
               rack={activeRack} racks={viewRoom.racks} operations={operations} days={days}
               wires={connectionsReady && !connectionError ? allConnections : undefined}
@@ -1052,11 +1056,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
               onTopologyRelatedIdsChange={setTopologyRelatedIds}
             />}
           </aside>
+          </div>
         )}
-
-        {compact && !mobile.focus && <SheetHandle mobile={mobile} zh={zh}
-          name={viewDevice?.name || activeRack?.name}
-          context={selectedRow ? locationLabel(selectedRow, zh) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
 
         <AdminEditor
           rooms={rooms}
@@ -1099,7 +1100,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           canRedo={layoutHistory.canRedo}
           historyBusy={layoutHistory.busy}
         >
-          <section className={styles.viewport} style={{ position: 'relative' }} data-tour="viewport">
+          <section className={styles.viewport} inert={compact && !mobile.focus && mobile.sheet === 'full'} style={{ position: 'relative' }} data-tour="viewport">
             {viewRoom && (
               <ThreeCanvas
                 room={viewRoom}

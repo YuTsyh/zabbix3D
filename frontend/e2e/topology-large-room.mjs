@@ -164,7 +164,7 @@ try {
         await page.getByRole('button',{name:'2D map'}).click();
       }
       const dialog = page.getByRole('dialog',{name:'2D connections'});
-      await expect(dialog.getByText(/(?:Synthetic Server 0500 · )?4 links$/)).toBeVisible();
+      await expect(dialog.getByText(/(?:Synthetic Server 0500 · |Direct )?4 links$/)).toBeVisible();
       await expect(dialog.locator('[data-tour="graph"] svg path')).toHaveCount(4);
       const mapDone = performance.now();
       if (direct) {
@@ -173,7 +173,18 @@ try {
       }
       console.error(version.name + ' / map ready / impact');
       await snap('map','dialog[open]');
+      const explorer = dialog.locator('[data-tour=graph][data-depth]');
+      if (await explorer.count()) {
+        const fit = explorer.getByRole('button',{name:'Fit all'});
+        await fit.click();
+        await expect(explorer).toContainText('1000 devices');
+        assert(await explorer.locator('svg path').count() <= 5, 'Overview should batch the 2,000 cables');
+        await snap('component','dialog[open]');
+        await explorer.getByRole('button',{name:'Reset map'}).click();
+        await expect(explorer).toHaveAttribute('data-depth','1');
+      }
 
+      const impactBegin = performance.now();
       await dialog.getByRole('button',{name:'Impact preview'}).click();
       const impact = dialog.locator('[data-tour=impact-results]');
       await expect(impact.getByText(/Remaining network components/)).toBeVisible();
@@ -212,7 +223,7 @@ try {
       const ms = Object.fromEntries(Object.entries({
         cold, search:searchDone-beginSearch, ...(direct ? {} : { selection:selectDone-searchDone, map:mapDone-selectDone }),
         resultToMap:mapDone-searchDone, warm:mapDone-beginSearch,
-        impact:impactDone-mapDone, expand:expandDone-impactDone,
+        impact:impactDone-impactBegin, expand:expandDone-impactDone,
       }).map(([key,value]) => [key,Math.round(value * 10) / 10]));
       const data = { name:version.name, sha:version.sha, repeat:repeat+1, viewport, chrome:browser.version(), route:direct ? 'direct' : 'details-then-map', reducedMotion,
         fixtures:{racks:50,devices:1000,cables:2000,shownLinks:4,partitionMembers:999},

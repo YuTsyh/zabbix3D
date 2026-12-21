@@ -970,31 +970,66 @@
 }
 .dashboardContainer[data-mobile] .sidebarNormal > * { flex-shrink: 0; }
 .dashboardContainer[data-mobile] .sidebarNormal :is(summary, [data-tour="ops-locate"], [data-tour="ops-fit"], [data-tour="ops-back"]) { min-height: 40px; }
-.dashboardContainer[data-mobile][data-sheet="peek"] [data-sheet-handle] { padding-bottom: env(safe-area-inset-bottom); }
-.dashboardContainer[data-mobile][data-sheet="full"] .sidebarNormal { flex: 1 1 auto; }
-/* Leave the scene mounted behind the fully expanded sheet. */
-.dashboardContainer[data-mobile][data-sheet="full"] .dashboardBody > :last-child {
-  position: absolute; inset: 0; visibility: hidden;
+.sheet { display: contents; }
+/* The sheet and scene move as layers. The WebGL drawing buffer stays the
+   same size while dragging, settling and switching between stops. */
+.dashboardContainer[data-sheet] .dashboardBody {
+  --grip: 48px;
+  --rest: env(safe-area-inset-bottom, 0px);
+  --lift: var(--drag-lift, var(--rest));
+  --motion: 0s;
+  overflow: clip;
+}
+.dashboardContainer[data-sheet="half"] .dashboardBody { --rest: 46%; }
+.dashboardContainer[data-sheet="full"] .dashboardBody { --rest: calc(100% - var(--grip)); }
+.dashboardContainer[data-sheet] .sheet {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  transform: translate3d(0, calc(100% - var(--grip) - var(--lift)), 0);
+  transition: transform var(--motion);
+  background: var(--surface-card);
+}
+.dashboardContainer[data-sheet] [data-sheet-handle] {
+  order: 0; height: var(--grip); box-sizing: border-box;
+}
+.dashboardContainer[data-sheet] .sidebarNormal {
+  flex: 0 0 max(46%, var(--lift)); box-sizing: border-box;
+  transition: flex-basis var(--motion); backdrop-filter: none;
+}
+.dashboardContainer[data-sheet] .viewport > div:first-child {
+  transform: translate3d(0, calc((0px - var(--grip) - var(--lift)) / 2), 0);
+  transition: transform var(--motion);
+}
+.dashboardContainer[data-sheet] [data-camera-pad] {
+  bottom: calc(12px + var(--grip) + var(--lift));
+  transition: bottom var(--motion);
+}
+.dashboardContainer[data-sheet="peek"] .dashboardBody:not([data-dragging]) .sidebarNormal {
+  visibility: hidden; transition: visibility 0s var(--duration, 0s), flex-basis var(--motion);
 }
 .dashboardContainer[data-sheet] .sidebarNormal [data-tour="operations"] h3,
 .dashboardContainer[data-sheet] .sidebarNormal [data-tour="ops-location"]:not([data-tour="operations"] *),
-.dashboardContainer[data-mobile][data-sheet="full"] [data-camera-pad],
 .dashboardContainer[data-mobile="focus"] .sidebarNormal,
-.dashboardContainer[data-mobile][data-sheet="peek"] .sidebarNormal,
 .dashboardContainer[data-mobile="practice"]:has([data-tour="camera-practice"]:is([data-step="0"],[data-step="1"],[data-step="2"])) .sidebarNormal { display: none; }
 .dashboardContainer[data-mobile="tools"] .dashboardBody { min-height: 300px; }
 .dashboardContainer[data-mobile="practice"] [data-camera-pad] { top: 10px; bottom: auto; }
 .dashboardContainer[data-mobile="practice"]:has([data-tour="camera-practice"]:not([data-step="0"],[data-step="1"],[data-step="2"])) [data-camera-pad] { display: none; }
-@media (max-height: 550px) and (orientation:landscape) {
-  .dashboardContainer[data-mobile][data-sheet="half"] .dashboardBody { padding-right: min(48%,380px); }
-  .dashboardContainer[data-mobile][data-sheet="half"] [data-sheet-handle],
-  .dashboardContainer[data-mobile][data-sheet="half"] .sidebarNormal {
-    position: absolute; right: 0; top: 0; width: min(48%,380px);
-  }
-  .dashboardContainer[data-mobile][data-sheet="half"] .sidebarNormal { top: 48px; bottom: 0; }
-  .dashboardContainer[data-mobile="focus"] .dashboardBody { padding-right: 0; }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .dashboardContainer[data-mobile] .sidebarNormal { animation: mobileDetails .16s ease-out; }
-  @keyframes mobileDetails { from { opacity: .55; transform: translateY(8px); } }
+  .dashboardContainer[data-sheet] .dashboardBody[data-sheet-ready]:not([data-dragging]) {
+    --duration: .24s;
+    --motion: var(--duration) cubic-bezier(.22,.8,.24,1);
+  }
+}
+@media (max-height: 550px) and (orientation:landscape) {
+  /* The intermediate stop docks to the right on short, wide phones. */
+  .dashboardContainer[data-sheet="half"] .dashboardBody {
+    --rest: calc(100% - var(--grip));
+    --side: min(48%,380px);
+  }
+  .dashboardContainer[data-sheet="half"] .sheet { left: auto; width: var(--side); }
+  .dashboardContainer[data-sheet="half"] .viewport > div:first-child {
+    transform: translate3d(calc(0px - var(--side) / 2), 0, 0);
+  }
+  .dashboardContainer[data-sheet="half"] [data-camera-pad] {
+    left: calc((100% - var(--side)) / 2); bottom: 12px;
+  }
 }

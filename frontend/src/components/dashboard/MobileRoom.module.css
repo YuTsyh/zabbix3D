@@ -22,6 +22,7 @@
 .pad button:nth-child(-n+2) { min-width: 54px; }
 .pad button:last-child { border-left: 1px solid var(--border-glass); }
 .handle {
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
   order: 1; display: flex; position: relative; flex: none; z-index: 6;
   background: var(--surface-card); border-top: 1px solid var(--stroke-control);
   box-shadow: 0 -5px 18px rgb(0 0 0 / .12); padding: 3px 8px 0;
@@ -31,7 +32,7 @@
   left: calc(50% - 18px); border-radius: 6px; background: var(--text-muted); opacity: .55; pointer-events: none;
 }
 .handle button:first-child {
-  flex: 1; min-width: 0; gap: 10px; touch-action: none; user-select: none;
+  flex: 1; min-width: 0; gap: 10px;
   text-align: left; justify-content: flex-start;
 }
 .handle svg { flex: none; color: var(--accent); }

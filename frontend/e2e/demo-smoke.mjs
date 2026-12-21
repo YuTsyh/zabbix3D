@@ -361,6 +361,12 @@ try {
   const listMode = wires.getByRole('button', { name: '清單顯示' });
   const graph = wires.locator('[data-tour=graph]');
   await expect(listMode).toHaveAttribute('aria-pressed', 'false');
+  await wires.getByRole('button', {name:'縮小線路圖'}).click();
+  await expect(graph).toContainText('圖中 17 台');
+  await expect(graph.locator('svg path')).toHaveCount(29);
+  await expect(graph.locator('small')).toHaveCount(0);
+  await wires.getByRole('button', {name:'重設線路圖'}).click();
+  await expect(graph.locator('svg path')).toHaveCount(7);
   await listMode.click();
   await expect(listMode).toHaveAttribute('aria-pressed', 'true');
   await expect(graph).toHaveAttribute('data-list', 'true');
@@ -481,7 +487,23 @@ try {
   await expect(dashboard).toHaveAttribute('data-mobile', 'focus');
   await expect.poll(async () => (await smallCanvas.boundingBox()).height).toBeGreaterThan(roomSize.height);
   await mobile.getByRole('button', { name: '恢復面板' }).tap();
-  await mobile.getByRole('button', { name: /展開資訊/ }).tap();
+  const touch = await mobile.context().newCDPSession(mobile);
+  const handle = mobile.locator('[data-sheet-handle]');
+  const edge = await handle.boundingBox();
+  const touchAt = (type,dy) => touch.send('Input.dispatchTouchEvent', {
+    type, touchPoints:dy === undefined ? [] : [{x:105,y:edge.y+20+dy}],
+  });
+  const buffer = () => smallCanvas.evaluate(c => [c.width,c.height]);
+  const beforeDrag = await buffer();
+  await touchAt('touchStart',0);
+  for (const offset of [-80,-295,-240]) {
+    await touchAt('touchMove',offset);
+    await expect.poll(async () => Math.abs((await handle.boundingBox()).y - edge.y - offset)).toBeLessThan(3);
+    assert.deepEqual(await buffer(),beforeDrag,'Dragging should not resize WebGL');
+  }
+  await mobile.waitForTimeout(110); // stationary release should select the nearest stop
+  await touchAt('touchEnd');
+  await expect(dashboard).toHaveAttribute('data-sheet','half');
   await expect(mobile.locator('[data-tour=operations]')).toBeVisible();
   await mobile.getByRole('button', { name: '展開詳細資訊' }).tap();
   await expect(dashboard).toHaveAttribute('data-sheet', 'full');

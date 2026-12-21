@@ -1,27 +1,28 @@
 import { ActiveAlerts } from './dashboard/viewLinks';
-import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildGraph, impact, sharedPeers, type Edge } from '../lib/connectionGraph';
 import { indexDeviceConnections, type ConnectionIndex } from '../lib/connectionIndex';
 import { OrderDialog } from './OrderDialog';
 import css from './ConnectionMap.module.css';
+import { WireMap } from './WireMap';
+import type { Filter, MapView } from './wireLayout';
 
 type Props = {
   zh: boolean; id: string; index: Map<string, { name: string; type?: string }>;
   cables: Parameters<typeof buildGraph>[0]; connectionIndex?: ConnectionIndex;
   close: () => void; locate?: (id: string) => void;
 };
-type Filter = 'all' | 'network' | 'power';
 type GroupState = { open?: boolean; page?: number };
 type Frame = {
   id: string;
-  page: number;
+  view?: MapView;
   filter: Filter;
   simulate: boolean;
   groups: Record<string, GroupState>;
   scrollTop?: number;
   returnPeer?: string;
 };
-const firstFrame = (id: string): Frame => ({ id, page: 0, filter: 'all', simulate: false, groups: {} });
+const firstFrame = (id: string): Frame => ({ id, filter: 'all', simulate: false, groups: {} });
 const PAGE_SIZE = 12;
 type Translate = (zh: string, en: string) => string;
 
@@ -143,77 +144,16 @@ function useMapHistory(id: string) {
   const visit = (next: string, target: string) => {
     const scrollTop = content.current?.scrollTop;
     focusRequested.current = 'forward';
-    setTrail(prev => [...prev.slice(0,-1), { ...prev[prev.length - 1], scrollTop, returnPeer: target }, firstFrame(next)]);
+    setTrail(prev => [...prev.slice(0,-1), { ...prev[prev.length - 1], scrollTop, returnPeer: target }, {
+      ...firstFrame(next), filter: frame.filter,
+      view: frame.view && { ...frame.view, x: 0, y: 0 },
+    }]);
   };
   const back = () => {
     focusRequested.current = 'back';
     setTrail(prev => prev.length > 1 ? prev.slice(0,-1) : prev);
   };
   return { frame, content, caption, visit, back, update, canGoBack: trail.length > 1 };
-}
-
-function WireGraph({ known, current, t, name, frame, update, visit, list }: {
-  known: Edge[];
-  current: string; t: Translate; name: (key: string) => string; frame: Frame;
-  update: (patch: Partial<Frame>) => void; visit: (id: string, target: string) => void; list: boolean;
-}) {
-  const sides = useMemo(() => {
-    const groups: typeof known[] = [[], []];
-    // Keep power sources on the left and loads on the right, even if a wire was drawn backwards.
-    if (frame.filter !== 'network') for (const edge of known) {
-      if (edge.kind === 'feed') groups[0].push(edge);
-      else if (edge.kind === 'load') groups[1].push(edge);
-    }
-    if (frame.filter !== 'power') for (const edge of known) {
-      if (edge.kind === 'network') groups[groups[0].length <= groups[1].length ? 0 : 1].push(edge);
-    }
-    return groups;
-  }, [known, frame.filter]);
-  const singleSide = sides.some(col => !col.length);
-  const perSide = singleSide ? 8 : 4;
-  const pages = Math.max(1, Math.ceil(Math.max(...sides.map(col => col.length)) / perSide));
-  const page = Math.min(frame.page, pages - 1);
-  const start = perSide * page;
-  const columns = sides.map(col => col.slice(start, start + perSide));
-  const count = Math.max(...columns.map(col => col.length));
-  const center = singleSide ? (columns[0].length ? 80 : 20) : 50;
-  return <>
-    {count ? <div className={css.graph} data-tour="graph" data-dense={count > 4} data-list={list}
-      style={{ minHeight: `max(12.875rem, ${count * (count > 4 ? 3.45 : 6.55)}rem)` }}>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {columns.map((col, side) => col.map((edge,i) => {
-          const y = (i + .5) * 100 / col.length;
-          return <path key={side+'-'+i} d={side
-            ? 'M'+center+' 50 C'+(center+15)+' 50 60 '+y+' 65 '+y+' H71'
-            : 'M'+center+' 50 C'+(center-15)+' 50 40 '+y+' 35 '+y+' H29'}
-            stroke={edge.kind === 'network' ? 'var(--accent)' : 'var(--tone-warn)'} fill="none"
-            strokeWidth="2" vectorEffect="non-scaling-stroke" strokeDasharray={edge.kind === 'network' ? undefined : '5 3'} />;
-        }))}
-      </svg>
-      <strong className={css.center} style={{left: (center - 12)+'%'}}><small>{t('本機','Selected')}</small>{name(current)}</strong>
-      {columns.map((col, side) => col.map((edge, i) => {
-        const top = (i + .5) * 100 / col.length + '%';
-        const arrow = edge.kind === 'network' ? '↔' : '→';
-        const description = edge.kind === 'network' ? t('網路互連','Network peer')
-          : edge.kind === 'feed' ? t('供電來源','Power source') : t('受電設備','Powered device');
-        const ports = side ? [edge.local, edge.peer] : [edge.peer, edge.local];
-        const local = t('本機', 'Local');
-        const caption = side ? [local + ' ' + ports[0], ports[1]] : [ports[0], local + ' ' + ports[1]];
-        const target = JSON.stringify(['wire', edge.kind, edge.id, edge.local, edge.peer]);
-        return <div key={side + ':' + i + ':' + target} data-kind={edge.kind}>
-          <span aria-hidden="true" className={css.arrow} style={{top, left: side ? '67%' : '33%'}}>{arrow}</span>
-          <button type="button" className={css.peer} data-kind={edge.kind} data-map-peer={target}
-            style={{top, left: side ? '70%' : '0%'}} onClick={() => visit(edge.id, target)}
-            title={name(edge.id)+' · '+description+' · '+ports.join(' '+arrow+' ')}>
-            <small>{description}</small>
-            <b>{name(edge.id)}</b>
-            <small>{caption[0]} {arrow} {caption[1]}</small>
-          </button>
-        </div>;
-      }))}
-    </div> : <p role="status">{t('此分類沒有線路。','No links in this category.')}</p>}
-    <Pagination t={t} page={page} pages={pages} go={next => update({ page: next })} />
-  </>;
 }
 
 const noLinks: Edge[] = [];
@@ -224,7 +164,7 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
   const current = frame.id;
   const [list, setList] = useState(false);
   const t: Translate = (a,b) => zh ? a : b;
-  const name = (key: string) => index.get(key)?.name ?? t('未知設備','Unknown device');
+  const name = useCallback((key: string) => index.get(key)?.name ?? (zh ? '未知設備' : 'Unknown device'), [index,zh]);
   const result = useMemo(() => frame.simulate ? impact(graph, current) : null, [graph, current, frame.simulate]);
   const inventory = useContext(ActiveAlerts)?.inventory;
   const common = useMemo(() => frame.simulate && inventory ? sharedPeers(graph,new Set(inventory
@@ -240,7 +180,7 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
       <button type="button" disabled={!canGoBack} onClick={back}>← {t('上一台','Back')}</button>
       <div className={css.tools} role="group" aria-label={t('線路類型','Link type')}>
         {(['all','network','power'] as const).map((key,i) =>
-          <button type="button" key={key} aria-pressed={frame.filter === key} onClick={() => update({ filter: key, page: 0 })}>
+          <button type="button" key={key} aria-pressed={frame.filter === key} onClick={() => update({ filter: key, view: undefined })}>
             {(zh ? ['全部','網路','供電'] : ['All','Network','Power'])[i]}
           </button>)}
       </div>
@@ -254,7 +194,7 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
     <div className={css.content} ref={content}>
       <div className={css.caption}>
         <h3 ref={caption} tabIndex={-1} aria-describedby={toolbar} data-map-current>{name(current)}</h3>
-        <span id={toolbar} aria-live="polite">{visible} {t('條線路','links')}</span>
+        <span id={toolbar} aria-live="polite">{t('直連 ','Direct ')}{visible} {t('條線路','links')}</span>
         {locate && index.has(current) && <button type="button" onClick={() => { close(); locate(current); }}>{t('3D 定位','Locate in 3D')}</button>}
       </div>
       {result && <MapImpact result={result} common={common} t={t} name={name} frame={frame} visit={visit} title={name(current)}
@@ -264,7 +204,9 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
         <span>↔ {t('網路互連，非流量方向', 'Network link, not traffic direction')}</span>
       </div>
       {unknown > 0 && <p role="status">{t('埠類型不明，未繪製', 'Unclassified ports, links omitted')} · {unknown}</p>}
-      <WireGraph known={known} current={current} t={t} name={name} frame={frame} update={update} visit={visit} list={list} />
+      <WireMap key={JSON.stringify([current, frame.filter])} graph={graph} current={current}
+        t={t} name={name} filter={frame.filter} view={frame.view} change={view => update({view})}
+        visit={visit} list={list} inventory={inventory} />
     </div>
   </OrderDialog>;
 }

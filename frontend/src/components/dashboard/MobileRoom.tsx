@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { snapSheet, type Sheet } from './sheetMotion';
 import css from './MobileRoom.module.css';
 
-type Sheet = 'peek' | 'half' | 'full';
 const query = '(max-width:760px), (max-width:960px) and (max-height:540px) and (pointer:coarse)';
 
 export function useMobileRoom() {
@@ -68,33 +68,106 @@ export function SheetHandle({ mobile, zh, name, context, counts }: Base & {
   name?: string; context?: string; counts: { critical: number; warning: number };
 }) {
   const { sheet, setSheet } = mobile;
-  const down = useRef<number | null>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Restoring the sheet from the room-only view must not interpolate
+    // from its unpositioned desktop layout at the top of the viewport.
+    const body = handleRef.current!.closest<HTMLElement>('[data-room-body]')!;
+    const frame = requestAnimationFrame(() => { body.dataset.sheetReady = ''; });
+    return () => {
+      cancelAnimationFrame(frame);
+      delete body.dataset.sheetReady;
+    };
+  }, []);
+  const drag = useRef<{
+    id: number; body: HTMLElement; start: number; lift: number; travel: number; half: number;
+    lastY: number; lastTime: number; velocity: number; frame: number;
+  } | null>(null);
   const swiped = useRef(false);
+  const cancel = useCallback(() => {
+    const g = drag.current;
+    if (!g) return;
+    drag.current = null;
+    cancelAnimationFrame(g.frame);
+    g.body.style.removeProperty('--drag-lift');
+    delete g.body.dataset.dragging;
+  }, []);
+  useLayoutEffect(() => {
+    window.addEventListener('resize', cancel);
+    return () => { window.removeEventListener('resize', cancel); cancel(); };
+  }, [cancel, sheet]);
+
+  function begin(e: PointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || e.button !== 0 || drag.current) return;
+    const body = e.currentTarget.closest<HTMLElement>('[data-room-body]')!;
+    const handle = e.currentTarget.getBoundingClientRect();
+    const bounds = body.getBoundingClientRect();
+    const travel = bounds.height - handle.height;
+    const side = window.matchMedia('(max-height:550px) and (orientation:landscape)').matches;
+    if (travel <= 0) return;
+    swiped.current = false;
+    // Start from the visible edge even if the last transition is still moving.
+    drag.current = { id: e.pointerId, body, start: e.clientY, lift: bounds.bottom - handle.bottom,
+      travel, half: side ? travel : bounds.height * .46,
+      lastY: e.clientY, lastTime: e.timeStamp, velocity: 0, frame: 0 };
+    if (e.currentTarget.parentElement?.getAnimations().length) {
+      body.dataset.dragging = '';
+      body.style.setProperty('--drag-lift', drag.current.lift + 'px');
+    }
+    const target = (e.target as Element).closest('button') ?? e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+  }
+
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId) return;
+    if (!swiped.current && Math.abs(e.clientY - g.start) < 5) return;
+    swiped.current = true;
+    const elapsed = e.timeStamp - g.lastTime;
+    if (elapsed > 0) {
+      const speed = (g.lastY - e.clientY) / elapsed;
+      g.velocity = elapsed > 80 || g.velocity * speed <= 0 ? speed : g.velocity * .4 + speed * .6;
+    }
+    g.lastY = e.clientY;
+    g.lastTime = e.timeStamp;
+    if (!g.frame) g.frame = requestAnimationFrame(() => {
+      g.frame = 0;
+      const lift = Math.max(0, Math.min(g.travel, g.lift + g.start - g.lastY));
+      g.body.dataset.dragging = '';
+      g.body.style.setProperty('--drag-lift', lift + 'px');
+    });
+  }
+
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId) return;
+    const delta = g.start - e.clientY;
+    const velocity = e.timeStamp - g.lastTime > 80 ? 0 : g.velocity;
+    cancel();
+    if (!swiped.current) return;
+    // In landscape both the side panel and full view sit at the top.
+    if (g.half === g.travel) {
+      const projected = g.lift + delta + (Math.abs(delta) > 16 ? velocity * 175 : 0);
+      setSheet(projected < g.travel / 2 ? 'peek' : full ? 'full' : 'half');
+      return;
+    }
+    const stop = snapSheet(g.travel, g.half, g.lift + delta, velocity, delta);
+    setSheet(stop);
+  }
   const peek = sheet === 'peek';
   const full = sheet === 'full';
   const label = peek ? (zh ? '展開資訊' : 'Open details') : (zh ? '收起資訊' : 'Collapse details');
-  return <div className={css.handle} data-sheet-handle="">
+  return <div ref={handleRef} className={css.handle} data-sheet-handle=""
+    onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
+    onPointerCancel={cancel} onLostPointerCapture={cancel}
+    onClickCapture={e => {
+      if (e.detail && swiped.current) { e.stopPropagation(); e.preventDefault(); }
+    }}>
     <button type="button" aria-expanded={!peek} aria-controls="room-details"
       aria-label={label + ' · ' + (name || (zh
         ? '維運總覽，嚴重 ' + counts.critical + '，警告 ' + counts.warning
         : 'Operations, critical ' + counts.critical + ', warnings ' + counts.warning))}
-      onPointerDown={e => {
-        if (!e.isPrimary || e.button !== 0) return;
-        swiped.current = false;
-        down.current = e.clientY;
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerCancel={() => { down.current = null; }}
-      onPointerUp={e => {
-        if (down.current === null || !e.isPrimary) return;
-        const dy = e.clientY - down.current;
-        down.current = null;
-        if (Math.abs(dy) < 22) return;
-        swiped.current = true;
-        // Snap once on release, so a drag does not resize WebGL on each frame.
-        setSheet(dy < 0 ? (peek && dy > -100 ? 'half' : 'full') : full && dy < 100 ? 'half' : 'peek');
-      }}
-      onClick={e => { if (!e.detail || !swiped.current) setSheet(peek ? 'half' : 'peek'); }}>
+      onClick={() => setSheet(peek ? 'half' : 'peek')}>
       <Icon path={peek ? 'M6 15L12 9L18 15' : 'M6 9L12 15L18 9'}/>
       <strong>{(!peek && context) || name || (zh ? '維運總覽' : 'Operations')}</strong>
       {!name && <><span>{zh ? '嚴重' : 'Critical'} {counts.critical}</span><span>{zh ? '警告' : 'Warn'} {counts.warning}</span></>}

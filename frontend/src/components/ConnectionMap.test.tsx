@@ -27,11 +27,11 @@ describe('ConnectionMap navigation', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('restores the originating link, graph page, filter and impact state after a peer visit', () => {
+  it('restores the originating link, map zoom, filter and impact state after a peer visit', () => {
     render(<ConnectionMap {...fixture(13)} />, { wrapper: LanguageProvider });
     fireEvent.click(button('網路'));
     fireEvent.click(button('影響預覽'));
-    fireEvent.click(button('下一頁'));
+    fireEvent.click(button('全圖'));
     const original = button(/Peer 0009/);
     fireEvent.click(original);
     expect(screen.getByRole('heading', { name: 'Peer 0009' })).toHaveFocus();
@@ -40,7 +40,21 @@ describe('ConnectionMap navigation', () => {
     expect(button(/Peer 0009/)).toHaveFocus();
     expect(button('網路')).toHaveAttribute('aria-pressed', 'true');
     expect(button('影響預覽')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('第 2 / 2')).toBeVisible();
+    expect(screen.queryByText('下一頁')).not.toBeInTheDocument();
+  });
+
+  it('reveals connected devices beyond direct neighbors and restores port details on reset', () => {
+    const data = fixture(3);
+    data.cables.push({ ...data.cables[1], sourceDeviceId: 'peer-1', targetDeviceId: 'peer-4' });
+    data.index.set('peer-4', { name: 'Second hop' });
+    render(<ConnectionMap {...data} />, {wrapper: LanguageProvider});
+    expect(screen.queryByText('Second hop')).toBeNull();
+    fireEvent.click(button('全圖'));
+    expect(button('經 Peer 0001 Second hop Port 2 ↔ Port 1')).toHaveTextContent('Second hop');
+    expect(screen.queryByText(/本機 Port 1/)).toBeNull();
+    fireEvent.click(button('重設線路圖'));
+    expect(screen.queryByText('Second hop')).toBeNull();
+    expect(screen.getByText(/本機 Port 1/)).toBeVisible();
   });
 
   it('lazily renders at most one page at each level of a 999-component impact result', () => {

@@ -1,0 +1,96 @@
+import type { Edge } from '../lib/connectionGraph';
+
+export type Filter = 'all' | 'network' | 'power';
+export type WireNode = {
+  id: string; x: number; y: number; depth: number; parentY: number; direct: Edge[]; via?: { parent: string; edge: Edge };
+};
+export type WireLink = { from: WireNode; to: WireNode; network: boolean; lane: number };
+const column = 300, row = 98;
+export const matches = (edge: Edge, filter: Filter) =>
+  filter === 'all' || (edge.kind === 'network') === (filter === 'network');
+
+// Breadth-first columns keep the inner rows fixed as the visible radius grows.
+// Each device has a single position, including rings and redundant feeds.
+export function wireLayout(graph: Map<string, Edge[]>, id: string, filter: Filter, spread = 1) {
+  const center: WireNode = { id, x: 0, y: 0, parentY: 0, depth: 0, direct: [] };
+  const nodes = new Map([[id, center]]);
+  const degree = new Map<string, number>();
+  const networkDegree = (key: string) => {
+    if (!degree.has(key)) degree.set(key, graph.get(key)?.filter(edge => edge.kind === 'network').length ?? 0);
+    return degree.get(key)!;
+  };
+  let layer = [center];
+  let depth = 0;
+  while (layer.length) {
+    const sides: WireNode[][] = [[], []];
+    // Prefer a switch over a shared power strip as the parent of a server.
+    if (filter === 'all') layer.sort((a,b) => networkDegree(b.id) - networkDegree(a.id));
+    for (const parent of layer) {
+      const links = graph.get(parent.id) ?? [];
+      const ordered = parent.depth ? links : [...links].sort((a, b) =>
+        Number(a.kind === 'network') - Number(b.kind === 'network') || networkDegree(b.id) - networkDegree(a.id));
+      for (const edge of ordered) {
+        if (!matches(edge, filter)) continue;
+        let node = nodes.get(edge.id);
+        if (!node) {
+          const side = parent.x ? Number(parent.x > 0)
+            : edge.kind === 'feed' ? 0 : edge.kind === 'load' ? 1 : Number(sides[0].length > sides[1].length);
+          depth = parent.depth + 1;
+          node = { id: edge.id, depth, x: (side ? 1 : -1) * depth * column, y: 0, parentY: parent.y, direct: [],
+            via: parent.depth ? { parent: parent.id, edge } : undefined };
+          sides[side].push(node);
+          nodes.set(edge.id, node);
+        }
+        if (!parent.depth) node.direct.push(edge);
+      }
+    }
+    for (const side of sides) {
+      side.sort((a, b) => a.parentY - b.parentY);
+      side.forEach((n, i) => { n.y = (i - (side.length - 1) / 2) * row * spread; });
+    }
+    layer = sides[0].concat(sides[1]);
+  }
+
+  const paths: WireLink[] = [];
+  const lanes = new Map<string, number>();
+  for (const from of nodes.values()) {
+    for (const edge of graph.get(from.id) ?? []) {
+      // Each physical wire occurs twice. Keep output -> input even if the
+      // cable was recorded backwards, and keep all parallel port pairs.
+      if (!matches(edge, filter) || edge.kind === 'feed' || (edge.kind === 'network' && from.id > edge.id)) continue;
+      const to = nodes.get(edge.id)!;
+      const key = JSON.stringify([from.id, to.id].sort());
+      const lane = lanes.get(key) ?? 0;
+      lanes.set(key, lane + 1);
+      if (from.depth === 1 && to.depth === 1) depth = Math.max(depth, 2);
+      paths.push({ from, to, network: edge.kind === 'network', lane });
+    }
+  }
+  return { nodes: [...nodes.values()], paths, depth, spread };
+}
+
+export type MapView = { x: number; y: number; zoom: number; depth: number };
+export type MapSize = { width: number; height: number };
+type Layout = ReturnType<typeof wireLayout>;
+
+export function fitWires(layout: Layout, size: MapSize, all: boolean): MapView {
+  let x = 0, y = 0;
+  for (const node of layout.nodes) {
+    if (!all && node.depth > 1) break;
+    x = Math.max(x, Math.abs(node.x));
+    y = Math.max(y, Math.abs(node.y));
+  }
+  const fit = Math.min(1, (size.width - 24) / (2 * x + (all ? 338 : 238)), (size.height - 32) / (2 * y + 86 * layout.spread));
+  return { x: 0, y: 0, zoom: Math.max(all ? .00001 : Math.min(.72, (size.width - 16) / 838), fit),
+    depth: all ? layout.depth : 1 };
+}
+
+// Preserve the world point under the cursor or the pinch centroid. Once
+// revealed, outer devices stay available when zooming in to inspect them.
+export function zoomWires(view: MapView, factor: number, x: number, y: number, initial: number, maxDepth: number, min: number) {
+  const zoom = Math.min(2.4, Math.max(min, view.zoom * factor));
+  const ratio = zoom / view.zoom;
+  const radius = Math.max(1, Math.floor(Math.pow(initial / zoom, 1.55) + .18));
+  return { x: x + (view.x - x) * ratio, y: y + (view.y - y) * ratio, zoom,
+    depth: Math.min(maxDepth, Math.max(view.depth, radius, zoom <= min ? maxDepth : 1)) };
+}

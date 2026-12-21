@@ -79,7 +79,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: 'Mouse or touch gestures',
     pointsZh: [
       '左鍵拖曳或單指滑動可旋轉視角。手機可切到「平移」後用單指拖曳，點 ＋／− 縮放，點小屋回到全景。',
-      '手機點底部摘要或設備開啟資訊，上滑展開、下滑收起。右上角可收起全部面板，再點一次恢復。左上角可切換機房或開啟工具。',
+      '手機點底部摘要或設備開啟資訊，拖動頂端把手調整高度，慢拉就近停靠，快甩可跳到下一段。在內容區滑動可捲動清單。右上角可收起全部面板，再點一次恢復。左上角可切換機房或開啟工具。',
       '右鍵拖曳或雙指同向滑動可平移視角。',
       '滾輪或雙指捏合可縮放。退出練習會還原原本視角。',
       '視角有上下限制，不會翻到地板下方。',
@@ -87,7 +87,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     ],
     pointsEn: [
       'Left-drag or swipe to orbit. On phones, choose Pan to drag with one finger, tap +/− to zoom or use Home to fit the room.',
-      'Tap the bottom summary or a device for details. Swipe the handle up or down to resize. The top right button hides or restores all panels. Use the top left menu for rooms and tools.',
+      'Tap the bottom summary or a device for details. Drag the top handle to resize, or flick to the next stop. Swipe inside the panel to scroll. The top right button hides or restores all panels. Use the top left menu for rooms and tools.',
       'Right-drag or slide two fingers to pan.',
       'Scroll or pinch to zoom. Exiting practice restores your view.',
       'Vertical angle is limited so you stay above the floor.',
@@ -475,6 +475,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: 'Info panel “Connections”',
     pointsZh: [
       '預設收合；點標題展開供電來源與網路鄰居。',
+      '線路圖可拖曳、滾輪或雙指縮放。縮小時會展開更多層並精簡文字，放大可看埠號。點「全圖」查看此分類所有相連設備，點百分比回到起點。',
       '按「2D 線路圖」可沿線查看設備。電源由輸出端指向輸入端，↔ 表示網路互連，無法由接線判斷即時流量方向。',
       '按「3D 定位」回到該台。影響預覽列出多台告警設備共同的供電或網路鄰居，只依登錄線路推算，無法確認實際服務是否中斷。',
       '供電來源：由本機電源輸入往回找輸出／PDU／UPS。',
@@ -485,6 +486,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Collapsed by default; expand for power path and network peers.',
       'Power: walk from power-in back toward supply (outlet / PDU / UPS).',
+      'Pan by dragging, zoom with the wheel or pinch. Zoom out to reveal more neighbors and zoom in for port names. Fit all shows the connected group. Press the percentage to reset.',
       'In the 2D map, power runs from outlet to input. A two-way arrow means a network link, not live traffic direction.',
       'Return with Locate in 3D. Impact preview highlights shared supply and network peers among alerting devices based only on recorded cables.',
       'While expanded, upstream peers stay solid in 3D (others ghost).',
