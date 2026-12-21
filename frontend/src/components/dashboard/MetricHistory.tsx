@@ -1,3 +1,4 @@
+import { logAxis } from './historyScale';
 import { readingTime, type ReadingTime } from './sampleTime';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import { byteLikeScale } from './deviceMetricUtils';
@@ -8,6 +9,7 @@ type Series = { hourly?: boolean; sample?: boolean; points: Point[]; count: numb
 type Network = { incoming: Point[]; outgoing: Point[]; missing?: string };
 type Data = Series & { network?: Network };
 type Props = {
+  initialLog?: boolean; onLog?: (enabled: boolean) => void;
   outbound?: { key: string; units: string };
   device: string; hostId?: string; metric?: string;
   item: { key: string; name: string; units: string; identifier?: string }; zh: boolean; close?: () => void;
@@ -25,7 +27,7 @@ export function nearestPoint(points: Point[], time: number) {
   return lo > 0 && time - points[lo - 1][0] <= points[lo][0] - time ? lo - 1 : lo;
 }
 
-function makePlot(points: Point[], units: string) {
+function makePlot(points: Point[], units: string, log: boolean) {
   const first = points[0][0], last = points[points.length - 1][0];
   let low = 0, high = 0;
   points.forEach(([, value], i) => {
@@ -47,12 +49,14 @@ function makePlot(points: Point[], units: string) {
   const step = order * ([1, 2, 2.5, 5, 10].find(n => n * order >= rough) ?? 10);
   const bottom = Math.floor(min / divisor / step);
   const top = Math.ceil(max / divisor / step);
-  const ticks = min === max ? [min] : Number.isFinite(top - bottom) && top > bottom && top - bottom <= 8
+  const axis = log ? logAxis(points.map(([, v]) => v)) : undefined;
+  const ticks = axis?.ticks ?? (min === max ? [min] : Number.isFinite(top - bottom) && top > bottom && top - bottom <= 8
     ? Array.from({ length: top - bottom + 1 }, (_, i) => (top - i) * step * divisor)
-    : [max, min];
+    : [max, min]);
   const span = ticks[0] - ticks[ticks.length - 1];
-  const y = (v: number) => span ? 100 * (ticks[0] - v) / span : 50;
+  const y = axis?.y ?? ((v: number) => span ? 100 * (ticks[0] - v) / span : 50);
   const digits = rough ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(step)))) : 3;
+  const logFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
   const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: Math.max(2, digits) });
   const value = (n: number) => {
     const scaled = n / divisor;
@@ -60,22 +64,34 @@ function makePlot(points: Point[], units: string) {
     return (label + ' ' + suffix).trim();
   };
   const line = points.map(([t, v]) => x(t) + ',' + y(v)).join(' ');
-  return { x, y, low, high, value, line, ticks, first, last };
+  const tickLabel = (n: number) => log && Math.abs(n / divisor) < 1 && n !== 0 && digits < 4
+    ? ((Math.abs(n / divisor) < .0001 ? (n / divisor).toExponential(2) : logFormat.format(n / divisor)) + ' ' + suffix).trim()
+    : value(n);
+  return { x, y, low, high, value, line, ticks, tickLabel, first, last };
 }
 
-function TimeDetails({ times, zh }: { times: { label: string; when?: ReadingTime }[]; zh: boolean }) {
-  if (!times.some(({ when }) => when)) return null;
+function TimeDetails({ times, zh, stamp }: { stamp: ReadingTime; times: { label: string; when?: ReadingTime }[]; zh: boolean }) {
+  const grouped = new Map<string, { when: ReadingTime; labels: string[] }>();
+  for (const { label, when } of times) {
+    if (!when) continue;
+    const existing = grouped.get(when.iso);
+    if (existing) existing.labels.push(label);
+    else grouped.set(when.iso, { when, labels: [label] });
+  }
   return <details className={css.timeDetails}>
-    <summary>{zh ? '完整時間' : 'Exact times'}</summary>
-    <dl>{times.map(({ label, when }) => when && <div key={label}>
-      <dt>{label}</dt><dd><time dateTime={when.iso}>{when.full}</time></dd>
+    <summary aria-label={(zh ? '查看取樣時間 ' : 'Sample time ') + stamp.full}>
+      <time dateTime={stamp.iso}>{stamp.short}</time>
+    </summary>
+    <dl>{Array.from(grouped.values(), ({ labels, when }) => <div key={when.iso}>
+      {grouped.size > 1 && <dt>{labels.join(' · ')}</dt>}
+      <dd><time dateTime={when.iso}>{when.full}</time></dd>
     </div>)}</dl>
   </details>;
 }
 
-function Plot({ series, units, zh, pair, sampled }: { series: Data; units: string; zh: boolean; pair?: Props['pair']; sampled?: ReadingTime }) {
+function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series: Data; units: string; zh: boolean; pair?: Props['pair']; sampled?: ReadingTime }) {
   const { points, network } = series;
-  const { x, y, low, high, value, line, ticks, first, last } = useMemo(() => makePlot(points, units), [points, units]);
+  const { x, y, low, high, value, line, ticks, tickLabel, first, last } = useMemo(() => makePlot(points, units, log), [points, units, log]);
   const lines = useMemo(() => {
     if (!network) return [];
     return [network.incoming, network.outgoing].map(rows =>
@@ -127,15 +143,17 @@ function Plot({ series, units, zh, pair, sampled }: { series: Data; units: strin
           .map(([i, label]) => <button type="button" key={label} onClick={() => select(i)}>{label} {value(points[i][1])}</button>)}
       </span>
       </>}
-      {when && <div className={css.readingTime}>
-        <time dateTime={when.iso}>{when.short}</time>
-        <TimeDetails times={times} zh={zh} />
-      </div>}
+      <div className={css.readingTime}>
+        {when && <TimeDetails times={times} stamp={when} zh={zh} />}
+        <span>{aggregation && aggregation + ' · '}{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
+          {series.truncated && (series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
+            : (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)'))}</span>
+      </div>
     </div>
     <div className={css.chart}>
       <div className={css.axis} aria-hidden="true">
-        {ticks.map((v,i) => <span key={i} style={{top: y(v)+'%'}}>{value(v)}</span>)}
-        {ticks.map((v,i) => <b key={i}>{value(v)}</b>)}
+        {ticks.map((v,i) => <span key={i} style={{top: y(v)+'%'}}>{tickLabel(v)}</span>)}
+        {ticks.map((v,i) => <b key={i}>{tickLabel(v)}</b>)}
       </div>
       <div className={css.plot} role="slider" tabIndex={0}
         aria-label={zh ? '歷史取樣點' : 'History samples'} aria-valuemin={1} aria-valuemax={points.length}
@@ -171,12 +189,6 @@ function Plot({ series, units, zh, pair, sampled }: { series: Data; units: strin
         })}
       </div>
     </div>
-    <div className={css.hint}>
-      <span>{zh ? '滑動或按 ← → 查看取樣點' : 'Slide or use ← → to inspect'}</span>
-      <span>{aggregation && aggregation + ' · '}{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
-        {series.truncated && (series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
-          : (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)'))}</span>
-    </div>
   </>;
 }
 
@@ -202,7 +214,8 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
   };
 }
 
-export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, sampled, initialHours = 24, onHours }: Props) {
+export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, sampled, initialHours = 24, onHours, initialLog = false, onLog }: Props) {
+  const [log, setLog] = useState(initialLog);
   const [hours, setHours] = useState(initialHours);
   const [data, setData] = useState<Data | null>();
   const [timedOut, setTimedOut] = useState(false);
@@ -231,10 +244,15 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
   }, [hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
   return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
     <header><b title={item.identifier}>{item.name || item.key}</b>
-      {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
-        if (hours !== h) { setData(undefined); setHours(h); onHours?.(h); }
-      }}>{h === 168 ? '7d' : h + 'h'}</button>)}
-      {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
+      <div className={css.controls}>
+        <button type="button" aria-pressed={log} className={css.log}
+          aria-label={zh ? 'Log 對數刻度' : 'Log scale'}
+          onClick={() => { setLog(!log); onLog?.(!log); }}>Log</button>
+        {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
+          if (hours !== h) { setData(undefined); setHours(h); onHours?.(h); }
+        }}>{h === 168 ? '7d' : h + 'h'}</button>)}
+        {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
+      </div>
     </header>
     {data?.network?.missing && <div role="alert">
       {data.network.missing === 'in' ? (zh ? '接收資料讀取失敗' : 'Inbound unavailable') : (zh ? '傳送資料讀取失敗' : 'Outbound unavailable')}
@@ -242,7 +260,7 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
     </div>}
     <div className={css.body}>
       {data?.points.length
-        ? <Plot series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />
+        ? <Plot log={log} series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />
         : <div className={css.state}>
           {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
             : !data ? <p role="alert">{timedOut
@@ -250,7 +268,7 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
               : (zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.')}
               <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
             : <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>}
-          {sampled && <TimeDetails zh={zh}
+          {sampled && <TimeDetails stamp={sampled} zh={zh}
             times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
         </div>}
     </div>

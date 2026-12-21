@@ -8,6 +8,11 @@
   font-variant-numeric: tabular-nums;
   font-size: .84rem;
 }
+.trend header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.controls { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-wrap: wrap; }
+.controls button { min-height: 32px; min-width: 34px; }
+.controls .log { margin-inline-end: 6px; }
+.controls .log[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .trend header b { flex: 1 0 120px; min-width: 0; overflow-wrap: anywhere; }
 /* Reserve the same readout, plot and time-axis rows while history is in flight.
    Allow wrapped values and expanded timestamps to grow without clipping. */
@@ -15,18 +20,17 @@
   --readout-height: calc(58px + max(30px, 1.5rem));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(var(--readout-height), auto) var(--plot-height, clamp(104px, 17dvh, 166px)) minmax(calc(44px + 1.2rem), auto);
+  grid-template-rows: minmax(var(--readout-height), auto) var(--plot-height, clamp(104px, 17dvh, 166px)) calc(10px + 2.1rem);
 }
 .state { grid-row: 1 / -1; display: grid; align-content: center; justify-items: center; gap: 8px; }
 .state p { text-align: center; }
 .state button { margin-inline-start: 6px; }
-.reading, .hint, .jump { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reading, .jump { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .reading { margin: 8px 0 18px; align-content: center; }
 .reading strong { color: var(--accent); font-size: 1.1rem; }
-.reading span, .hint { color: var(--text-secondary); font-size: .78rem; }
+.reading span { color: var(--text-secondary); font-size: .78rem; }
 .jump { margin-left: auto; gap: 4px; }
 .trend .jump button { padding: 3px 6px; font-size: .76rem; min-height: 30px; }
-.hint { justify-content: space-between; margin-top: 44px; }
 .chart { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-right: 6px; font-size: .78rem; }
 .axis, .plot { position: relative; min-width: 0; color: var(--text-secondary); }
 .axis b { visibility: hidden; display: block; font-weight: 400; height: 0; }
@@ -44,8 +48,6 @@
   .plot span:nth-of-type(even) { display: none; }
   .jump { margin-left: 0; }
   .trend .jump button { font-size: .72rem; padding: 2px 4px; }
-  .hint { gap: 2px; }
-  .hint span:first-child { display: none; }
   .chart { font-size: .72rem; }
   .body { --readout-height: calc(88px + 1.6rem); }
   .reading { gap: 4px 8px; }
@@ -62,14 +64,16 @@
 .reading strong[data-direction="1"]::before { border-top-style: dashed; }
 
 .directionReading { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.readingTime { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.readingTime { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
 .readingTime time, .directionReading time, .timeDetails {
   font-size: .75rem; color: var(--text-secondary); font-variant-numeric: tabular-nums;
 }
 .timeDetails { min-width: 0; }
-.timeDetails summary { min-height: 24px; line-height: 24px; cursor: pointer; color: var(--text-secondary); }
+.readingTime > span { font-size: .75rem; margin-inline-start: auto; }
+.timeDetails summary { width: fit-content; min-height: 24px; line-height: 24px; cursor: pointer; color: var(--text-secondary); }
+.timeDetails summary:is(:hover,:focus-visible) time, .timeDetails[open] summary time { color: var(--accent); }
 .timeDetails summary:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
-.timeDetails[open] { flex: 1 0 100%; }
+.timeDetails[open] { flex: 1 1 auto; }
 .timeDetails dl { margin: 4px 0 0; padding-inline-start: 10px; }
 .timeDetails dl > div { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .timeDetails dt { font-weight: 600; }

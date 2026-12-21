@@ -413,7 +413,8 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       '管理員可在主機或虛擬機的趨勢圖選取磁碟、分割區或網卡，按清單上方的「更名」，在原格輸入別名。按 Enter 儲存，Esc 取消。所有人都能看到別名與原名。選「更名」再按「還原原名」即可移除別名，不影響 Zabbix。',
       '可依名稱、Key 或數值搜尋。VM 釘選由所有登入者共用，舊版釘選於下次編輯時同步。數值旁的 ◷ 表示可能過期，移入或鍵盤聚焦可查看採集時間。',
       '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時或 24 小時趨勢（最多 12,000 筆）。7 天趨勢顯示每小時平均，時間為該小時起點，最後一小時可能尚未結束。查看短暫尖峰請切回較短期間。示範機房使用模擬資料。',
-      '滑動或按方向鍵查看取樣值與所選時區的時間。點最高、最低或末筆可定位圖上的取樣點。',
+      '點 Log 切換對數刻度，便於比較大小差異很大的數值。零值附近採線性刻度，負值也會保留。容量與頻寬以目前設定為準。',
+      '滑動或按左右鍵查看取樣值。點時間查看日期、秒數、時區與收發時間。點最高、最低或末筆可跳到該點。',
     ],
     pointsEn: [
       'Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.',
@@ -422,7 +423,8 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       'Admins can select a disk, volume or interface in a host or VM trend and choose Rename. Type in the selected cell. Press Enter to save or Esc to cancel. Everyone sees the alias alongside the original name. Choose Rename → Restore original to clear it. Zabbix remains unchanged.',
       'Search by name, key or value. VM pins are shared and legacy local pins migrate on your next edit. A clock (◷) flags delayed readings. Hover or focus for sample time.',
       'Select a numeric pin or a value marked ↗ for 1h or 24h trends (up to 12,000 samples). The 7d view shows hourly averages at the start of each hour. The latest hour may be incomplete. Use a shorter range to inspect spikes. Demo Lab uses simulated data.',
-      'Slide or use arrow keys to see values and the selected time zone. Select Min, Max or Last to jump to a plotted sample.',
+      'Select Log to compare values across orders of magnitude. A linear region around zero preserves zero and negative values. Usage comparisons use current capacity or link speed.',
+      'Slide or use arrow keys to inspect samples. Select the time to see seconds, date, time zone and traffic timestamps. Select Min, Max or Last to jump to a sample.',
     ],
   },
   {

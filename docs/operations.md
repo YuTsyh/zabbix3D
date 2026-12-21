@@ -65,9 +65,14 @@ unavailable. Refresh after an item is replaced. A v3 replacement restore preserv
 aliases for the same source and item identities.
 
 Metric hover and trend details show a compact sample time in the display time zone.
-Open **Exact times** in the trend when seconds, date or time zone matter. Received
-and sent samples can have distinct timestamps; time formatting does not change
-what was collected or whether it is stale.
+Select the timestamp to see the date, seconds and time zone. Inbound and outbound
+samples can have distinct timestamps. Usage comparisons use the current capacity
+or link speed.
+
+Select **Log** to switch the vertical axis from linear to logarithmic. Both
+traffic directions share one scale. For series crossing zero, the scale is
+linear between zero and the smallest nonzero magnitude on either side.
+Switching scales keeps the selected sample and its original value.
 
 ## Import hosts
 

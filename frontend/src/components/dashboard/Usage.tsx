@@ -75,6 +75,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const [interfaceKey, choosePort] = useState('');
   const [volumeKey, pick] = useState('');
   const [active, select] = useState<Field>();
+  const [log, setLog] = useState(false);
   const [hours, setHours] = useState(24);
   const [tip, show] = useState<{ field: Field; left: number; top: number; below: boolean }>();
   useEffect(() => {
@@ -247,6 +248,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </small>}
         {(!nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
           device={device} hostId={hostId} metric={direction} zh={zh} initialHours={hours} onHours={setHours}
+          initialLog={log} onLog={setLog}
           outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
           item={{ key: chartKey || current.key,
             identifier: current.field === 'disk' ? (volume ?? defaultVolume)?.datastoreId : undefined,
@@ -254,7 +256,6 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
             : title + (zh ? ' 現值 · ' : ' now · ') +
               (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.comparison)),
             units: channel?.units || current.units }} />}
-        {!network && !nic && (volume || current.source)?.total && <small>{zh ? '用量對照採用目前的容量或頻寬。' : 'Usage is compared with current capacity or link speed.'}</small>}
         {!!metrics.unavailable?.length && <small role="status">{zh ? '部分自訂來源無資料，暫時採用預設值。' : 'Some custom items are unavailable. Using defaults where available.'}</small>}
         {current.source?.mode === 'load' && <small>{zh ? 'CPU 使用率由平均負載估算。' : 'CPU is estimated from load average.'}</small>}
       </OrderDialog>, document.body)}

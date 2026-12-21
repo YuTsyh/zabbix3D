@@ -213,18 +213,29 @@ try {
   async function inspectTime(page, chart, series, mobile = false) {
     const slider = chart.getByRole('slider', { name: '歷史取樣點' });
     await expect(slider).toBeVisible();
+    const toggle = chart.getByRole('button', { name: 'Log 對數刻度' });
     const previous = await slider.getAttribute('aria-valuenow');
+    const line = chart.locator('polyline').first();
+    const original = await line.getAttribute('points');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    if (mobile) await toggle.tap();
+    else await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(line).not.toHaveAttribute('points', original);
+    await expect(slider).toHaveAttribute('aria-valuenow', previous);
+    await toggle.click();
+    await expect(line).toHaveAttribute('points', original);
     const bounds = await slider.boundingBox();
     assert(bounds && bounds.width > 60 && bounds.height > 30);
     const position = { x: Math.round(bounds.width * .38), y: Math.round(bounds.height * .44) };
     if (mobile) await slider.tap({ position });
     else await slider.hover({ position });
     await expect(slider).not.toHaveAttribute('aria-valuenow', previous);
-    const timestamp = chart.locator('time:visible').first();
+    const timestamp = chart.locator('summary time');
     await expect(timestamp).toHaveText(/^(?:\d{2}\/\d{2} )?\d{2}:\d{2}$/);
     const iso = await timestamp.getAttribute('datetime');
     assert(iso && Number.isFinite(Date.parse(iso)));
-    const exact = chart.locator('details').filter({ hasText: '完整時間' });
+    const exact = chart.locator('details');
     assert.equal(await exact.getAttribute('open'), null, 'Exact times should start collapsed');
     if (!mobile) await capture(page, '00-desktop-alias-and-short-time.png',
       '管理者儲存別名後重載，選取交換器備援介面，再用滑鼠指向歷史曲線。',
@@ -232,13 +243,15 @@ try {
     const expand = exact.locator('summary');
     if (mobile) await expand.tap();
     else await expand.click();
-    const times = exact.locator('time');
-    assert(await times.count() >= 3, 'Show true cursor, inbound and outbound clocks');
+    const times = exact.locator('dl time');
     const actual = await times.evaluateAll(elements => elements.map(element => element.dateTime));
     assert(actual.includes(iso), 'Short and exact time must refer to the same sample');
-    const sourceTimes = series.map(points => new Set(points.map(([clock]) => new Date(clock * 1000).toISOString())));
-    assert(sourceTimes[0].has(actual.at(-2)) && sourceTimes[1].has(actual.at(-1)),
-      'Exact directional clocks must come from their actual history responses');
+    assert.equal(new Set(actual).size, actual.length, 'Identical sample times should appear only once');
+    for (const points of series) {
+      const target = Date.parse(iso) / 1000;
+      const [clock] = points.reduce((a, b) => Math.abs(a[0] - target) <= Math.abs(b[0] - target) ? a : b);
+      assert(actual.includes(new Date(clock * 1000).toISOString()), 'Each direction must retain its exact clock');
+    }
     await expect(exact).toContainText('UTC+8');
     return iso;
   }
@@ -292,7 +305,7 @@ try {
   const { chart, series } = await chooseBackup(page, reloaded.dialog, persisted);
   const desktopSample = await inspectTime(page, chart, series);
   await capture(page, '01-desktop-alias-and-exact-time.png',
-    '管理者保存交換器介面別名，重新載入，滑鼠指向非最新取樣，再展開完整時間。',
+    '管理者保存交換器介面別名，重新載入，滑鼠指向非最新取樣，再點時間查看秒數與時區。',
     '別名為主、原名較小，雙向歷史仍用原始 metric keys；摘要短時間及三個精確時刻對上實際來源。');
   console.log('PASS admin rename and reload; original name and both real history keys preserved');
 
@@ -314,7 +327,7 @@ try {
   assert.equal(await readonly.page.evaluate(() => innerWidth), 390);
   assert(await readonly.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await capture(readonly.page, '02-phone-reader-touch-time.png',
-    '以另一個唯讀帳號在 390px 觸控視窗讀取同一別名，點歷史取樣再展開完整時間。',
+    '以另一個唯讀帳號在 390px 觸控視窗讀取同一別名，點歷史取樣再點時間查看秒數與時區。',
     '未提供更名，寫入路由確實 403，觸控取樣有匹配的接收／傳送時刻，無全頁橫向溢出。');
   console.log('PASS fresh reader can view but not edit; mobile touch reveals the correct compact and exact times');
 
