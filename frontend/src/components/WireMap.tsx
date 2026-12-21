@@ -102,12 +102,12 @@ function usePanZoom({ graph, current, filter, list, view, change }: Props) {
   return { plane, layout, camera, size, all, schedule, zoom, moved, down, move, up };
 }
 
-function curve(link: WireLink, x: number, y: number, z: number, half: number) {
+function curve(link: WireLink, x: number, y: number, z: number, half: number, height = 0) {
   const { from: a, to: b, lane } = link;
   const side = a.x === b.x ? Math.sign(a.x) : Math.sign(b.x-a.x);
-  const sx = x + a.x*z + side*half, sy = y + a.y*z;
-  const tx = x + b.x*z + (a.x === b.x ? side : -side)*half, ty = y + b.y*z;
-  const extra = (lane % 2 ? 1 : -1) * Math.ceil(lane/2) * 20*z;
+  const sx = x + a.x*z + side*half, sy = y + a.y*z + link.startSlot*height;
+  const tx = x + b.x*z + (a.x === b.x ? side : -side)*half, ty = y + b.y*z + link.endSlot*height;
+  const extra = !link.network ? 0 : (lane % 2 ? 1 : -1) * Math.ceil(lane/2) * 20*z;
   if (a.x === b.x) {
     const bend = sx + side * (42 + lane * 12)*z;
     return 'M'+sx+' '+sy+' C'+bend+' '+sy+' '+bend+' '+ty+' '+tx+' '+ty;
@@ -152,6 +152,7 @@ export function WireMap(props: Props) {
   const names = z >= .23 || (layout.spread > 1 && !dots);
   const card = Math.min(300, z * (names && !detail ? 258 : 226));
   const box = Math.min(detail ? 100 : 50, z * (detail ? 82 : names ? 88 * layout.spread : 55));
+  const arrow = Math.min(8, Math.max(3, z * 16), box * .26);
   const active = layout.nodes.filter(n => n.depth <= camera.depth);
   const onscreen = active.filter(n => Math.abs(x + n.x*z - width/2) < (width+card)/2 + 32
     && Math.abs(y + n.y*z - height/2) < (height+box)/2 + 32);
@@ -182,6 +183,9 @@ export function WireMap(props: Props) {
       <button type="button" aria-label={t('放大線路圖','Zoom map in')} onClick={() => schedule(zoom(1/.61))}>＋</button>
       <button type="button" onClick={() => change(all)}>{t('全圖','Fit all')}</button>
     </div>
+    {filter === 'power' && layout.sources.length > 0 && <div className={css.sources}>
+      {t('已知上游源頭','Recorded upstream sources')} · {layout.sources.map(name).join(t('、', ', '))}
+    </div>}
     <div className={css.plane} ref={plane} tabIndex={0} role="group" aria-label={t('線路圖，可拖曳或用方向鍵平移','Connections, drag or use arrow keys to pan')}
       onDoubleClick={e => {
         if ((e.target as Element).closest('button')) return;
@@ -203,7 +207,7 @@ export function WireMap(props: Props) {
       }}>
       <svg width="100%" height="100%" aria-hidden="true">
         <defs>
-          <marker id={marker} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <marker id={marker} viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth={arrow} markerHeight={arrow} orient="auto">
             <polygon points="0,0 10,5 0,10" fill="var(--tone-warn)"/>
           </marker>
         </defs>
@@ -215,9 +219,9 @@ export function WireMap(props: Props) {
           <circle cx={x} cy={y} r="5" fill="var(--accent)"/>
         </> : paths.map((link,i) => {
           const hot = hover && (link.from.id === hover || link.to.id === hover);
-          return <path key={i} d={curve(link,x,y,z,card/2)} fill="none"
+          return <path key={i} d={curve(link,x,y,z,card/2,box)} fill="none"
             stroke={link.network ? 'var(--accent)' : 'var(--tone-warn)'}
-            strokeWidth={hot ? 2.6 : 1.45} opacity={hover ? hot ? 1 : .14 : link.from.depth && link.to.depth ? .5 : .9}
+            strokeWidth={hot ? 2.6 : 1.45} opacity={hover ? hot ? 1 : .14 : link.from.depth && link.to.depth ? .68 : .9}
             strokeDasharray={link.network ? undefined : '5 3'}
             markerEnd={link.network ? undefined : 'url(#'+marker+')'}/>;
         })}
@@ -228,6 +232,9 @@ export function WireMap(props: Props) {
         const label = name(node.id);
         const kind = root ? t('本機','Selected') : node.via ? t('經 ','Via ') + name(node.via.parent) : edge ? describe(edge) : '';
         const text = node.via ? ports(node.via.edge,false) : node.direct.map(e=>ports(e)).join(' · ');
+        const compactPorts = node.direct.length > 1 && node.direct.every(e => e.kind === 'feed')
+          ? node.direct.map(e => e.peer + ' → ' + e.local.replace(/^Power Input /, 'IN ')).join(' · ')
+          : text;
         const key = 'device:' + node.id;
         const compact = card < 138;
         const short = compact && prefix ? label.slice(prefix.length) || label : label;
@@ -245,7 +252,7 @@ export function WireMap(props: Props) {
           onClick={() => root ? change(undefined) : visit(node.id,key)}>
           {detail && kind && <small>{kind}</small>}
           {names && <b style={compact ? {fontSize:card < 78 ? 10 : 12} : undefined}>{title}</b>}
-          {detail && text && <small>{text}</small>}
+          {detail && text && <small>{compactPorts}</small>}
         </button>;
       })}
     </div>

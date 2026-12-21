@@ -1,17 +1,40 @@
-import type { Edge } from '../lib/connectionGraph';
+import { traceConnections, type Edge } from '../lib/connectionGraph';
 
 export type Filter = 'all' | 'network' | 'power';
 export type WireNode = {
   id: string; x: number; y: number; depth: number; parentY: number; direct: Edge[]; via?: { parent: string; edge: Edge };
 };
-export type WireLink = { from: WireNode; to: WireNode; network: boolean; lane: number };
+export type WireLink = { from: WireNode; to: WireNode; network: boolean; lane: number; startSlot: number; endSlot: number };
 const column = 300, row = 98;
 export const matches = (edge: Edge, filter: Filter) =>
   filter === 'all' || (edge.kind === 'network') === (filter === 'network');
 
+// Sort each end by its opposite card. Parallel cables keep their order on
+// both ends and different suppliers never share the same input arrow.
+function assignPowerSlots(paths: WireLink[], output: boolean) {
+  const terminals = new Map<WireNode, WireLink[]>();
+  for (const link of paths) {
+    if (link.network) continue;
+    const node = output ? link.from : link.to;
+    const wires = terminals.get(node) ?? [];
+    wires.push(link);
+    terminals.set(node, wires);
+  }
+  const peer = (link: WireLink) => output ? link.to : link.from;
+  for (const wires of terminals.values()) {
+    if (wires.length < 2) continue;
+    wires.sort((a, b) => peer(a).y - peer(b).y || peer(a).x - peer(b).x);
+    const spacing = Math.min(.30, .72 / (wires.length - 1));
+    wires.forEach((link, i) => {
+      link[output ? 'startSlot' : 'endSlot'] = (i - (wires.length - 1) / 2) * spacing;
+    });
+  }
+}
+
 // Breadth-first columns keep the inner rows fixed as the visible radius grows.
 // Each device has a single position, including rings and redundant feeds.
 export function wireLayout(graph: Map<string, Edge[]>, id: string, filter: Filter, spread = 1) {
+  const { follows, sources } = traceConnections(graph, id, filter);
   const center: WireNode = { id, x: 0, y: 0, parentY: 0, depth: 0, direct: [] };
   const nodes = new Map([[id, center]]);
   const degree = new Map<string, number>();
@@ -30,7 +53,7 @@ export function wireLayout(graph: Map<string, Edge[]>, id: string, filter: Filte
       const ordered = parent.depth ? links : [...links].sort((a, b) =>
         Number(a.kind === 'network') - Number(b.kind === 'network') || networkDegree(b.id) - networkDegree(a.id));
       for (const edge of ordered) {
-        if (!matches(edge, filter)) continue;
+        if (!follows(parent.id, edge.kind)) continue;
         let node = nodes.get(edge.id);
         if (!node) {
           const side = parent.x ? Number(parent.x > 0)
@@ -58,15 +81,20 @@ export function wireLayout(graph: Map<string, Edge[]>, id: string, filter: Filte
       // Each physical wire occurs twice. Keep output -> input even if the
       // cable was recorded backwards, and keep all parallel port pairs.
       if (!matches(edge, filter) || edge.kind === 'feed' || (edge.kind === 'network' && from.id > edge.id)) continue;
-      const to = nodes.get(edge.id)!;
+      const to = nodes.get(edge.id);
+      if (!to) continue;
+      // The outgoing half is drawn even when the input was traversed first.
+      if (edge.kind === 'load' && !follows(from.id, 'load') && !follows(to.id, 'feed')) continue;
       const key = JSON.stringify([from.id, to.id].sort());
       const lane = lanes.get(key) ?? 0;
       lanes.set(key, lane + 1);
       if (from.depth === 1 && to.depth === 1) depth = Math.max(depth, 2);
-      paths.push({ from, to, network: edge.kind === 'network', lane });
+      paths.push({ from, to, network: edge.kind === 'network', lane, startSlot: 0, endSlot: 0 });
     }
   }
-  return { nodes: [...nodes.values()], paths, depth, spread };
+  assignPowerSlots(paths, true);
+  assignPowerSlots(paths, false);
+  return { nodes: [...nodes.values()], paths, depth, spread, sources };
 }
 
 export type MapView = { x: number; y: number; zoom: number; depth: number };
@@ -74,15 +102,19 @@ export type MapSize = { width: number; height: number };
 type Layout = ReturnType<typeof wireLayout>;
 
 export function fitWires(layout: Layout, size: MapSize, all: boolean): MapView {
-  let x = 0, y = 0;
+  let left = 0, right = 0, y = 0;
   for (const node of layout.nodes) {
     if (!all && node.depth > 1) break;
-    x = Math.max(x, Math.abs(node.x));
+    left = Math.min(left, node.x);
+    right = Math.max(right, node.x);
     y = Math.max(y, Math.abs(node.y));
   }
-  const fit = Math.min(1, (size.width - 24) / (2 * x + (all ? 338 : 238)), (size.height - 32) / (2 * y + 86 * layout.spread));
-  return { x: 0, y: 0, zoom: Math.max(all ? .00001 : Math.min(.72, (size.width - 16) / 838), fit),
-    depth: all ? layout.depth : 1 };
+  // Keep the selected device anchored during exploration. Fit all instead
+  // centers the actual extents, especially for one-sided supply chains.
+  const width = all ? right - left : 2 * Math.max(-left, right);
+  const fit = Math.min(1, (size.width - 24) / (width + (all ? 338 : 238)), (size.height - 32) / (2 * y + 86 * layout.spread));
+  const zoom = Math.max(all ? .00001 : Math.min(.72, (size.width - 16) / 838), fit);
+  return { x: all ? -(left + right) * zoom / 2 : 0, y: 0, zoom, depth: all ? layout.depth : 1 };
 }
 
 // Preserve the world point under the cursor or the pinch centroid. Once

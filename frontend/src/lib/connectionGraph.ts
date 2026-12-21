@@ -42,6 +42,22 @@ function walk(graph: Graph, starts: string[], kind: Edge['kind'], visited = new 
   return visited;
 }
 
+// A power path may continue in its original direction only. Network peers
+// are additional starting points in the combined view, never power bridges.
+export function traceConnections(graph: Graph, id: string, filter: 'all' | 'network' | 'power') {
+  if (filter === 'network') return { follows: (_: string, kind: Edge['kind']) => kind === 'network', sources: [] as string[] };
+  const upstream = walk(graph, [id], 'feed');
+  const sources = [...upstream].filter(key => key !== id && !graph.get(key)?.some(e => e.kind === 'feed'));
+  const peers = filter === 'all' ? walk(graph, [id], 'network') : new Set([id]);
+  const feeds = peers.size === 1 ? upstream : walk(graph, [...peers], 'feed');
+  const loads = walk(graph, [...peers], 'load');
+  function follows(parent: string, kind: Edge['kind']) {
+    if (kind === 'network') return filter === 'all' && peers.has(parent);
+    return (kind === 'feed' ? feeds : loads).has(parent);
+  }
+  return { follows, sources };
+}
+
 export function impact(graph: Graph, id: string) {
   const downstream = walk(graph, [id], 'load');
   downstream.delete(id);

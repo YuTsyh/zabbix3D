@@ -57,6 +57,25 @@ describe('ConnectionMap navigation', () => {
     expect(screen.getByText(/本機 Port 1/)).toBeVisible();
   });
 
+  it('separates the two physical feeds and identifies the last recorded supply', () => {
+    const data = fixture(0);
+    for (const device of ['UPS', 'strip', 'unrelated']) data.index.set(device, { name: device });
+    const lead = (sourceDeviceId: string, targetDeviceId: string, n: number) =>
+      ({ sourceDeviceId, targetDeviceId, sourcePort: 'Outlet ' + n, targetPort: 'Power Input ' + n });
+    data.cables.push(lead('strip',id,1),lead('strip',id,2),lead('strip','unrelated',3),lead('UPS','strip',1));
+    const { container } = render(<ConnectionMap {...data} />, { wrapper: LanguageProvider });
+    fireEvent.click(button('供電'));
+    const arrows = [...container.querySelectorAll('path[marker-end]')];
+    expect(arrows).toHaveLength(2);
+    const ends = arrows.map(path => path.getAttribute('d')!.split(' ').slice(-2).join(' '));
+    expect(ends[0]).not.toEqual(ends[1]);
+    expect(screen.getByText(/已知上游源頭.*UPS/)).toBeVisible();
+    fireEvent.click(button('全圖'));
+    expect(container.querySelectorAll('path[marker-end]')).toHaveLength(3);
+    expect(screen.queryByText('unrelated')).toBeNull();
+    expect(button(/經 strip UPS/)).toBeVisible();
+  });
+
   it('lazily renders at most one page at each level of a 999-component impact result', () => {
     const { container } = render(<ConnectionMap {...fixture(999)} />, { wrapper: LanguageProvider });
     fireEvent.click(button('影響預覽'));

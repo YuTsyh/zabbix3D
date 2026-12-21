@@ -27,6 +27,7 @@
 .content { display: flex; flex-direction: column; gap: 6px; }
 .content > * { flex: none; }
 .content .explorer { flex: 1 0 300px; display: flex; flex-direction: column; gap: 6px; }
+.sources { font-size: .82rem; color: var(--tone-warn); max-height: 3.2em; overflow: auto; overflow-wrap: anywhere; }
 .zoom { display: flex; align-items: center; gap: 5px; }
 .zoom span { margin-inline-end: auto; color: var(--text-secondary); font-size: .8rem; }
 .zoom button:nth-of-type(2) { min-width: 60px; font-variant-numeric: tabular-nums; }
