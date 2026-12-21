@@ -86,6 +86,7 @@ export interface DeviceData {
     tables?: import('./dashboard/tableReadings').Snapshot[];
     custom?: number | null;
     unavailable?: string[];
+    networkTotal?: { ports: number; inbound: number; outbound: number; netIn: number; netOut: number };
     interfaces?: { label: string; speed?: number; netIn?: InterfaceRate; netOut?: InterfaceRate }[];
     volumes?: (SummarySource & { label: string; value: number; datastoreId?: string })[];
     sources?: Partial<Record<'cpu' | 'memory' | 'disk' | 'netIn' | 'netOut' | 'custom', SummarySource>>;

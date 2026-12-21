@@ -518,3 +518,13 @@ html[data-admin-motion]::view-transition-old(room-form) {
   html[data-admin-motion]::view-transition-new(room-form) { animation: room-list-in 170ms ease-out; }
   html[data-admin-motion]::view-transition-old(room-form) { animation: room-list-in 140ms ease-in reverse; }
 }
+
+/* Rapid activation must not select labels. Keep readings and form fields copyable. */
+:where(button, [role="button"], [role="tab"], [role="menuitem"], [role="slider"], summary, label[for]) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}

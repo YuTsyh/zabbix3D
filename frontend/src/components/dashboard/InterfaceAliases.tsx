@@ -1,3 +1,4 @@
+import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import styles from './InterfaceAliases.module.css';
 import css from './Telemetry.module.css';
@@ -106,8 +107,9 @@ export function InterfaceName({ original, alias }: { original: string; alias?: s
 
 type Option = { key: string; label: string; alias?: string; hint: string; value: ReactNode };
 
-export function AliasPicker({ disk, zh, multiple, selected, options, identity, saving, tools, choose, save, refresh }: {
+export function AliasPicker({ disk, zh, multiple, selected, options, identity, identityFor, saving, tools, choose, save, refresh }: {
   disk: boolean; zh: boolean; multiple: boolean; selected?: string; options: Option[]; identity?: string;
+  identityFor?: (key: string) => string | undefined;
   saving: boolean; tools?: ReactNode; choose: (key: string) => void;
   save: (identity: string, alias: string | null) => Promise<void>; refresh: () => void;
 }) {
@@ -119,6 +121,7 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, s
   const current = visible.find(o => o.key === selected);
   const original = current?.label;
   const alias = current?.alias;
+  const pendingEdit = useRef<string | undefined>(undefined);
   const [editingId, edit] = useState<string>();
   const editing = !!identity && !!current && editingId === identity;
   const formId = useId();
@@ -129,7 +132,11 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, s
   const field = useRef<HTMLInputElement>(null);
   const errorId = useId();
   useEffect(() => {
-    edit(undefined);
+    if (pendingEdit.current && pendingEdit.current === identity) {
+      setDraft(alias ?? '');
+      edit(identity);
+    } else edit(undefined);
+    pendingEdit.current = undefined;
     setNotice(undefined);
     setFailure(undefined);
   }, [selected, identity]);
@@ -217,6 +224,19 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, s
         : (zh ? '沒有符合的網卡' : 'No matching interfaces')}</small>}
       {visible.map(o => <div className={styles.cell} key={o.key}>
         <button type="button" title={o.hint} aria-pressed={o.key === selected} disabled={saving}
+          onContextMenu={event => {
+            if (editing || saving) return;
+            const id = identityFor?.(o.key);
+            quickMenu(event, o.alias || o.label, [
+              { label: zh ? '查看趨勢' : 'View trend', run: () => choose(o.key) },
+              copyAction(zh, zh ? '複製名稱' : 'Copy name', o.alias || o.label),
+              ...(o.alias ? [copyAction(zh, zh ? '複製原名' : 'Copy original name', o.label)] : []),
+              ...(id ? [{ label: text.edit, run: () => {
+                if (o.key === selected) trigger.current?.click();
+                else { pendingEdit.current = id; choose(o.key); }
+              } }] : []),
+            ]);
+          }}
           onClick={() => choose(o.key)}>
           <InterfaceName original={o.label} alias={o.alias} />{o.value}
         </button>

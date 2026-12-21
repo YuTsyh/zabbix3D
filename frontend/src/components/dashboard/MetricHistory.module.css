@@ -12,8 +12,10 @@
 .controls { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-wrap: wrap; }
 .controls button { min-height: 32px; min-width: 34px; }
 .controls .log { margin-inline-end: 6px; }
-.controls .log[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.trend header b { flex: 1 0 120px; min-width: 0; overflow-wrap: anywhere; }
+.trend .controls button.log[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.trend .controls button.log[aria-pressed=true]:hover { background: var(--accent); box-shadow: 0 0 0 2px var(--surface-control), 0 0 0 3px var(--accent-border); }
+.trend header b { flex: 1 0 120px; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.trend header:has(.controls) { min-height: max(34px, 2.3em); }
 /* Reserve the same readout, plot and time-axis rows while history is in flight.
    Allow wrapped values and expanded timestamps to grow without clipping. */
 .body {

@@ -1,10 +1,11 @@
+import { networkTotals, sumTraffic } from '../services/networkTotals.js';
 import { hostAliases, hostAliasScope, registerHostAliases } from '../services/hostAliases.js';
 import { registerInterfaceAliases } from '../services/interfaceAliases.js';
 import {siteLinks,browserEndpoint} from '../services/siteLinks.js';
 import { parseZabbixItemsToMetrics, usageReading, type NetworkPort, type UsageSource } from '../utils/parseZabbixMetrics.js';
 import { filterZabbixItems } from '../utils/filterZabbixItems.js';
 import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type Choice } from '../services/hostSummary.js';
-import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
+import { demoDirectory, demoHistory, demoMetrics, demoTick } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { idleCandidatePairs, ZabbixClient, ZabbixTimeout } from '../services/zabbix.js';
@@ -196,7 +197,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     const host = body.hostId === undefined ? hosts[0] : body.hostId;
     if (typeof host !== 'string' || !hosts.includes(host)) return reply.code(404).send({ error: 'unknown' });
     const metric = body.metric;
-    if (metric !== undefined && !['cpu', 'memory', 'disk', 'netIn', 'netOut', 'custom'].includes(metric)) {
+    if (metric !== undefined && !['cpu', 'memory', 'disk', 'netIn', 'netOut', 'custom', 'networkTotal'].includes(metric)) {
       return reply.code(400).send({ error: 'invalid' });
     }
     const demo = host.startsWith('demo:');
@@ -205,6 +206,25 @@ export default async function statusRoutes(app: FastifyInstance) {
     if (!row) return reply.code(404).send({ error: 'unknown' });
     const cache = JSON.parse(row.metrics);
     const cached = demo ? demoMetrics(host, cache) : cache;
+    if (metric === 'networkTotal') {
+      // Only a bound host's own cached selection is allowed, never caller-supplied item IDs.
+      if (key !== '@network-total' || !cached.networkTotal) return reply.code(404).send({ error: 'unknown' });
+      try {
+        if (demo) {
+          const selection = networkTotals(cached.interfaces);
+          if (!selection) return reply.code(404).send({ error: 'unknown' });
+          const end = demoTick();
+          const rows = selection.counters.flatMap(c =>
+            (demoHistory(host, c.key, hours, end)?.points ?? []).map(([clock, value]) => ({ itemid: c.key, clock, value })));
+          return { ...sumTraffic(new Map(selection.counters.map(c => [c.key, c])), rows, hours === 1 ? 300 : 3600), sample: true };
+        }
+        const total = await monitoring().networkHistory(host, cached.interfaces, hours);
+        return total ?? reply.code(404).send({ error: 'unknown' });
+      } catch (error) {
+        if (error instanceof ZabbixTimeout) return reply.code(504).send({ error: 'timeout' });
+        return reply.code(502).send({ error: 'unavailable' });
+      }
+    }
     const sources = metric && (cached.sources ?? parseZabbixItemsToMetrics(cached.items ?? []).sources);
     const source: UsageSource | undefined = metric && sources[metric]?.key === key ? sources[metric]
       : metric === 'disk' ? cached.volumes?.find((v: UsageSource) => v.key === key)

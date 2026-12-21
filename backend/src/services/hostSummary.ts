@@ -1,3 +1,4 @@
+import { networkTotals } from './networkTotals.js';
 import { overrideMetrics, type MetricMap } from './zabbixSettings.js';
 import { networkSource, parseZabbixItemsToMetrics, usageReading, type NetworkPort, type ParsedHostMetrics, type UsageSource, type UsageField } from '../utils/parseZabbixMetrics.js';
 
@@ -97,7 +98,8 @@ function resolve(field: UsageField, rule: Rule, items: Map<string, Choice>, defa
 
 export function applyRules(defaults: ParsedHostMetrics, choices: Choice[], rules: Rules) {
   const items = new Map(choices.map(i => [i.key, i]));
-  const result = { ...defaults, sources: { ...defaults.sources }, unavailable: [] as UsageField[], tables: renderTables(rules, items) };
+  const networkTotal = !rules.netIn && !rules.netOut ? networkTotals(defaults.interfaces)?.total : undefined;
+  const result = { ...defaults, networkTotal, sources: { ...defaults.sources }, unavailable: [] as UsageField[], tables: renderTables(rules, items) };
   if (!Object.keys(rules).length) return result;
   for (const field of fields) {
     const rule = rules[field];

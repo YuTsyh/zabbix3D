@@ -1,3 +1,4 @@
+import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { linearTicks, logAxis } from './historyScale';
 import { readingTime, type ReadingTime } from './sampleTime';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
@@ -5,7 +6,7 @@ import { byteLikeScale } from './deviceMetricUtils';
 import css from './MetricHistory.module.css';
 
 type Point = [number, number];
-type Series = { hourly?: boolean; sample?: boolean; points: Point[]; count: number; truncated: boolean };
+type Series = { interval?: number; hourly?: boolean; sample?: boolean; points: Point[]; count: number; truncated: boolean };
 type Network = { incoming: Point[]; outgoing: Point[]; missing?: string };
 type Data = Series & { network?: Network };
 export type HistoryCache = Map<string, { series: Data; expires: number }>;
@@ -121,7 +122,8 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
   });
   // Preserve the exact source clock for each network direction: nearest
   // samples need not be captured at the same timestamp.
-  const aggregation = series.hourly ? (zh ? '每小時平均' : 'Hourly average') : '';
+  const aggregation = series.interval === 300 ? (zh ? '每 5 分鐘平均' : '5 min average')
+    : series.hourly ? (zh ? '每小時平均' : 'Hourly average') : '';
   const readout = [aggregation, when?.full, samples ? samples.map(s => [s.label, s.text,
     s.sample?.[0] !== clock && s.when?.full].filter(Boolean).join(' ')).join(' · ') : value(reading), comparison]
     .filter(Boolean).join(' · ');
@@ -146,7 +148,7 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
       <div className={css.readingTime}>
         {when && <TimeDetails times={times} stamp={when} zh={zh} />}
         <span>{aggregation && aggregation + ' · '}{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
-          {series.truncated && (series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
+          {series.truncated && (series.interval || series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
             : (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)'))}</span>
       </div>
     </div>
@@ -170,6 +172,11 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
             select(next);
           }
         }}
+        onContextMenu={event => quickMenu(event, when?.short ?? (zh ? '趨勢' : 'Trend'), [
+          copyAction(zh, zh ? '複製時間與讀值' : 'Copy time and values', readout),
+          { label: zh ? '跳到第一筆' : 'First sample', run: () => select(0) },
+          { label: zh ? '跳到最後一筆' : 'Last sample', run: () => select(points.length - 1) },
+        ])}
         onPointerDown={inspect} onPointerMove={inspect}>
         {labels.map(({ top },i) => <i key={i} style={{top}} />)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -210,6 +217,15 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
     points: [...incoming, ...outgoing].sort((a, b) => a[0] - b[0]),
     hourly: a?.hourly || b?.hourly,
     sample: a?.sample || b?.sample, truncated: !!(a?.truncated || b?.truncated), count: (a?.count || 0) + (b?.count || 0),
+  };
+}
+
+type TotalHistory = { incoming: Point[]; outgoing: Point[]; interval: number; count: number; truncated: boolean; sample?: boolean };
+
+function totalHistory({ incoming, outgoing, ...meta }: TotalHistory): Data {
+  return {
+    ...meta, hourly: meta.interval === 3600, network: { incoming, outgoing },
+    points: [...incoming, ...outgoing].sort((a, b) => a[0] - b[0]),
   };
 }
 
@@ -254,7 +270,8 @@ function HistoryBody({ queryId, log, hours, cache, outbound, device, item, zh, h
         body: JSON.stringify({ key, hours, hostId, metric }),
       }).then(r => {
         if (r.status === 504) timeout = true;
-        return r.ok ? r.json() : null;
+        if (!r.ok) return null;
+        return metric === 'networkTotal' ? r.json().then(totalHistory) : r.json();
       }).catch(() => null);
     const request: Promise<Data | null> = outbound
       ? Promise.all([query(item.key, 'netIn'), query(outbound.key, 'netOut')])

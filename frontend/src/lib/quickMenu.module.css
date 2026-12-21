@@ -1,0 +1,12 @@
+.menu {
+  position: fixed; inset: auto; margin: 0; z-index: 10000; box-sizing: border-box;
+  min-width: min(174px, 90vw); max-width: min(300px, 96vw); max-height: 90dvh; overflow: auto;
+  padding: 5px; border-radius: 10px; border: 1px solid var(--stroke-control);
+  color: var(--text-primary); background: var(--surface-card); box-shadow: 0 8px 32px #0005;
+  font-size: .86rem; line-height: 1.35; user-select: none;
+}
+.menu strong { display: block; margin: 3px 8px 4px; padding-bottom: 6px; border-bottom: 1px solid var(--stroke-control);
+  color: var(--text-secondary); font-size: .76rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu[role=menu] button { display: block; width: 100%; padding: 7px 9px; text-align: left;
+  color: inherit; font: inherit; border-radius: 6px; background: transparent; border: 0; cursor: pointer; }
+.menu[role=menu] button:is(:hover,:focus-visible) { color: var(--accent); background: var(--surface-hover); }

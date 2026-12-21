@@ -1,3 +1,4 @@
+import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { usePanelDialog } from '../usePanelDialog';
 import { InspectionOrder } from '../OrderDialog';
 import { useRef, useState } from 'react';
@@ -119,6 +120,12 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
         const contractFirst = filter === 'contracts' || (filter === 'priority' && !row.alarm && due);
         return <li key={row.id}>
           <button type="button" className={styles.row} data-status={row.status} data-device={row.id}
+            onContextMenu={event => quickMenu(event, row.name, [
+              { label: zh ? '查看設備' : 'Open device', run: () => onOpen(row) },
+              copyAction(zh, zh ? '複製設備名稱' : 'Copy device name', row.name),
+              copyAction(zh, zh ? '複製設備與位置' : 'Copy device and location', row.name + ' · ' + locationLabel(row, zh)),
+              ...(row.alarm ? [copyAction(zh, zh ? '複製告警' : 'Copy alert', row.name + ' · ' + row.alarm.name)] : []),
+            ])}
             onClick={() => onOpen(row)}>
             <span className={styles.rowHeading}>
               <strong>{row.name}</strong>{row.monitored && <span className={styles.badge}>{statusNames[row.status][zh ? 0 : 1]}</span>}

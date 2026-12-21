@@ -1,3 +1,4 @@
+import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { sampleTime } from './sampleTime';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -90,6 +91,9 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
       window.removeEventListener('resize', hide);
     };
   }, [tip]);
+  const total = metrics.networkTotal;
+  const totalLabel = zh ? '網路合計' : 'Network total';
+  const totalText = total && '↓ ' + formatMetricDisplay(total.netIn, 'bps') + ' · ↑ ' + formatMetricDisplay(total.netOut, 'bps');
   const busyTime = metrics.sources?.disk?.key.startsWith('vfs.dev.util[');
   const labels = {
     cpu: 'CPU', memory: zh ? '記憶體' : 'RAM', disk: busyTime ? (zh ? '磁碟 I/O' : 'Disk I/O') : (zh ? '磁碟' : 'Disk'),
@@ -100,16 +104,17 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     const source = metrics.sources?.[field];
     const rate = field === 'netIn' || field === 'netOut';
     const pct = rate || field === 'custom' ? null : displayPercent(metrics[field]);
-    const value = rate || field === 'custom' ? metrics[field] : pct ?? source?.rawValue;
-    const units = field === 'custom' ? source?.units || '' : rate ? (field === 'netIn' ? metrics.netInUnits : metrics.netOutUnits)
+    const combined = rate ? total : undefined;
+    const value = rate && total ? total[field] : rate || field === 'custom' ? metrics[field] : pct ?? source?.rawValue;
+    const units = combined ? 'bps' : field === 'custom' ? source?.units || '' : rate ? (field === 'netIn' ? metrics.netInUnits : metrics.netOutUnits)
       : pct != null ? '%' : source?.units || '';
     if (value == null || !Number.isFinite(value) || (!units && field !== 'custom')) return [];
     const reading = pct == null ? formatMetricDisplay(value, units) : Number(pct.toFixed(compact ? 0 : 1)) + '%';
     const pair = (n: number) => capacity(n, source, rate, zh);
     const missing = rate ? (zh ? '未提供頻寬' : 'Link speed unavailable')
       : (zh ? '未提供總容量' : 'Capacity unavailable');
-    const sampled = sampleTime(metrics.items?.find(item=>item.key===source?.key),zh);
-    const comparison = field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
+    const sampled = combined ? undefined : sampleTime(metrics.items?.find(item=>item.key===source?.key),zh);
+    const comparison = combined || field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
       : pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
     return [{ field, sampled, name: labels[field], key: source?.key, rate, pct, reading, comparison, pair, source, units: units || '' }];
   });
@@ -136,24 +141,27 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const selectedPort = visiblePorts.find(p => portKey(p) === interfaceKey);
   const nic = current?.rate && defaultPort ? selectedPort ||
     (visiblePorts.includes(defaultPort) ? defaultPort : visiblePorts[0] ?? defaultPort) : undefined;
-  const network = nic ? (nic.netIn && nic.netOut ? nic.netOut : undefined) : current?.rate ? dual : undefined;
+  const showingTotal = !!(total && current?.rate && !selectedPort);
+  const network = showingTotal ? undefined : nic ? (nic.netIn && nic.netOut ? nic.netOut : undefined) : current?.rate ? dual : undefined;
   const channel = nic?.netIn ?? nic?.netOut;
-  const direction = nic ? (nic.netIn ? 'netIn' : 'netOut') : current?.field;
-  const chartKey = channel?.key || volume?.key || current?.key;
+  const direction = showingTotal ? 'networkTotal' : nic ? (nic.netIn ? 'netIn' : 'netOut') : current?.field;
+  const chartKey = showingTotal ? '@network-total' : channel?.key || volume?.key || current?.key;
   const defaultVolume = volumes.find(v => v.key === disk?.key);
   const isDisk = current?.field === 'disk';
   const defaultLabel = defaultVolume?.label || (isDisk && metrics.items?.find(item => item.key === disk?.key)?.name)
     || (zh ? '預設' : 'Default');
   const diskLabel = volume?.label || defaultLabel;
-  const aliasKey = isDisk ? chartKey : nic && visiblePorts.length ? portKey(nic) : undefined;
-  const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && !!aliasKey);
-  const alias = nic ? aliasFor(nic, aliasDirectory.aliases) : aliasKey && aliasDirectory.aliases.get(aliasKey);
+  const aliasKey = showingTotal ? undefined : isDisk ? chartKey : nic && visiblePorts.length ? portKey(nic) : undefined;
+  const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && (!!aliasKey || showingTotal));
+  const alias = showingTotal ? undefined : nic ? aliasFor(nic, aliasDirectory.aliases) : aliasKey && aliasDirectory.aliases.get(aliasKey);
   const identity = aliasKey ? aliasDirectory.identity(aliasKey) : undefined;
   const canRename = !!onSourcesChanged && !!identity;
   const hasPicker = isDisk ? otherDisks.length > 0 : ports.length > 1;
   const showAliasHeader = canRename || (!hasPicker && !!alias);
   const hiddenPorts = ports.length - activePorts.length;
-  const nicTitle = nic && [(showAliasHeader || alias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
+  const countText = total && (total.inbound === total.ports && total.outbound === total.ports
+    ? total.ports + (zh ? ' 個介面' : ' interfaces') : '↓ ' + total.inbound + ' · ↑ ' + total.outbound + (zh ? ' 個介面' : ' interfaces'));
+  const nicTitle = showingTotal ? totalLabel + ' · ' + countText : nic && [(showAliasHeader || alias) ? (zh ? '網路流量' : 'Network traffic') : nic.label, network ? '' : nic.netIn ? (zh ? '僅接收' : 'Inbound only') : (zh ? '僅傳送' : 'Outbound only'),
     nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
   const title = isDisk && (hasPicker || !showAliasHeader) ? alias || diskLabel : current?.name;
   const diskReading = volume ? Number(volume.value.toFixed(1)) + '%' : disk?.reading;
@@ -164,6 +172,15 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     if (active && !current) select(undefined);
   }, [active, current]);
   if (!rows.length && !configure && !metrics.tables?.length) return null;
+
+  function openTrend(field: Field, range?: number) {
+    show(undefined);
+    pick('');
+    choosePort('');
+    setShowAll(false);
+    if (range) setHours(range);
+    select(field);
+  }
 
   function reveal(el: HTMLElement, field: Field) {
     const rect = el.getBoundingClientRect();
@@ -187,13 +204,23 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </>;
         return <Wrapper key={field} data-stale={stale || undefined}>
           {device && hostId && key ? <button type="button" data-usage={field} aria-haspopup="dialog"
-            aria-label={[name, reading, reading === comparison ? '' : comparison, sampled?.warning,
+            aria-label={[rate && total ? totalLabel : '', name, reading, reading === comparison ? '' : comparison, sampled?.warning,
               sampled && sampled.label + ' ' + sampled.full, zh ? '查看趨勢' : 'View trend'].filter(Boolean).join(' · ')}
             onPointerEnter={e => { if (e.pointerType !== 'touch') reveal(e.currentTarget, field); }}
             onPointerLeave={() => show(undefined)}
             onFocus={e => { if (e.currentTarget.matches(':focus-visible')) reveal(e.currentTarget, field); }}
             onBlur={() => show(undefined)}
-            onClick={() => { show(undefined); pick(''); choosePort(''); setShowAll(false); select(field); }}>{content}</button> : content}
+            onContextMenu={event => {
+              show(undefined);
+              quickMenu(event, name + ' · ' + reading, [
+                ...[1, 24, 168].map(range => ({
+                  label: (zh ? '查看趨勢' : 'View trend') + ' · ' + (range === 168 ? '7d' : range + 'h'),
+                  run: () => openTrend(field, range),
+                })),
+                copyAction(zh, zh ? '複製讀值' : 'Copy reading', name + ' ' + reading),
+              ]);
+            }}
+            onClick={() => openTrend(field)}>{content}</button> : content}
         </Wrapper>;
       })}
     </span>}
@@ -201,7 +228,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
       tools={configure && <button type="button" onClick={() => edit('tables')}>{zh ? '編輯表格' : 'Edit tables'}</button>} />}
     {tip && hint && !current && createPortal(
       <div className={css.usageTip} role="tooltip" style={{ left: tip.left, top: tip.top }} data-below={tip.below}>
-        <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (zh ? '忙碌率' : 'Busy time') : hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
+        <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (zh ? '忙碌率' : 'Busy time') : hint.rate && total ? totalLabel + ' · ' + countText : hint.rate ? (zh ? '流量 / 頻寬' : 'Traffic / speed') : (zh ? '已用 / 總量' : 'Used / total')}</span>
         <strong>{hint.comparison}</strong>
         {hint.sampled && <div className={css.sampleStamp}>
           <time dateTime={hint.sampled.iso}>{hint.sampled.label} {hint.sampled.short}</time>
@@ -212,22 +239,25 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
       <OrderDialog wide tools={configure} title={(hostName || hostId) + (zh ? ' · 趨勢' : ' · Trends')} close={() => select(undefined)}>
         <div className={css.switcher} data-usage-trend="">
           {available.filter(row => !dual || row !== outgoing).map(row => <button type="button" key={row.field}
-            data-rate={row.rate} aria-pressed={row === current} onClick={() => select(row.field)}>
-            {row.field === 'disk' && volume ? <>{zh ? '磁碟' : 'Disk'} <b>{diskReading}</b></> : row.rate && (nic || dual) ? <>{zh ? '網路' : 'Network'} <b>{nic ? traffic(nic) : '↓ ' + incoming?.reading + ' · ↑ ' + outgoing?.reading}</b></>
+            data-rate={row.rate} aria-pressed={row === current} onClick={() => { if (row.rate && total) choosePort(''); select(row.field); }}>
+            {row.field === 'disk' && volume ? <>{zh ? '磁碟' : 'Disk'} <b>{diskReading}</b></> : row.rate && total ? <>{totalLabel} <b>{totalText}</b></> : row.rate && (nic || dual) ? <>{zh ? '網路' : 'Network'} <b>{nic ? traffic(nic) : '↓ ' + incoming?.reading + ' · ↑ ' + outgoing?.reading}</b></>
               : <>{row.name} <b>{row.reading}</b></>}
           </button>)}
         </div>
         {(isDisk || nic) && (hasPicker || showAliasHeader) && <AliasPicker
           key={isDisk ? 'disk' : 'network'} disk={isDisk} zh={zh} multiple={hasPicker}
           selected={aliasKey} identity={canRename ? identity : undefined}
+          identityFor={onSourcesChanged ? aliasDirectory.identity : undefined}
           saving={aliasDirectory.saving} refresh={aliasDirectory.retry}
           save={(id, next) => aliasDirectory.save(aliasKey!, id, next)}
           choose={key => isDisk ? pick(key === current.key ? '' : key) : choosePort(key)}
-          tools={nic && ((checkIdle && !check) || check?.failed || hiddenPorts > 0) && <>
+          tools={nic && (total || (checkIdle && !check) || check?.failed || hiddenPorts > 0) && <>
+            {total && <button type="button" className={css.idle} aria-pressed={showingTotal}
+              onClick={() => choosePort('')}>{zh ? '合計' : 'Total'}</button>}
             {checkIdle && !check && <small role="status">{zh ? '檢查近 24h…' : 'Checking 24h…'}</small>}
             {check?.failed && <small role="status">{zh ? '無法確認近 24h 流量，已顯示全部' : '24h check unavailable. Showing all.'}</small>}
             {hiddenPorts > 0 && <button type="button" className={css.idle} aria-pressed={showAll}
-              onClick={() => { choosePort(portKey(nic)); setShowAll(!showAll); }}
+              onClick={() => { if (!showingTotal) choosePort(portKey(nic)); setShowAll(!showAll); }}
               title={zh ? '近 24 小時接收與傳送皆為零' : 'No inbound or outbound traffic in 24 hours'}>
               {zh ? (showAll ? '隱藏' : '顯示') + '零流量 · ' + hiddenPorts : (showAll ? 'Hide' : 'Show') + ' idle · ' + hiddenPorts}
             </button>}
@@ -248,7 +278,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
           {zh ? '無法載入別名。' : 'Aliases could not be loaded.'}{' '}
           <button type="button" onClick={aliasDirectory.retry}>{zh ? '重試' : 'Retry'}</button>
         </small>}
-        {(!nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
+        {(showingTotal || !nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
           device={device} hostId={hostId} metric={direction} zh={zh} initialHours={hours} onHours={setHours}
           initialLog={log} onLog={setLog} cache={historyCache}
           outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
@@ -257,7 +287,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
             name: nicTitle || (network ? (zh ? '網路收發' : 'Network traffic')
             : title + (zh ? ' 現值 · ' : ' now · ') +
               (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.comparison)),
-            units: channel?.units || current.units }} />}
+            units: showingTotal ? 'bps' : channel?.units || current.units }} />}
         {!!metrics.unavailable?.length && <small role="status">{zh ? '部分自訂來源無資料，暫時採用預設值。' : 'Some custom items are unavailable. Using defaults where available.'}</small>}
         {current.source?.mode === 'load' && <small>{zh ? 'CPU 使用率由平均負載估算。' : 'CPU is estimated from load average.'}</small>}
       </OrderDialog>, document.body)}
