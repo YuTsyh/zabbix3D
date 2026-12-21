@@ -1,3 +1,4 @@
+import { hostAliases, hostAliasScope } from '../services/hostAliases.js';
 import { clearDeviceAliases } from '../services/interfaceAliases.js';
 import { registerHistory, recordAsset, recordWire, record } from '../services/deviceHistory.js';
 import { registerVmPins, validPins, vmPinsForRooms } from '../services/vmPins.js';
@@ -328,6 +329,7 @@ export default async function assetRoutes(app: FastifyInstance) {
     const pinsFor = await vmPinsForRooms();
     const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
     const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
+    const aliases = await hostAliases(hostAliasScope(app));
     const cacheMap = await linkedStatusCache(rooms.flatMap(room =>
       [...room.devices, ...room.racks.flatMap(rack => rack.devices)]));
 
@@ -339,10 +341,10 @@ export default async function assetRoutes(app: FastifyInstance) {
         const state=snacks.get(snackPrefix+room.id) ?? readSnacks();
         return state.items.length ? {...state,items:settleBags(room,state.items)} : state;
       })(),
-      devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap)),
+      devices: (room.devices || []).map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap, aliases)),
       racks: room.racks.map(rack => ({
         ...rack,
-        devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap))
+        devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap, aliases))
       }))
     }));
   });
@@ -417,11 +419,12 @@ export default async function assetRoutes(app: FastifyInstance) {
         }
       }
     });
+    const aliases = await hostAliases(hostAliasScope(app));
     const cacheMap = await linkedStatusCache(racks.flatMap(rack => rack.devices));
 
     return racks.map(rack => ({
       ...rack,
-      devices: rack.devices.map(device => enrichDeviceWithStatus(device, cacheMap))
+      devices: rack.devices.map(device => enrichDeviceWithStatus(device, cacheMap, aliases))
     }));
   });
 
@@ -510,9 +513,10 @@ export default async function assetRoutes(app: FastifyInstance) {
   // --- DEVICES ENDPOINTS ---
   app.get('/api/devices', { preHandler: requireAuth as any }, async (request, reply) => {
     const devices = await prisma.device.findMany();
+    const aliases = await hostAliases(hostAliasScope(app));
     const cacheMap = await linkedStatusCache(devices);
 
-    return devices.map(d => enrichDeviceWithStatus(d, cacheMap));
+    return devices.map(d => enrichDeviceWithStatus(d, cacheMap, aliases));
   });
 
   app.post('/api/devices', { preHandler: requireAdmin as any, schema: devicePostSchema }, async (request, reply) => {

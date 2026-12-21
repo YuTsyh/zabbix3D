@@ -364,6 +364,8 @@ export default function DeviceInfoPanel({
           <h4 className={styles.deviceName} tabIndex={-1}>{selectedDevice.name}</h4>
           <small>{duplex ? (zh ? '雙聯插座排 · 6 組並排' : 'Outlet bank · 6 pairs') : selectedDevice.assetModel.name}
             {monitored && name && name !== selectedDevice.name && <> · {name}</>}
+            {primary?.originalHostName && primary.originalHostName !== name && primary.originalHostName !== selectedDevice.name &&
+              <small style={{ display: 'block' }}>{primary.originalHostName}</small>}
           </small>
         </div>
         {monitored && <span className={getStatusBadgeClass(status)}>{zh ? labels[status] ?? status : status}</span>}

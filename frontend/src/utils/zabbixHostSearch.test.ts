@@ -55,3 +55,10 @@ describe('zabbixHostSearch', () => {
     expect(filterZabbixHostsBySearch(sample, '2.31').map((h) => h.hostid)).toEqual(['302']);
   });
 });
+
+it('finds one host by display alias, original visible name, technical name or ID', () => {
+  const host = { hostid: '705', name: 'Compute A', host: 'node.example.invalid', alias: '業務主機 VM-01' };
+  for (const query of ['業務', 'vm-01', 'compute', 'node', '705', '業務 compute 705']) {
+    expect(filterZabbixHostsBySearch([host], query)).toEqual([host]);
+  }
+});

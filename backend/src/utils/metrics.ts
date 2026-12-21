@@ -52,7 +52,8 @@ export function enrichDeviceWithStatus<T extends {
   zabbixHostName?: string | null;
 }>(
   device: T,
-  cacheMap: Map<string, { hostId: string; status: string; metrics: string }>
+  cacheMap: Map<string, { hostId: string; status: string; metrics: string }>,
+  aliases?: ReadonlyMap<string, string>
 ): T & { status: string; metrics: any } {
   if (!device.zabbixHostId) {
     return {
@@ -120,9 +121,11 @@ export function enrichDeviceWithStatus<T extends {
       || (typeof parsed?.hostname === 'string' && parsed.hostname.trim())
       || (typeof parsed?.name === 'string' && parsed.name.trim())
       || null;
+    const alias = aliases?.get(hId);
     return {
       hostId: hId,
-      hostName: nameFromDevice || nameFromCache || hId,
+      hostName: alias || nameFromDevice || nameFromCache || hId,
+      ...(alias && { originalHostName: nameFromCache || nameFromDevice || hId }),
       status,
       isPrimary: idx === 0,
       metrics: parsed
@@ -189,6 +192,7 @@ export function enrichDeviceWithStatus<T extends {
       virtualMachines: secondary.map(h => ({
         hostId: h.hostId,
         hostName: h.hostName,
+        ...(h.originalHostName && { originalHostName: h.originalHostName }),
         status: h.status,
         metrics: h.metrics
       }))

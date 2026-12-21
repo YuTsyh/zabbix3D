@@ -95,7 +95,7 @@ export default function DeviceVMList({ interfaceAliases, onSourcesChanged, devic
     if (source) return vm.hostId === source;
     if (issues && !alarmed(vm)) return false;
     if (!query) return true;
-    const search = [vm.hostId, vm.hostName, vm.metrics?.hostName,
+    const search = [vm.hostId, vm.hostName, vm.originalHostName, vm.metrics?.hostName,
       ...(vm.metrics?.problems || []).map((p: { name: string }) => p.name)].join(' ').toLowerCase();
     return words.every(word => search.includes(word));
   }) : [];
@@ -124,7 +124,10 @@ export default function DeviceVMList({ interfaceAliases, onSourcesChanged, devic
             ref={focus?.id === id ? target : undefined}
             onClick={() => setExpandedVMs(prev => ({ ...prev, [id]: !prev[id] }))}>
             <span className={css.line}>
-              <strong>{vm.hostName || vm.metrics?.hostName || id}</strong>
+              <strong>{vm.hostName || vm.metrics?.hostName || id}
+                {vm.originalHostName && vm.originalHostName !== vm.hostName && <small
+                  style={{ display: 'block', fontWeight: 400, color: 'var(--text-muted)' }}>{vm.originalHostName}</small>}
+              </strong>
               <small style={{ color: getStatusColor(vm.status) }}>{vm.status}</small>
               <b>{expanded ? '−' : '+'}</b>
             </span>

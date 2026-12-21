@@ -537,3 +537,24 @@
 .restoreDialog::backdrop { background: rgb(3 10 22 / 55%); }
 .restoreDialog p { margin: .8rem 0; color: var(--text-secondary); }
 .restoreDialog form { display: flex; justify-content: flex-end; gap: .55rem; flex-wrap: wrap; margin-top: 1.2rem; }
+
+.hostItem { gap: .65rem; }
+.hostItem .hostId { flex: none; font: .73rem var(--font-sans); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.zabbixBoundItem .zabbixMetaRow { font: .76rem/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.hostName small, .aliasForm small {
+  display: block;
+  margin-top: .15rem;
+  color: var(--text-muted);
+  font-size: .75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.hostHeading, .aliasForm > div { display: flex; align-items: center; gap: .5rem; }
+.hostHeading { justify-content: space-between; margin-bottom: .45rem; }
+.hostHeading strong { color: var(--accent); font-size: .93rem; }
+.hostHeading button { flex: none; display: inline-flex; align-items: center; gap: .3rem; }
+.aliasForm { display: grid; gap: .3rem; margin-bottom: .65rem; }
+.aliasForm label { font-weight: 600; }
+.aliasForm input { margin-top: .3rem; width: 100%; }
+.aliasForm > div { flex-wrap: wrap; justify-content: flex-end; margin-top: .3rem; }
+.aliasForm [role=alert] { color: var(--tone-error); }

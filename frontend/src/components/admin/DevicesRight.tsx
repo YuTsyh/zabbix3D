@@ -266,8 +266,8 @@ export function DevicesRight({
           <strong>{t('zabbixHostName')}</strong>
           {': '}
           {language === 'zh'
-            ? 'Zabbix 主機顯示名稱；多台請用「瀏覽主機」選取（內部用 ;; 分隔，名稱可含逗號）。第一台為主要顯示。'
-            : 'Zabbix host labels; use Browse hosts for multi-VM (names may contain commas). First is primary.'}
+            ? '多台請用「選擇 Zabbix 主機」，第一台為主機。此欄保留綁定時的名稱，共用顯示名稱請到「管理 → Zabbix」更名。'
+            : 'Pick hosts to bind multiple VMs. The first is primary. This field keeps the binding names. Set shared display names in Admin → Zabbix.'}
         </div>
         <input
           className={styles.formInput}

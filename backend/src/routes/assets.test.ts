@@ -253,6 +253,37 @@ test('Asset REST APIs', async (t) => {
     }
   });
 
+  await t.test('Host aliases are admin-only, scoped to a directory and reversible without rebinding', async context => {
+    const { ZabbixClient } = await import('../services/zabbix.js');
+    const hostId = '87102';
+    const original = { hostid: hostId, host: 'node.example.invalid', name: 'Compute' };
+    context.mock.method(ZabbixClient.prototype, 'directory', async () => [original]);
+    context.mock.method(ZabbixClient.prototype, 'fetchHosts', async () => [original]);
+    const site = { url: 'https://a.example.invalid/api_jsonrpc.php', token: 'sample', web: true };
+    const directory = async () => (await app.inject({ url: '/api/zabbix/hosts', headers: { cookie: adminCookie } })).json();
+    app.monitoring.set(site);
+    try {
+      const { scope } = await directory();
+      const set = (alias: string, cookie = adminCookie, id = hostId) => app.inject({
+        method: 'PUT', url: '/api/admin/zabbix/host-alias', headers: { cookie }, payload: { hostId: id, alias, scope }
+      });
+      assert.equal((await set('Restricted', viewerCookie)).statusCode, 403);
+      assert.equal((await set(' ', adminCookie)).statusCode, 400);
+      assert.equal((await set('x'.repeat(81))).statusCode, 400);
+      assert.equal((await set('other', adminCookie, '719')).statusCode, 404);
+      assert.equal((await set('業務主機')).statusCode, 200);
+      assert.deepEqual((await directory()).hosts, [{ ...original, alias: '業務主機' }]);
+      app.monitoring.set({ ...site, url: 'https://b.example.invalid/api_jsonrpc.php' });
+      assert.equal((await set('Wrong site')).statusCode, 409);
+      assert.deepEqual((await directory()).hosts, [original]);
+      app.monitoring.set(site);
+      assert.equal((await set('')).statusCode, 200);
+      assert.deepEqual((await directory()).hosts, [original]);
+    } finally {
+      app.monitoring.set(undefined);
+    }
+  });
+
   await t.test('Disk and network aliases are local, validated and scoped by device, Zabbix source and counter identity', async () => {
     const { interfaceSourceScope } = await import('../services/zabbixConnection.js');
     const { parseZabbixItemsToMetrics } = await import('../utils/parseZabbixMetrics.js');

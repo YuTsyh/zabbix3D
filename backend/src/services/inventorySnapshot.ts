@@ -1,3 +1,4 @@
+import { hostAliasPrefix, validHostAliasSetting } from './hostAliases.js';
 import { aliasPrefix, validAliasSetting } from './interfaceAliases.js';
 import { vmPrefix, validPins } from './vmPins.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -23,11 +24,15 @@ const validators = new Map<string, (value: unknown) => boolean>([
 ]);
 // Never enumerate all application settings. In particular, connection secrets
 // must stay on the destination, even when a file includes an unexpected key.
-const portable = { OR: [{ key: { in: [...validators.keys()] } }, { key: { startsWith: sources } }, {key:{ startsWith:vmPrefix }}, {key:{startsWith:aliasPrefix}}] };
+const portable = { OR: [{ key: { in: [...validators.keys()] } }, { key: { startsWith: sources } }, {key:{ startsWith:vmPrefix }}, {key:{startsWith:aliasPrefix}}, {key:{startsWith:hostAliasPrefix}}] };
 function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new RackPlacementError(reason);
 }
 function validateSetting(key: string, value: unknown) {
+  if (key.startsWith(hostAliasPrefix)) {
+    check(validHostAliasSetting(key, value), 'Unsupported or invalid host alias setting');
+    return;
+  }
   if (key.startsWith(aliasPrefix)) {
     check(validAliasSetting(key, value), 'Unsupported or invalid interface alias setting');
     return;

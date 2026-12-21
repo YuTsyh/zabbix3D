@@ -125,6 +125,7 @@ export interface DeviceData {
     linkedHosts?: Array<{
       hostId: string;
       hostName?: string;
+      originalHostName?: string;
       status: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
       isPrimary?: boolean;
       metrics: any;
@@ -132,6 +133,7 @@ export interface DeviceData {
     virtualMachines?: Array<{
       hostId: string;
       hostName?: string;
+      originalHostName?: string;
       status: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';
       metrics: any;
     }> | null;

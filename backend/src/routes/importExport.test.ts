@@ -894,6 +894,7 @@ test('Import/Export APIs (JSON only)', async (t) => {
       sourceDeviceId:first.id,targetDeviceId:floor.id,sourcePort:'',targetPort:'eth3',portLabel:'custom',
     }});
     const settings = [
+      {key:'host.alias.v1.demo.demo:compute-a',value:JSON.stringify('Demo Application')},
       {key:'vm.pins.v1.18',value:'["system.cpu.util"]'},
       {key:'contractReminderDays',value:'60'},
       {key:'inspectionOrder',value:JSON.stringify([first.id])},

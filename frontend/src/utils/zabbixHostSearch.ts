@@ -11,6 +11,7 @@ export type ZabbixHostLike = {
   hostid?: string | number;
   host?: string;
   name?: string;
+  alias?: string;
   [key: string]: unknown;
 };
 
@@ -36,6 +37,7 @@ export function tokenizeSearchQuery(query: string): string[] {
 /** Build searchable blob for a host (host + name + id). */
 export function hostSearchBlob(host: ZabbixHostLike): string {
   const parts = [
+    host.alias || '',
     host.hostid != null ? String(host.hostid) : '',
     host.host != null ? String(host.host) : '',
     host.name != null ? String(host.name) : '',

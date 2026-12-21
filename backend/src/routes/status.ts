@@ -1,3 +1,4 @@
+import { hostAliases, hostAliasScope, registerHostAliases } from '../services/hostAliases.js';
 import { registerInterfaceAliases } from '../services/interfaceAliases.js';
 import {siteLinks,browserEndpoint} from '../services/siteLinks.js';
 import { parseZabbixItemsToMetrics, usageReading, type NetworkPort, type UsageSource } from '../utils/parseZabbixMetrics.js';
@@ -23,6 +24,7 @@ function probeFailure(error: unknown) {
 export default async function statusRoutes(app: FastifyInstance) {
 
   registerInterfaceAliases(app);
+  registerHostAliases(app);
   const access = { preHandler: requireAdmin };
   const monitoring = () => new ZabbixClient({ ...app.monitoring.get(), timeoutMs: app.syncOptions().timeoutMs });
   app.post('/api/admin/zabbix/diagnose', access, async (_, reply) => {
@@ -310,16 +312,22 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/zabbix/hosts - Fetches all Zabbix hosts for mapping selection
   app.get('/api/zabbix/hosts', access, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const scope = hostAliasScope(app);
+    const directory = async (hosts: { hostid: string }[]) => {
+      const names = await hostAliases(scope);
+      return { scope, hosts: hosts.map(host => ({ ...host, alias: names.get(String(host.hostid)) })) };
+    };
     try {
       if (!app.monitoring.info().configured) {
         const devices = await prisma.device.findMany({ where: { zabbixHostId: { contains: 'demo:' } },
           select: { zabbixHostId: true } });
         const ids = new Set(devices.flatMap(d => splitHostIds(d.zabbixHostId)));
-        return { hosts: demoDirectory.filter(host => ids.has(host.hostid)) };
+        return await directory(demoDirectory.filter(host => ids.has(host.hostid)));
       }
       const client = new ZabbixClient({ ...app.monitoring.get(), timeoutMs: app.syncOptions().timeoutMs });
       const hosts = await client.directory();
-      return { hosts };
+      return await directory(hosts);
     } catch (err: any) {
       request.log.error({ err }, 'Zabbix host lookup failed');
       return reply.code(502).send({ error: 'Could not retrieve Zabbix hosts' });
@@ -388,7 +396,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     });
     const cacheMap = new Map(caches.map(c => [c.hostId, c]));
 
-    const enriched = enrichDeviceWithStatus(device, cacheMap);
+    const enriched = enrichDeviceWithStatus(device, cacheMap, await hostAliases(hostAliasScope(app)));
     return {
       status: enriched.status,
       metrics: enriched.metrics

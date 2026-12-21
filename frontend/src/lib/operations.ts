@@ -79,7 +79,7 @@ export function buildOperations(
       gaps: monitoringGaps(device),
       searchText: [device.name, device.assetModel.name, room.name, rack?.name,
         device.uPosition ? 'U' + device.uPosition : '', device.zabbixHostName,
-        ...device.metrics?.linkedHosts?.map(host => host.hostName) ?? [],
+        ...device.metrics?.linkedHosts?.flatMap(host => [host.hostName, host.originalHostName]) ?? [],
         ...problems.map(p => p.name)].filter(Boolean).join(' ').normalize('NFKC').toLowerCase(),
     };
     if (monitored) counts[status.toLowerCase() as keyof typeof counts]++;

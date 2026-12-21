@@ -64,10 +64,10 @@ export default function AdminEditor({
     try {
       const res = await fetch('/api/zabbix/hosts', { signal: controller.signal });
       if (!res.ok) throw new Error();
-      const { hosts } = await res.json();
+      const { hosts, scope } = await res.json();
       if (!Array.isArray(hosts)) throw new Error();
       if (!controller.signal.aborted) {
-        setZabbixHosts(hosts);
+        setZabbixHosts(hosts.map((host: object) => ({ ...host, aliasScope: scope })));
         setHostState('ready');
       }
     } catch {
@@ -533,6 +533,11 @@ export default function AdminEditor({
               rooms={rooms}
               zabbixHosts={zabbixHosts}
               selectedZabbixHostId={selectedZabbixHostId}
+              onAliasSaved={(id, scope, alias) => {
+                setZabbixHosts(previous => previous.map(host => String(host.hostid) === id && host.aliasScope === scope
+                  ? { ...host, alias } : host));
+                onRefresh();
+              }}
               onSyncZabbix={handleSyncZabbix}
               onRefreshHosts={fetchZabbixHosts}
             />
