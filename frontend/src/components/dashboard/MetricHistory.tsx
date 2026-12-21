@@ -1,4 +1,4 @@
-import { logAxis } from './historyScale';
+import { linearTicks, logAxis } from './historyScale';
 import { readingTime, type ReadingTime } from './sampleTime';
 import { useEffect, useMemo, useState, type PointerEvent } from 'react';
 import { byteLikeScale } from './deviceMetricUtils';
@@ -8,7 +8,9 @@ type Point = [number, number];
 type Series = { hourly?: boolean; sample?: boolean; points: Point[]; count: number; truncated: boolean };
 type Network = { incoming: Point[]; outgoing: Point[]; missing?: string };
 type Data = Series & { network?: Network };
+export type HistoryCache = Map<string, { series: Data; expires: number }>;
 type Props = {
+  cache?: HistoryCache;
   initialLog?: boolean; onLog?: (enabled: boolean) => void;
   outbound?: { key: string; units: string };
   device: string; hostId?: string; metric?: string;
@@ -44,18 +46,12 @@ function makePlot(points: Point[], units: string, log: boolean) {
     level++;
   }
   const suffix = scale?.labels[level] ?? units;
-  const rough = (max - min) / divisor / 4;
-  const order = rough > 0 ? 10 ** Math.floor(Math.log10(rough)) : 1;
-  const step = order * ([1, 2, 2.5, 5, 10].find(n => n * order >= rough) ?? 10);
-  const bottom = Math.floor(min / divisor / step);
-  const top = Math.ceil(max / divisor / step);
-  const axis = log ? logAxis(points.map(([, v]) => v)) : undefined;
-  const ticks = axis?.ticks ?? (min === max ? [min] : Number.isFinite(top - bottom) && top > bottom && top - bottom <= 8
-    ? Array.from({ length: top - bottom + 1 }, (_, i) => (top - i) * step * divisor)
-    : [max, min]);
+  const axis = log ? logAxis(points.map(([, v]) => v / divisor)) : undefined;
+  const ticks = axis?.ticks ?? linearTicks(min / divisor, max / divisor);
   const span = ticks[0] - ticks[ticks.length - 1];
-  const y = axis?.y ?? ((v: number) => span ? 100 * (ticks[0] - v) / span : 50);
-  const digits = rough ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(step)))) : 3;
+  const y = (v: number) => axis ? axis.y(v / divisor) : span ? 100 * (ticks[0] - v / divisor) / span : 50;
+  const rough = (max - min) / divisor / 4;
+  const digits = rough ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(rough)))) : 3;
   const logFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
   const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: Math.max(2, digits) });
   const value = (n: number) => {
@@ -63,11 +59,12 @@ function makePlot(points: Point[], units: string, log: boolean) {
     const label = scaled && Math.abs(scaled) < .001 ? scaled.toExponential(3) : format.format(scaled);
     return (label + ' ' + suffix).trim();
   };
-  const line = points.map(([t, v]) => x(t) + ',' + y(v)).join(' ');
-  const tickLabel = (n: number) => log && Math.abs(n / divisor) < 1 && n !== 0 && digits < 4
-    ? ((Math.abs(n / divisor) < .0001 ? (n / divisor).toExponential(2) : logFormat.format(n / divisor)) + ' ' + suffix).trim()
-    : value(n);
-  return { x, y, low, high, value, line, ticks, tickLabel, first, last };
+  const labels = ticks.map(n => {
+    const label = n && Math.abs(n) < .0001 ? n.toExponential(2)
+      : log && Math.abs(n) < 1 && digits < 4 ? logFormat.format(n) : format.format(n);
+    return { label: (label + ' ' + suffix).trim(), top: y(n * divisor) + '%' };
+  });
+  return { x, y, low, high, value, labels, first, last };
 }
 
 function TimeDetails({ times, zh, stamp }: { stamp: ReadingTime; times: { label: string; when?: ReadingTime }[]; zh: boolean }) {
@@ -91,12 +88,11 @@ function TimeDetails({ times, zh, stamp }: { stamp: ReadingTime; times: { label:
 
 function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series: Data; units: string; zh: boolean; pair?: Props['pair']; sampled?: ReadingTime }) {
   const { points, network } = series;
-  const { x, y, low, high, value, line, ticks, tickLabel, first, last } = useMemo(() => makePlot(points, units, log), [points, units, log]);
+  const { x, y, low, high, value, labels, first, last } = useMemo(() => makePlot(points, units, log), [points, units, log]);
   const lines = useMemo(() => {
-    if (!network) return [];
-    return [network.incoming, network.outgoing].map(rows =>
+    return (network ? [network.incoming, network.outgoing] : [points]).map(rows =>
       rows.map(([t, v]) => x(t) + ',' + y(v)).join(' '));
-  }, [network, x, y]);
+  }, [network, points, x, y]);
   const [index, select] = useState(points.length - 1);
   const [clock, reading] = points[index];
   const position = x(clock);
@@ -104,17 +100,23 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width) select(nearestPoint(points, first + (event.clientX - rect.left) / rect.width * (last - first)));
   };
-  const timeTicks = first === last ? [.5] : [0, .25, .5, .75, 1];
   const comparison = pair?.(reading);
   const shortRange = last - first < 600;
-  const reference = Date.now();
+  const { reference, timeTicks } = useMemo(() => {
+    const reference = Date.now();
+    const positions = first === last ? [.5] : [0, .25, .5, .75, 1];
+    const timeTicks = positions.map(r => ({
+      r, time: readingTime(Math.round(first + (last - first) * r), reference, shortRange),
+    }));
+    return { reference, timeTicks };
+  }, [first, last, shortRange]);
   const when = readingTime(clock, reference, shortRange);
   const samples = network && [network.incoming, network.outgoing].map((rows, i) => {
     const label = i ? (zh ? '↑ 傳送' : '↑ Out') : (zh ? '↓ 接收' : '↓ In');
     const sample = rows.length ? rows[nearestPoint(rows, clock)] : null;
     return {
       label, sample, text: sample ? value(sample[1]) : '—',
-      when: sample ? readingTime(sample[0], reference, shortRange) : undefined,
+      when: sample?.[0] === clock ? when : sample ? readingTime(sample[0], reference, shortRange) : undefined,
     };
   });
   // Preserve the exact source clock for each network direction: nearest
@@ -130,12 +132,10 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
   ];
   return <>
     <div className={css.reading}>
-      {samples ? <>
-        {samples.map(({ label, text, sample, when }, i) => <div className={css.directionReading} key={label}>
-          <strong data-direction={i}>{label} {text}</strong>
-          {sample?.[0] !== clock && when && <time dateTime={when.iso}>{when.short}</time>}
-        </div>)}
-      </> : <>
+      {samples ? <div className={css.directions}>
+        {samples.map(({ label, text }, i) =>
+          <strong key={label} data-direction={i}>{label} {text}</strong>)}
+      </div> : <>
       <strong>{value(reading)}</strong>
       {comparison && <span>{comparison}</span>}
       <span className={css.jump}>
@@ -152,8 +152,8 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
     </div>
     <div className={css.chart}>
       <div className={css.axis} aria-hidden="true">
-        {ticks.map((v,i) => <span key={i} style={{top: y(v)+'%'}}>{tickLabel(v)}</span>)}
-        {ticks.map((v,i) => <b key={i}>{tickLabel(v)}</b>)}
+        {labels.map(({ label, top },i) => <span key={i} style={{top}}>{label}</span>)}
+        {labels.map(({ label },i) => <b key={i}>{label}</b>)}
       </div>
       <div className={css.plot} role="slider" tabIndex={0}
         aria-label={zh ? '歷史取樣點' : 'History samples'} aria-valuemin={1} aria-valuemax={points.length}
@@ -171,17 +171,16 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
           }
         }}
         onPointerDown={inspect} onPointerMove={inspect}>
-        {ticks.map((v,i) => <i key={i} style={{top: y(v)+'%'}} />)}
+        {labels.map(({ top },i) => <i key={i} style={{top}} />)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {(network ? lines : [line]).map((path, i) => path && <polyline key={i} data-direction={i}
+          {lines.map((path, i) => path && <polyline key={i} data-direction={i}
             stroke="currentColor" strokeWidth="2" strokeDasharray={i ? '6 4' : undefined} fill="none"
             vectorEffect="non-scaling-stroke" points={path} />)}
         </svg>
         <div className={css.cursor} style={{left: position+'%'}}>{!samples && <b style={{top: y(reading)+'%'}} />}</div>
         {samples?.map(({ sample }, i) => sample && <div key={i} className={css.cursor} data-direction={i}
           style={{left: x(sample[0])+'%', border: 0}}><b style={{top: y(sample[1])+'%'}} /></div>)}
-        {timeTicks.map(r => {
-          const time = readingTime(Math.round(first + (last - first) * r), reference, shortRange);
+        {timeTicks.map(({ r, time }) => {
           return <span key={r} style={{left: r*100+'%', transform: 'translateX(-'+(r === 0 ? 0 : r === 1 ? 100 : 50)+'%)'}}>
             {time?.short.split(' ').at(-1)}
             {time?.short.includes(' ') && <><br/>{time.short.split(' ')[0]}</>}
@@ -214,13 +213,39 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
   };
 }
 
-export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, sampled, initialHours = 24, onHours, initialLog = false, onLog }: Props) {
+export default function MetricHistory(props: Props) {
+  const { outbound, device, item, zh, close, hostId, metric, initialHours = 24, onHours, initialLog = false, onLog } = props;
+  const [localCache] = useState<HistoryCache>(() => new Map());
   const [log, setLog] = useState(initialLog);
   const [hours, setHours] = useState(initialHours);
-  const [data, setData] = useState<Data | null>();
+  const queryId = JSON.stringify([device, hostId, metric, item.key, item.units, outbound?.key, outbound?.units, hours]);
+  return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
+    <header><b title={item.identifier}>{item.name || item.key}</b>
+      <div className={css.controls}>
+        <button type="button" aria-pressed={log} className={css.log}
+          aria-label={zh ? 'Log 對數刻度' : 'Log scale'}
+          onClick={() => { setLog(!log); onLog?.(!log); }}>Log</button>
+        {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
+          if (hours !== h) { setHours(h); onHours?.(h); }
+        }}>{h === 168 ? '7d' : h + 'h'}</button>)}
+        {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
+      </div>
+    </header>
+    <HistoryBody {...props} key={queryId} queryId={queryId} log={log} hours={hours} cache={props.cache ?? localCache} />
+  </section>;
+}
+
+function HistoryBody({ queryId, log, hours, cache, outbound, device, item, zh, hostId, metric, pair, sampled }:
+  Props & { queryId: string; log: boolean; hours: number; cache: HistoryCache }) {
+  const [cached] = useState(() => {
+    const entry = cache.get(queryId);
+    return entry && entry.expires > Date.now() ? entry.series : undefined;
+  });
+  const [data, setData] = useState<Data | null | undefined>(cached);
   const [timedOut, setTimedOut] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (cached) return;
     const controller = new AbortController();
     let timeout = false;
     const query = (key: string, metric?: string): Promise<Series | null> =>
@@ -231,29 +256,25 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
         if (r.status === 504) timeout = true;
         return r.ok ? r.json() : null;
       }).catch(() => null);
-    const request = outbound
+    const request: Promise<Data | null> = outbound
       ? Promise.all([query(item.key, 'netIn'), query(outbound.key, 'netOut')])
           .then(([a, b]) => combine(a, b, item.units, outbound.units))
       : query(item.key, metric);
     request.then(series => {
       if (controller.signal.aborted) return;
+      // Keep complete results in this dialog only. Failures and partial
+      // responses must always be retryable without waiting for expiration.
+      if (series?.points.length && !series.truncated && !series.network?.missing) {
+        cache.delete(queryId);
+        if (cache.size >= 12) cache.delete(cache.keys().next().value!);
+        cache.set(queryId, { series, expires: Date.now() + 30_000 });
+      }
       setTimedOut(timeout);
       setData(series);
     });
     return () => controller.abort();
-  }, [hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
-  return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
-    <header><b title={item.identifier}>{item.name || item.key}</b>
-      <div className={css.controls}>
-        <button type="button" aria-pressed={log} className={css.log}
-          aria-label={zh ? 'Log 對數刻度' : 'Log scale'}
-          onClick={() => { setLog(!log); onLog?.(!log); }}>Log</button>
-        {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
-          if (hours !== h) { setData(undefined); setHours(h); onHours?.(h); }
-        }}>{h === 168 ? '7d' : h + 'h'}</button>)}
-        {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
-      </div>
-    </header>
+  }, [cached, cache, queryId, hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
+  return <>
     {data?.network?.missing && <div role="alert">
       {data.network.missing === 'in' ? (zh ? '接收資料讀取失敗' : 'Inbound unavailable') : (zh ? '傳送資料讀取失敗' : 'Outbound unavailable')}
       <button type="button" onClick={() => { setData(undefined); setRetry(n => n + 1); }}>{zh ? '重試' : 'Retry'}</button>
@@ -272,5 +293,5 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
             times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
         </div>}
     </div>
-  </section>;
+  </>;
 }

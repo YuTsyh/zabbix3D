@@ -214,6 +214,8 @@ try {
     const slider = chart.getByRole('slider', { name: '歷史取樣點' });
     await expect(slider).toBeVisible();
     const toggle = chart.getByRole('button', { name: 'Log 對數刻度' });
+    const short = chart.locator('summary time');
+    const initial = await short.boundingBox();
     const previous = await slider.getAttribute('aria-valuenow');
     const line = chart.locator('polyline').first();
     const original = await line.getAttribute('points');
@@ -231,7 +233,11 @@ try {
     if (mobile) await slider.tap({ position });
     else await slider.hover({ position });
     await expect(slider).not.toHaveAttribute('aria-valuenow', previous);
-    const timestamp = chart.locator('summary time');
+    await expect(chart.locator('time:visible')).toHaveCount(1);
+    const current = await short.boundingBox();
+    assert(Math.abs(current.x - initial.x) <= 1 && Math.abs(current.y - initial.y) <= 1,
+      'Cursor time must keep the same position across samples');
+    const timestamp = short;
     await expect(timestamp).toHaveText(/^(?:\d{2}\/\d{2} )?\d{2}:\d{2}$/);
     const iso = await timestamp.getAttribute('datetime');
     assert(iso && Number.isFinite(Date.parse(iso)));

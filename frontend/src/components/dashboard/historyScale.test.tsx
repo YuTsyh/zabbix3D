@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { logAxis } from './historyScale';
+import { linearTicks, logAxis } from './historyScale';
 import MetricHistory from './MetricHistory';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -44,4 +44,43 @@ test('Log reuses samples, retains the cursor and restores the original plot', as
   expect(screen.queryByText(/滑動或按|完整時間/)).toBeNull();
   fireEvent.click(container.querySelector('summary')!);
   expect(container.querySelector('details')).toHaveAttribute('open');
+});
+
+test('linear and log scales round limits outwards in display units', () => {
+  expect(linearTicks(696, 816)).toEqual([850, 800, 750, 700, 650]);
+  const log = logAxis([696, 816]);
+  expect(log.ticks[0]).toBe(850);
+  expect(log.ticks.at(-1)).toBe(650);
+  for (const values of [[696, 816], [0.22, 0.23], [0, 765.5], [-741, -32], [-0.9, 90], [99.91, 99.97]]) {
+    const axis = logAxis(values);
+    expect(axis.ticks[0]).toBeGreaterThanOrEqual(values[1]);
+    expect(axis.ticks.at(-1)).toBeLessThanOrEqual(values[0]);
+    for (const value of values) {
+      expect(axis.y(value)).toBeGreaterThanOrEqual(0);
+      expect(axis.y(value)).toBeLessThanOrEqual(100);
+    }
+  }
+});
+
+test('revisiting a complete chart within 30 seconds skips fetch and isolates host changes', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    const fetcher = vi.fn(async () => Response.json({ points: [[1, 17]], count: 1 }));
+    vi.stubGlobal('fetch', fetcher);
+    const item = { name: 'Load', key: 'cpu', units: '%' };
+    const view = render(<MetricHistory device="a" hostId="1" item={item} zh />);
+    await screen.findByRole('slider');
+    fireEvent.click(screen.getByText('1h'));
+    await screen.findByRole('slider');
+    fireEvent.click(screen.getByText('24h'));
+    expect(screen.getByRole('slider')).toBeVisible();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(31001);
+    fireEvent.click(screen.getByText('1h'));
+    await screen.findByRole('slider');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    view.rerender(<MetricHistory device="a" hostId="2" item={item} zh />);
+    await screen.findByRole('slider');
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  } finally { now.mockRestore(); }
 });

@@ -1,9 +1,9 @@
 import { sampleTime } from './sampleTime';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OrderDialog } from '../OrderDialog';
 import { displayPercent, formatMetricDisplay, getMetricFillColor } from './deviceMetricUtils';
-import MetricHistory, { bitsPerSecond } from './MetricHistory';
+import MetricHistory, { bitsPerSecond, type HistoryCache } from './MetricHistory';
 import type { Metrics } from './Telemetry';
 import css from './Telemetry.module.css';
 
@@ -75,6 +75,8 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const [interfaceKey, choosePort] = useState('');
   const [volumeKey, pick] = useState('');
   const [active, select] = useState<Field>();
+  const open = !!active;
+  const historyCache = useMemo<HistoryCache | undefined>(() => open ? new Map() : undefined, [open, device, hostId]);
   const [log, setLog] = useState(false);
   const [hours, setHours] = useState(24);
   const [tip, show] = useState<{ field: Field; left: number; top: number; below: boolean }>();
@@ -248,7 +250,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </small>}
         {(!nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
           device={device} hostId={hostId} metric={direction} zh={zh} initialHours={hours} onHours={setHours}
-          initialLog={log} onLog={setLog}
+          initialLog={log} onLog={setLog} cache={historyCache}
           outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
           item={{ key: chartKey || current.key,
             identifier: current.field === 'disk' ? (volume ?? defaultVolume)?.datastoreId : undefined,

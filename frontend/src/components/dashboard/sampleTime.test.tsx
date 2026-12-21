@@ -55,6 +55,8 @@ test('paired history retains the exact clocks of asynchronous directions and key
     item={{ key:'rx',name:'Switch',units:'bps' }} />);
   const slider = await screen.findByRole('slider');
   expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('2026-12-31 23:59:52 UTC+8'));
+  const chart = screen.getByRole('region', { name: 'History' });
+  expect(chart.querySelectorAll('time:not(dl time)')).toHaveLength(1);
   const summary = screen.getByLabelText(/Sample time .*00:00:05 UTC/);
   const details = summary.closest('details')!;
   expect(details.open).toBe(false);
@@ -63,5 +65,6 @@ test('paired history retains the exact clocks of asynchronous directions and key
   expect(within(details).getByText('Cursor · ↑ Out')).toBeInTheDocument();
   fireEvent.keyDown(slider, { key: 'Home' });
   expect(slider).toHaveAttribute('aria-valuenow','1');
+  expect(chart.querySelectorAll('time:not(dl time)')).toHaveLength(1);
   expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('2027-01-01 00:00:05 UTC+8'));
 });
