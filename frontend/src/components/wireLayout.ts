@@ -126,3 +126,25 @@ export function zoomWires(view: MapView, factor: number, x: number, y: number, i
   return { x: x + (view.x - x) * ratio, y: y + (view.y - y) * ratio, zoom,
     depth: Math.min(maxDepth, Math.max(view.depth, radius, zoom <= min ? maxDepth : 1)) };
 }
+
+// A one-column change in x is one hop. Include the near edge of the next
+// card before it scrolls into view, even at a fixed zoom or after a resize.
+export function wireViewport(view: MapView, width: number, spread: number, maxDepth: number) {
+  const z = view.zoom;
+  // Continuous sizes through the label thresholds prevent jumps mid-zoom.
+  const card = Math.min(300, 258 * z, 182 * z + 44);
+  const box = Math.min(100, Math.max(82 * z, Math.min(50, 88 * spread * z)));
+  const offset = Math.abs(view.x);
+  const reach = (width + card) / 2 + offset + Math.min(24, offset);
+  const depth = Math.min(maxDepth, Math.max(view.depth, Math.floor(reach / (column * z))));
+  return { card, box, depth };
+}
+
+// Use the same easing for position and scale so the anchor does not drift.
+export function easeWires(from: MapView, to: MapView, progress: number): MapView {
+  if (progress >= 1) return to;
+  if (progress <= 0) return from;
+  const amount = 1 - (1 - progress) ** 3;
+  const blend = (a: number, b: number) => a + (b - a) * amount;
+  return { x: blend(from.x, to.x), y: blend(from.y, to.y), zoom: blend(from.zoom, to.zoom), depth: from.depth };
+}

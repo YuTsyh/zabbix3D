@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Edge } from '../lib/connectionGraph';
 import type { Operations } from '../lib/operations';
-import { fitWires, matches, wireLayout, zoomWires, type Filter, type MapView, type WireLink } from './wireLayout';
+import { easeWires, fitWires, matches, wireLayout, wireViewport, zoomWires, type Filter, type MapView, type WireLink } from './wireLayout';
 import css from './ConnectionMap.module.css';
 
 type Props = {
@@ -18,6 +18,54 @@ function gesture(points: Map<number, Point>) {
     : { ...a, span: 0 };
 }
 
+type Motion = {
+  from: MapView; target: MapView; start: number; duration: number; reset: boolean;
+};
+
+function useWireMotion(camera: MapView, initial: MapView, change: Props['change']) {
+  const raf = useRef(0);
+  const pending = useRef<Motion | null>(null);
+  const lastFrame = useRef<number | null>(null);
+  const currentView = () => pending.current?.target ?? camera;
+  const stop = () => {
+    cancelAnimationFrame(raf.current);
+    raf.current = 0;
+    pending.current = null;
+    lastFrame.current = null;
+  };
+  const tick = (now: number) => {
+    const motion = pending.current;
+    if (!motion) return;
+    // A slow first paint (e.g. a busy 3D scene) must not consume the tween.
+    if (lastFrame.current === null) motion.start = Math.max(motion.start, now - 20);
+    lastFrame.current = now;
+    const progress = motion.duration ? (now - motion.start) / motion.duration : 1;
+    if (progress >= 1) {
+      raf.current = 0;
+      pending.current = null;
+      lastFrame.current = null;
+      change(motion.reset ? undefined : motion.target);
+    } else {
+      change(easeWires(motion.from, motion.target, progress));
+      raf.current = requestAnimationFrame(tick);
+    }
+  };
+  // Coalesce wheel bursts on one timeline. Direct manipulation is applied
+  // on the very next paint, without a tail after the fingers lift.
+  const schedule = (next?: MapView, direct = false) => {
+    if (!direct && (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      stop();
+      change(next);
+      return;
+    }
+    const start = lastFrame.current ?? pending.current?.start ?? performance.now();
+    pending.current = { from: camera, target: next ?? initial, start, duration: direct ? 0 : 170, reset: !next };
+    if (!raf.current) raf.current = requestAnimationFrame(tick);
+  };
+  const interrupt = () => { if (pending.current?.duration) stop(); };
+  return { currentView, schedule, stop, interrupt };
+}
+
 function usePanZoom({ graph, current, filter, list, view, change }: Props) {
   const plane = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 900, height: 490 });
@@ -29,17 +77,7 @@ function usePanZoom({ graph, current, filter, list, view, change }: Props) {
   const pointers = useRef(new Map<number, Point>());
   const start = useRef<Point>({x:0,y:0});
   const moved = useRef(false);
-  const raf = useRef(0);
-  const pending = useRef<MapView | null>(null);
-  const currentView = () => pending.current ?? camera;
-  const schedule = (next: MapView) => {
-    pending.current = next;
-    if (!raf.current) raf.current = requestAnimationFrame(() => {
-      raf.current = 0;
-      if (pending.current) change(pending.current);
-      pending.current = null;
-    });
-  };
+  const { currentView, schedule, stop, interrupt } = useWireMotion(camera, initial, change);
   function zoom(factor: number, x = 0, y = 0) {
     return zoomWires(currentView(), factor, x, y, initial.zoom, layout.depth, Math.min(.08, all.zoom));
   }
@@ -68,14 +106,13 @@ function usePanZoom({ graph, current, filter, list, view, change }: Props) {
     return () => {
       el.removeEventListener('wheel', onWheel);
       observer?.disconnect();
-      cancelAnimationFrame(raf.current);
-      raf.current = 0;
-      pending.current = null;
+      stop();
       pointers.current.clear();
     };
   }, [list, layout.depth > 0]);
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    interrupt();
     const points = pointers.current;
     start.current = {x:e.clientX, y:e.clientY};
     moved.current = points.size > 0;
@@ -96,10 +133,15 @@ function usePanZoom({ graph, current, filter, list, view, change }: Props) {
       const box = e.currentTarget.getBoundingClientRect();
       next = zoom(after.span / before.span, before.x-box.left-box.width/2, before.y-box.top-box.height/2);
     }
-    schedule({...next, x:next.x+after.x-before.x, y:next.y+after.y-before.y});
+    schedule({...next, x:next.x+after.x-before.x, y:next.y+after.y-before.y}, true);
   };
   const up = (e: PointerEvent) => { pointers.current.delete(e.pointerId); };
-  return { plane, layout, camera, size, all, schedule, zoom, moved, down, move, up };
+  const pan = (dx: number, dy: number) => {
+    interrupt();
+    const previous = currentView();
+    schedule({ ...previous, x: previous.x + dx, y: previous.y + dy }, true);
+  };
+  return { plane, layout, camera, size, all, schedule, zoom, pan, moved, down, move, up };
 }
 
 function curve(link: WireLink, x: number, y: number, z: number, half: number, height = 0) {
@@ -119,8 +161,8 @@ function curve(link: WireLink, x: number, y: number, z: number, half: number, he
 }
 
 export function WireMap(props: Props) {
-  const { graph, current, filter, t, name, visit, list, change, inventory } = props;
-  const { plane, layout, camera, size, all, schedule, zoom, moved, down, move, up } = usePanZoom(props);
+  const { graph, current, filter, t, name, visit, list, inventory } = props;
+  const { plane, layout, camera, size, all, schedule, zoom, pan, moved, down, move, up } = usePanZoom(props);
   const marker = useId();
   const [hover, setHover] = useState('');
   const warnings = useMemo(() => new Map(inventory?.filter(r =>
@@ -150,14 +192,13 @@ export function WireMap(props: Props) {
   const x = width/2 + camera.x, y = height/2 + camera.y, z = camera.zoom;
   const detail = z >= .82, dots = z < .16;
   const names = z >= .23 || (layout.spread > 1 && !dots);
-  const card = Math.min(300, z * (names && !detail ? 258 : 226));
-  const box = Math.min(detail ? 100 : 50, z * (detail ? 82 : names ? 88 * layout.spread : 55));
+  const { card, box, depth } = wireViewport(camera, width, layout.spread, layout.depth);
   const arrow = Math.min(8, Math.max(3, z * 16), box * .26);
-  const active = layout.nodes.filter(n => n.depth <= camera.depth);
+  const active = layout.nodes.filter(n => n.depth <= depth);
   const onscreen = active.filter(n => Math.abs(x + n.x*z - width/2) < (width+card)/2 + 32
     && Math.abs(y + n.y*z - height/2) < (height+box)/2 + 32);
   const paths = layout.paths.filter(({from:a,to:b}) =>
-    Math.max(a.depth,b.depth) <= camera.depth && (camera.depth > 1 || !a.depth || !b.depth)
+    Math.max(a.depth,b.depth) <= depth && (depth > 1 || !a.depth || !b.depth)
     && x+Math.max(a.x,b.x)*z >= -100 && x+Math.min(a.x,b.x)*z <= width+100
     && y+Math.max(a.y,b.y)*z >= -100 && y+Math.min(a.y,b.y)*z <= height+100);
   // Overview batches very large connected components into a few SVG paths.
@@ -175,13 +216,13 @@ export function WireMap(props: Props) {
     if (from.id === hover) related.add(to.id);
     if (to.id === hover) related.add(from.id);
   }
-  return <div className={css.explorer} data-tour="graph" data-list="false" data-depth={camera.depth}>
+  return <div className={css.explorer} data-tour="graph" data-list="false" data-depth={depth}>
     <div className={css.zoom}>
       <span>{t('圖中 ','Map ')}{active.length}{t(' 台',' devices')}</span>
       <button type="button" aria-label={t('縮小線路圖','Zoom map out')} onClick={() => schedule(zoom(.61))}>−</button>
-      <button type="button" aria-label={t('重設線路圖','Reset map')} onClick={() => change(undefined)}>{Math.max(1,Math.round(z*100))}%</button>
+      <button type="button" aria-label={t('重設線路圖','Reset map')} onClick={() => schedule()}>{Math.max(1,Math.round(z*100))}%</button>
       <button type="button" aria-label={t('放大線路圖','Zoom map in')} onClick={() => schedule(zoom(1/.61))}>＋</button>
-      <button type="button" onClick={() => change(all)}>{t('全圖','Fit all')}</button>
+      <button type="button" onClick={() => schedule(all)}>{t('全圖','Fit all')}</button>
     </div>
     {filter === 'power' && layout.sources.length > 0 && <div className={css.sources}>
       {t('已知上游源頭','Recorded upstream sources')} · {layout.sources.map(name).join(t('、', ', '))}
@@ -198,10 +239,10 @@ export function WireMap(props: Props) {
       onKeyDown={e => {
         if (e.key === '+' || e.key === '=') schedule(zoom(1/.61));
         else if (e.key === '-') schedule(zoom(.61));
-        else if (e.key === 'Home') change(undefined);
-        else if (e.key.startsWith('Arrow')) schedule({ ...camera,
-          x:camera.x + (e.key === 'ArrowLeft' ? 90 : e.key === 'ArrowRight' ? -90 : 0),
-          y:camera.y + (e.key === 'ArrowUp' ? 90 : e.key === 'ArrowDown' ? -90 : 0) });
+        else if (e.key === 'Home') schedule();
+        else if (e.key.startsWith('Arrow')) pan(
+          e.key === 'ArrowLeft' ? 90 : e.key === 'ArrowRight' ? -90 : 0,
+          e.key === 'ArrowUp' ? 90 : e.key === 'ArrowDown' ? -90 : 0);
         else return;
         e.preventDefault();
       }}>
@@ -249,7 +290,7 @@ export function WireMap(props: Props) {
           onPointerEnter={e=>{if(e.pointerType==='mouse' && !e.buttons) setHover(node.id);}}
           onPointerLeave={() => setHover('')}
           onFocus={()=>setHover(node.id)} onBlur={()=>setHover('')}
-          onClick={() => root ? change(undefined) : visit(node.id,key)}>
+          onClick={() => root ? schedule() : visit(node.id,key)}>
           {detail && kind && <small>{kind}</small>}
           {names && <b style={compact ? {fontSize:card < 78 ? 10 : 12} : undefined}>{title}</b>}
           {detail && text && <small>{compactPorts}</small>}

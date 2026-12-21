@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { buildGraph } from '../lib/connectionGraph';
-import { wireLayout, fitWires, zoomWires } from './wireLayout';
+import { easeWires, wireLayout, wireViewport, fitWires, zoomWires } from './wireLayout';
 
 const wire = (sourceDeviceId: string, targetDeviceId: string, sourcePort = 'Port 1', targetPort = 'Port 2') =>
   ({ sourceDeviceId, targetDeviceId, sourcePort, targetPort });
@@ -96,4 +96,30 @@ test('fit all centers a one-sided supply chain on mobile without moving the init
   expect(fitWires(map, size, false).x).toBe(0);
   expect(view.x).toBeCloseTo(300 * view.zoom);
   expect(view.zoom).toBeGreaterThan(.30);
+});
+
+test('panning in either direction reveals approaching columns without a zoom change', () => {
+  const start = { x: 0, y: 0, zoom: 1, depth: 1 };
+  const depth = (x: number) => wireViewport({ ...start, x }, 900, 1, 4).depth;
+  expect(depth(0)).toBe(1);
+  expect(depth(28)).toBe(2);
+  expect(depth(-28)).toBe(2);
+  expect(depth(340)).toBe(3);
+  expect(depth(5000)).toBe(4);
+  expect(wireViewport(start, 1200, 1, 5).depth).toBe(2);
+  expect(wireViewport({ ...start, zoom: .36, x: 80 }, 324, 2.55, 4).depth).toBe(2);
+});
+
+test('easing stays anchored throughout the zoom and finishes exactly at the destination', () => {
+  const start = { x: 15, y: -30, zoom: 1, depth: 1 };
+  const end = zoomWires(start, .61, 175, 65, 1, 5, .05);
+  const mid = easeWires(start, end, .5);
+  expect(mid.zoom).toBeGreaterThan(end.zoom);
+  expect(mid.zoom).toBeLessThan((start.zoom + end.zoom) / 2);
+  expect((175 - mid.x) / mid.zoom).toBeCloseTo(160);
+  expect((65 - mid.y) / mid.zoom).toBeCloseTo(95);
+  expect(easeWires(start, end, 1)).toEqual(end);
+  const box = (zoom: number) => wireViewport({ ...start, zoom }, 900, 1, 5);
+  expect(Math.abs(box(.8199).card - box(.8201).card)).toBeLessThan(.1);
+  expect(Math.abs(box(.8199).box - box(.8201).box)).toBeLessThan(.1);
 });

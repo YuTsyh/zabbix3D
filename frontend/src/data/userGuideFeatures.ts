@@ -475,7 +475,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     controlEn: 'Info panel “Connections”',
     pointsZh: [
       '預設收合；點標題展開供電來源與網路鄰居。',
-      '線路圖可拖曳、滾輪或雙指縮放。縮小時會展開更多層並精簡文字，放大可看埠號。點「全圖」查看此分類的完整路徑，點百分比回到起點。',
+      '拖曳線路圖或用方向鍵平移，靠近畫面邊緣時會自動展開後續線路。滾輪或雙指縮小可看更多層，放大可看埠號。點「全圖」查看此分類的完整路徑，點百分比回到起點。',
       '按「2D 線路圖」可沿線查看設備。電源由輸出端指向輸入端，↔ 表示網路互連，無法由接線判斷即時流量方向。',
       '按「3D 定位」回到該台。影響預覽列出多台告警設備共同的供電或網路鄰居，只依登錄線路推算，無法確認實際服務是否中斷。',
       '選「供電」可看已知上游源頭。依輸出埠（Outlet）與輸入埠（Power Input）判斷方向，與接線先後無關。上游不展開其他受電設備，下游也不回追其他電源。未登錄的接線無法推算。',
@@ -486,7 +486,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsEn: [
       'Collapsed by default; expand for power path and network peers.',
       'Power shows the furthest recorded sources. Outlet and Power Input determine direction regardless of entry order. Upstream paths exclude sibling loads, and downstream paths exclude alternate supplies. Unrecorded wiring is unknown.',
-      'Pan by dragging, zoom with the wheel or pinch. Zoom out to reveal more neighbors and zoom in for port names. Fit all shows the full paths for this filter. Press the percentage to reset.',
+      'Drag or use arrow keys to pan. More connections appear as they approach the viewport. Use the wheel or pinch to zoom out for a wider view or in for port names. Fit all shows the full paths for this filter. Press the percentage to reset.',
       'In the 2D map, power runs from outlet to input. A two-way arrow means a network link, not live traffic direction.',
       'Return with Locate in 3D. Impact preview highlights shared supply and network peers among alerting devices based only on recorded cables.',
       'While expanded, upstream peers stay solid in 3D (others ghost).',

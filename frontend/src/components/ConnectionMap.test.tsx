@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConnectionMap from './ConnectionMap';
 import { ActiveAlerts } from './dashboard/viewLinks';
@@ -55,6 +55,42 @@ describe('ConnectionMap navigation', () => {
     fireEvent.click(button('重設線路圖'));
     expect(screen.queryByText('Second hop')).toBeNull();
     expect(screen.getByText(/本機 Port 1/)).toBeVisible();
+  });
+
+  it('reveals the next hop with keyboard panning alone and respects reduced motion', async () => {
+    const data = fixture(1);
+    data.cables.push({ ...data.cables[0], sourceDeviceId: 'peer-1', targetDeviceId: 'peer-2' });
+    data.index.set('peer-2', { name: 'Far end' });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<ConnectionMap {...data} />, { wrapper: LanguageProvider });
+    expect(screen.queryByText('Far end')).toBeNull();
+    const before = button('重設線路圖').textContent;
+    fireEvent.keyDown(screen.getByRole('group', { name: /拖曳/ }), { key: 'ArrowLeft' });
+    expect(await screen.findByText('Far end')).toBeVisible();
+    expect(button('重設線路圖')).toHaveTextContent(before!);
+    fireEvent.click(button('重設線路圖'));
+    expect(screen.queryByText('Far end')).toBeNull();
+    fireEvent.click(button('縮小線路圖'));
+    expect(button('重設線路圖')).toHaveTextContent('61%');
+  });
+
+  it('combines rapid zoom commands without losing the tween to a late first frame', () => {
+    render(<ConnectionMap {...fixture(1)} />, { wrapper: LanguageProvider });
+    let paint!: FrameRequestCallback;
+    const queue = vi.fn((callback: FrameRequestCallback) => { paint = callback; return 1; });
+    vi.stubGlobal('requestAnimationFrame', queue);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const out = button('縮小線路圖');
+    fireEvent.click(out);
+    fireEvent.click(out);
+    expect(queue).toHaveBeenCalledTimes(1);
+    const late = performance.now() + 250;
+    act(() => paint(late));
+    const mid = Number.parseInt(button('重設線路圖').textContent!);
+    expect(mid).toBeLessThan(100);
+    expect(mid).toBeGreaterThan(70);
+    act(() => paint(late + 200));
+    expect(button('重設線路圖')).toHaveTextContent('37%');
   });
 
   it('separates the two physical feeds and identifies the last recorded supply', () => {
