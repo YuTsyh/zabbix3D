@@ -412,7 +412,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       '收發流量共用一張圖，實線為接收、虛線為傳送。點網卡名稱可切換，超過 8 個介面可搜尋名稱。多網卡會收起近 24 小時收發都為零的介面，按「顯示零流量」可展開。資料不全時仍會顯示。只有單向資料時，另一方向顯示「—」。點磁碟可切換分割區，I/O 表示忙碌率。切換時會保留查詢期間。',
       '管理員可在主機或虛擬機的趨勢圖選取磁碟、分割區或網卡，按清單上方的「更名」，在原格輸入別名。按 Enter 儲存，Esc 取消。所有人都能看到別名與原名。選「更名」再按「還原原名」即可移除別名，不影響 Zabbix。',
       '可依名稱、Key 或數值搜尋。VM 釘選由所有登入者共用，舊版釘選於下次編輯時同步。數值旁的 ◷ 表示可能過期，移入或鍵盤聚焦可查看採集時間。',
-      '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時、24 小時或 7 天趨勢（最多 12,000 筆）。示範機房使用模擬資料。',
+      '點數值旁的 ↗ 或側欄已釘選的數值，可查 1 小時或 24 小時趨勢（最多 12,000 筆）。7 天趨勢顯示每小時平均，時間為該小時起點，最後一小時可能尚未結束。查看短暫尖峰請切回較短期間。示範機房使用模擬資料。',
       '滑動或按方向鍵查看取樣值與所選時區的時間。點最高、最低或末筆可定位圖上的取樣點。',
     ],
     pointsEn: [
@@ -421,7 +421,7 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
       'Inbound traffic is solid and outbound is dashed. Select an interface to switch. Search appears above eight interfaces. Interfaces with a full day of zero traffic in both directions are hidden. Use Show idle to reveal them. Missing directions display a dash. Switch volumes in the disk chart without changing the period. I/O indicates busy time.',
       'Admins can select a disk, volume or interface in a host or VM trend and choose Rename. Type in the selected cell. Press Enter to save or Esc to cancel. Everyone sees the alias alongside the original name. Choose Rename → Restore original to clear it. Zabbix remains unchanged.',
       'Search by name, key or value. VM pins are shared and legacy local pins migrate on your next edit. A clock (◷) flags delayed readings. Hover or focus for sample time.',
-      'Select a numeric pin or a value marked ↗ for 1h, 24h or 7d trends (up to 12,000 samples). Demo Lab uses simulated data.',
+      'Select a numeric pin or a value marked ↗ for 1h or 24h trends (up to 12,000 samples). The 7d view shows hourly averages at the start of each hour. The latest hour may be incomplete. Use a shorter range to inspect spikes. Demo Lab uses simulated data.',
       'Slide or use arrow keys to see values and the selected time zone. Select Min, Max or Last to jump to a plotted sample.',
     ],
   },

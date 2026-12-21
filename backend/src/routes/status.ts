@@ -7,7 +7,7 @@ import { choices, hostSummary, readRules, rulesKey, validRules, tableKeys, type 
 import { demoDirectory, demoHistory, demoMetrics } from '../services/demoTelemetry.js';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
-import { idleCandidatePairs, ZabbixClient } from '../services/zabbix.js';
+import { idleCandidatePairs, ZabbixClient, ZabbixTimeout } from '../services/zabbix.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { DEFAULT_UNKNOWN_METRICS, enrichDeviceWithStatus, resolveStatusSeverity } from '../utils/metrics.js';
 import { splitHostIds } from '../utils/hostIds.js';
@@ -222,7 +222,10 @@ export default async function statusRoutes(app: FastifyInstance) {
         return value === null ? [] : [[time, value]];
       });
       return { ...data, points };
-    } catch { return reply.code(502).send({ error: 'unavailable' }); }
+    } catch (error) {
+      if (error instanceof ZabbixTimeout) return reply.code(504).send({ error: 'timeout' });
+      return reply.code(502).send({ error: 'unavailable' });
+    }
   });
 
   function settings() {

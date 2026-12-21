@@ -29,6 +29,8 @@ export function idleCandidatePairs(ports: NetworkPort[]) {
     ? [[p.netIn.key, p.netOut.key]] : []);
 }
 
+export class ZabbixTimeout extends Error {}
+
 export class ZabbixClient {
   private url: string;
   private web: boolean;
@@ -43,7 +45,7 @@ export class ZabbixClient {
     this.timeoutMs = Number.isSafeInteger(timeout) && timeout > 0 && timeout <= 2147483647 ? timeout : 25000;
   }
 
-  private async request(method: string, params: any, clock?: { end: number }) {
+  private async request(method: string, params: any, clock?: { end: number }, timeout = this.timeoutMs) {
     if (!this.url) {
       throw new Error('Zabbix URL is not configured');
     }
@@ -65,7 +67,7 @@ export class ZabbixClient {
     };
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeout);
     let response: Response;
     try {
       response = this.web ? await webPost(this.url, headers, JSON.stringify(body), controller.signal) : await fetch(this.url, {
@@ -90,6 +92,13 @@ export class ZabbixClient {
         return [{ version: data.result }];
       if (!Array.isArray(data?.result)) throw new Error(`Invalid result for ${method}`);
       for (const row of data.result) {
+        if (method === 'trend.get') {
+          if (row?.itemid !== params.itemids[0] || !/^\d+$/.test(String(row.clock)) || Number(row.clock) % 3600
+            || !Number.isSafeInteger(Number(row.num)) || Number(row.num) <= 0
+            || !['number', 'string'].includes(typeof row.value_avg) || !String(row.value_avg).trim()
+            || !Number.isFinite(Number(row.value_avg))) throw Error('Invalid trend');
+          continue;
+        }
         if (method === 'history.get') {
           if (!row || !Number.isFinite(Number(row.clock)) || !Number.isFinite(Number(row.value))) throw Error('Invalid history');
           continue;
@@ -106,7 +115,7 @@ export class ZabbixClient {
       return data.result;
     } catch (err: any) {
       if (err?.name === 'AbortError') {
-        throw new Error(`Zabbix request timed out after ${this.timeoutMs}ms`);
+        throw new ZabbixTimeout(`Zabbix request timed out after ${timeout}ms`);
       }
       throw err;
     } finally {
@@ -137,6 +146,7 @@ export class ZabbixClient {
     const item = items[0];
     if (!item || String(item.hostid) !== hostId || item.key_ !== key || !['0','3'].includes(String(item.value_type))
         || !/^\d+$/.test(String(item.itemid))) return null;
+    if (hours === 168) return this.weeklyHistory(item.itemid, Number(item.value_type), clock.end);
     const end = clock.end, start = end - hours * 3600;
     const history = await this.request('history.get', {
       history: Number(item.value_type), itemids: [item.itemid], time_from: start, time_till: end,
@@ -154,6 +164,62 @@ export class ZabbixClient {
       samples.push(...(lo === hi ? [lo] : [lo, hi].sort((a, b) => a[0] - b[0])));
     }
     return { points: samples, truncated: history.length > 12000, count: points.length };
+  }
+
+  private async weeklyHistory(itemId: string, history: number, end: number) {
+    const hour = 3600;
+    const current = Math.floor(end / hour) * hour;
+    const start = current - 167 * hour;
+    const deadline = Date.now() + this.timeoutMs;
+    const buckets = new Map<number, { avg: number; count: number }>();
+    // A trend clock is the start of a UTC hour. Only use completed hours.
+    const trends = await this.request('trend.get', {
+      itemids: [itemId], output: ['itemid', 'clock', 'num', 'value_avg'],
+      time_from: start, time_till: current - 1, limit: 168,
+    }).catch(error => {
+      if (error instanceof Error && error.message === 'Zabbix rejected trend.get') return [];
+      throw error;
+    });
+    for (const row of trends) {
+      const time = Number(row.clock);
+      if (time >= start && time < current) buckets.set(time, { avg: Number(row.value_avg), count: Number(row.num) });
+    }
+
+    // Trends may lag by an hour. Without trend retention, read at most one day
+    // at a time, sharing one timeout budget across all seven requests.
+    const hasTrends = buckets.size > 0;
+    const latest = hasTrends ? Math.max(...buckets.keys()) : 0;
+    const from = hasTrends ? Math.max(latest + hour, current - hour) : start;
+    let truncated = false;
+    for (let to = end; to >= from;) {
+      const since = Math.max(from, Math.floor(to / hour) * hour - 23 * hour);
+      try {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new ZabbixTimeout('Zabbix weekly query timed out');
+        const rows = await this.request('history.get', {
+          history, itemids: [itemId], time_from: since, time_till: to, output: ['clock', 'value'],
+          sortfield: 'clock', sortorder: 'DESC', limit: 12001,
+        }, undefined, hasTrends ? Math.min(3000, remaining) : remaining);
+        truncated ||= rows.length > 12000;
+        for (const row of rows.slice(0, 12000)) {
+          const time = Number(row.clock);
+          if (time < since || time > to) continue;
+          const key = Math.floor(time / hour) * hour;
+          const bucket = buckets.get(key) ?? { avg: 0, count: 0 };
+          bucket.count++;
+          bucket.avg += (Number(row.value) - bucket.avg) / bucket.count;
+          buckets.set(key, bucket);
+        }
+      } catch (error) {
+        if (!buckets.size) throw error;
+        truncated = true;
+        break;
+      }
+      to = since - 1;
+    }
+    const points = [...buckets].sort(([a], [b]) => a - b).map(([time, bucket]) => [time, bucket.avg]);
+    const count = [...buckets.values()].reduce((sum, bucket) => sum + bucket.count, 0);
+    return { points, count, hourly: true, truncated };
   }
 
   async idleInterfaces(hostId: string, ports: NetworkPort[]) {

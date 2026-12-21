@@ -4,7 +4,7 @@ import { byteLikeScale } from './deviceMetricUtils';
 import css from './MetricHistory.module.css';
 
 type Point = [number, number];
-type Series = { sample?: boolean; points: Point[]; count: number; truncated: boolean };
+type Series = { hourly?: boolean; sample?: boolean; points: Point[]; count: number; truncated: boolean };
 type Network = { incoming: Point[]; outgoing: Point[]; missing?: string };
 type Data = Series & { network?: Network };
 type Props = {
@@ -103,7 +103,8 @@ function Plot({ series, units, zh, pair, sampled }: { series: Data; units: strin
   });
   // Preserve the exact source clock for each network direction: nearest
   // samples need not be captured at the same timestamp.
-  const readout = [when?.full, samples ? samples.map(s => [s.label, s.text,
+  const aggregation = series.hourly ? (zh ? '每小時平均' : 'Hourly average') : '';
+  const readout = [aggregation, when?.full, samples ? samples.map(s => [s.label, s.text,
     s.sample?.[0] !== clock && s.when?.full].filter(Boolean).join(' ')).join(' · ') : value(reading), comparison]
     .filter(Boolean).join(' · ');
   const times = [
@@ -172,8 +173,9 @@ function Plot({ series, units, zh, pair, sampled }: { series: Data; units: strin
     </div>
     <div className={css.hint}>
       <span>{zh ? '滑動或按 ← → 查看取樣點' : 'Slide or use ← → to inspect'}</span>
-      <span>{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
-        {series.truncated && (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)')}</span>
+      <span>{aggregation && aggregation + ' · '}{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
+        {series.truncated && (series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
+          : (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)'))}</span>
     </div>
   </>;
 }
@@ -195,6 +197,7 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
   return {
     network: { incoming, outgoing, missing: !a || !b ? (!a ? 'in' : 'out') : undefined },
     points: [...incoming, ...outgoing].sort((a, b) => a[0] - b[0]),
+    hourly: a?.hourly || b?.hourly,
     sample: a?.sample || b?.sample, truncated: !!(a?.truncated || b?.truncated), count: (a?.count || 0) + (b?.count || 0),
   };
 }
@@ -202,19 +205,28 @@ function combine(a: Series | null, b: Series | null, inUnits: string, outUnits: 
 export default function MetricHistory({ outbound, device, item, zh, close, hostId, metric, pair, sampled, initialHours = 24, onHours }: Props) {
   const [hours, setHours] = useState(initialHours);
   const [data, setData] = useState<Data | null>();
+  const [timedOut, setTimedOut] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    let timeout = false;
     const query = (key: string, metric?: string): Promise<Series | null> =>
       fetch('/api/devices/' + encodeURIComponent(device) + '/history', {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key, hours, hostId, metric }),
-      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      }).then(r => {
+        if (r.status === 504) timeout = true;
+        return r.ok ? r.json() : null;
+      }).catch(() => null);
     const request = outbound
       ? Promise.all([query(item.key, 'netIn'), query(outbound.key, 'netOut')])
           .then(([a, b]) => combine(a, b, item.units, outbound.units))
       : query(item.key, metric);
-    request.then(series => { if (!controller.signal.aborted) setData(series); });
+    request.then(series => {
+      if (controller.signal.aborted) return;
+      setTimedOut(timeout);
+      setData(series);
+    });
     return () => controller.abort();
   }, [hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
   return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
@@ -233,7 +245,9 @@ export default function MetricHistory({ outbound, device, item, zh, close, hostI
         ? <Plot series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />
         : <div className={css.state}>
           {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
-            : !data ? <p role="alert">{zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.'}
+            : !data ? <p role="alert">{timedOut
+              ? (zh ? 'Zabbix 查詢逾時，請稍後重試。' : 'Zabbix timed out. Try again shortly.')
+              : (zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.')}
               <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
             : <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>}
           {sampled && <TimeDetails zh={zh}
