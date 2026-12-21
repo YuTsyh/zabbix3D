@@ -12,10 +12,6 @@ export interface DevicesLeftProps {
   allRacks: any[];
   freestandingDevices: any[];
   focusDeviceId: string | null | undefined;
-  draggedDeviceId: string | null;
-  setDraggedDeviceId: (id: string | null) => void;
-  draggedOverUSlot: number | null;
-  setDraggedOverUSlot: (u: number | null) => void;
   onNew: () => void;
   onFocusDevice: (device: any) => void;
   onDeleteDevice: (id: string) => void;
@@ -29,10 +25,6 @@ export function DevicesLeft({
   allRacks,
   freestandingDevices,
   focusDeviceId,
-  draggedDeviceId,
-  setDraggedDeviceId,
-  draggedOverUSlot,
-  setDraggedOverUSlot,
   onNew,
   onFocusDevice,
   onDeleteDevice,
@@ -63,18 +55,14 @@ export function DevicesLeft({
           <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
             <LightbulbIcon size={14} style={{ marginRight: '4px', verticalAlign: 'middle', color: 'var(--color-neon)' }} />
             {language === 'zh'
-              ? '右側選擇目標機櫃後，點擊虛線 [空插槽] 可自動填入起始 U 位。'
-              : 'Pick target rack on the right, then click a dotted empty slot to set start U.'}
+              ? '點空槽填入起始 U。拖曳設備可逐 U 移動，放開前確認標示範圍。'
+              : 'Click an empty slot to set the starting U. Drag a device to preview and move it one U at a time.'}
           </div>
           {rackId ? (
             <div style={{ maxHeight: 'min(70vh, 640px)', overflowY: 'auto' }}>
-              <RackSlots
+              <RackSlots key={rackId}
                 allRacks={allRacks}
                 selectedRackId={rackId}
-                draggedDeviceId={draggedDeviceId}
-                setDraggedDeviceId={setDraggedDeviceId}
-                draggedOverUSlot={draggedOverUSlot}
-                setDraggedOverUSlot={setDraggedOverUSlot}
                 setDeviceForm={setDeviceForm}
                 onFocusDevice={onFocusDevice}
                 onDeleteDevice={onDeleteDevice}

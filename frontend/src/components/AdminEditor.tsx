@@ -93,8 +93,6 @@ export default function AdminEditor({
   const [bindSearch, setBindSearch] = useState('');
   /** Multi-select hostids in bind modal */
   const [bindSelectedIds, setBindSelectedIds] = useState<string[]>([]);
-  const [draggedDeviceId, setDraggedDeviceId] = useState<string | null>(null);
-  const [draggedOverUSlot, setDraggedOverUSlot] = useState<number | null>(null);
 
   const freestandingDevices = useMemo(() => {
     return rooms.flatMap((r: any) =>
@@ -402,10 +400,6 @@ export default function AdminEditor({
                 allRacks={allRacks}
                 freestandingDevices={freestandingDevices}
                 focusDeviceId={focusDeviceId}
-                draggedDeviceId={draggedDeviceId}
-                setDraggedDeviceId={setDraggedDeviceId}
-                draggedOverUSlot={draggedOverUSlot}
-                setDraggedOverUSlot={setDraggedOverUSlot}
                 onNew={() => {
                   setActiveTab('devices');
                   clearDeviceFocus();

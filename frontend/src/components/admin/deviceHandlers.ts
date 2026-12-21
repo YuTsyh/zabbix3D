@@ -253,15 +253,16 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
         }
         if (previousU != null) break;
       }
-      if (previousU != null && captureDeviceChange) {
-        captureDeviceChange(deviceId, { uPosition: previousU }, { uPosition: targetU });
-      }
+      if (previousU === targetU) return;
       const res = await fetch(`/api/devices/${deviceId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uPosition: targetU })
       });
       if (res.ok) {
+        if (previousU != null) {
+          captureDeviceChange?.(deviceId, { uPosition: previousU }, { uPosition: targetU });
+        }
         setFormError(null);
         onRefresh();
       } else {

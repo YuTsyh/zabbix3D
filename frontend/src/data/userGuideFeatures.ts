@@ -682,12 +682,12 @@ export const DEFAULT_GUIDE_FEATURES: GuideFeature[] = [
     pointsZh: [
       '顯示每 U 佔用與空槽。',
       '點空槽可預填起始 U（新增設備）。',
-      '拖曳已安裝設備可改 U 位置（寫入後端，可用復原）。',
+      '拖曳時會標出目標 U 範圍。多 U 設備也能只移動 1U，例如 U2–U3 可直接上移到 U3–U4。若覆蓋其他設備，系統會嘗試調整其位置。放開即儲存，可用「復原」返回。',
     ],
     pointsEn: [
       'Shows occupied vs empty U slots.',
       'Click empty slot to prefill start U.',
-      'Drag installed devices to change U (API + undo).',
+      'Drag to preview the target range. A 2U device at U2–U3 can move one unit to U3–U4. Overlapping devices may shift to make room. Release to save or use Undo to return.',
     ],
   },
   {
