@@ -76,7 +76,9 @@ npm run dev --prefix backend
 
 ## AI 維運問答（選用）
 
-搜尋框按 Enter 照常定位設備。點 **AI** 或按 **Alt+Enter** 才會開啟問答，搜尋文字會帶入草稿。在問答框按 Enter 送出，Shift+Enter 換行。點輪播範例可填入草稿，確認後再送出。可分析目前機房或已選設備。點回覆中的設備代號可定位，並可切換正面、背面、俯視、所在機櫃或機房全景。切換範圍會開始新對話。
+按 **/** 聚焦搜尋，用 Tab 或方向鍵選設備，Enter 定位。**沒有相符設備且出現「Enter 詢問 AI」時，按 Enter 會把輸入文字與監控摘要直接送至已啟用的 AI 服務。** 請勿輸入機密。點 **AI** 或按 **Alt+Enter** 可在同一欄編輯問題，Tab 填入範例，Shift+Enter 換行，Esc 回搜尋。回覆中的設備與角度按鈕可直接定位。
+
+點相機回到預設視角。右鍵或長按相機可將目前角度設為預設，依帳號和機房記在本機瀏覽器。
 
 1. 管理員開啟 AI 設定，輸入相容 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) 的 API 根網址（如 `https://api.openai.com/v1`）或完整的 `/chat/completions` 網址、模型 ID 及選用金鑰。
 2. **測試連線**只送固定短訊息，可能產生費用。預設使用 `max_completion_tokens`，舊版服務可在進階設定改用 `max_tokens`。僅支援文字回覆。確認模型、資料政策與費用後勾選開放並儲存。預設關閉，開放後所有登入者共用。

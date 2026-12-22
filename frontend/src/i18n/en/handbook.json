@@ -6,7 +6,7 @@
       "Select your username to change your password, then sign in again.",
       "Use the header for Help, theme, text size, language, Admin and log out.",
       "Pull the overhead cord towards any corner and release, or tap the lamp to change themes. Use Tab and Enter or Space with a keyboard. This browser remembers your choice.",
-      "Toolbar: room, 3D names, Zabbix sync, search, status counts.",
+      "Room controls are at the top. Search floats above the scene and status counts appear on the right.",
       "Select a status count to inspect matching devices across all rooms.",
       "3D labels follow the rack order and adapt to row spacing. Hover over a device to enlarge its name.",
       "Center is the 3D room; selecting a device opens the left info panel.",
@@ -24,7 +24,7 @@
       "Gaps lists only linked hosts with missing data or disabled monitoring. All devices remain searchable and eligible for contract reminders.",
       "Inspect follows the shared order, initially by room, rack and descending U. Use the arrows beside the counter to step through the current list. Readings stay live while the order stays fixed.",
       "Changing the browser time zone in the camera menu reloads the page. Contract dates stay fixed. Other sites, if configured, open separately with their own sign-in.",
-      "The camera menu includes the whole room, individual racks, front, rear, top and the view at page exit. Save up to eight views per room and account in this browser. Copy a link to the room or device with its camera angle. Sign-in is required.",
+      "Click the camera to return to the default. Right-click, hold or press Shift+F10 to save the current angle as the default or reset it. The camera menu includes the whole room, individual racks, front, rear, top and the view at page exit. Save up to eight views per room and account in this browser. Copy a link to the room or device with its camera angle. Sign-in is required.",
       "Select a rack roof or its nameplate for free U ranges, the largest gap, spare ports and outlets. Filter by alerts or contracts, then select a device for details. With a device selected, admins can inspect its last 50 changes, including moves, bindings, cabling and contracts.",
       "Open Zabbix latest data in the camera menu, or follow the Zabbix link on an alert to inspect the event. Zabbix permissions apply.",
       "Preview and copy a handover across all rooms. Share internal host names only with authorized colleagues.",
@@ -87,9 +87,9 @@
     "control": "Floating search above the 3D scene",
     "points": [
       "Search all rooms by device, model, rack, U position, host or alert. Separate keywords with spaces.",
-      "Click a result or use the arrow keys and Enter. Escape clears the search.",
-      "For read-only analysis, select AI or press Alt+Enter. The search becomes a draft. Only Send or Enter in the question box sends it to the configured service. Shift+Enter adds a line.",
-      "Select a rotating example to fill the draft. Choose a room or device and ask follow-up questions. Changing scope starts a new chat.",
+      "Press / to focus search. Use Tab or the arrow keys to select equipment, Enter to locate and Escape to clear.",
+      "With no matches and the Enter / Ask AI hint visible, Enter sends your text and a monitoring summary directly to the enabled AI service. Never enter secrets.",
+      "Select AI or press Alt+Enter to draft a question in place. Tab fills the suggested question, Enter sends, Shift+Enter adds a line and Escape returns to search. Changing scope starts a new conversation.",
       "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
       "Administrators can open AI settings, enter a Chat Completions base URL, model and optional key, test the connection and enable it for everyone. Keep secrets out of questions."
     ]
@@ -144,7 +144,7 @@
     "title": "Device info: basics",
     "control": "Left info panel",
     "points": [
-      "Use the camera icon beside the room selector to switch, save or share an angle. Choose Inspect rack, then switch or locate racks in the sidebar. Admins can also open device history.",
+      "Click the camera to return home. Right-click or hold to set the default, save views or share a link. Choose Inspect rack, then switch or locate racks in the sidebar. Admins can also open device history.",
       "Devices near or past contract expiry have a purple stripe. Name labels show Exp 7d for seven days remaining or Late 3d for three days overdue. Select one to see the remaining or overdue days. Administrators set the site-wide reminder window in Contract information (default 30 days).",
       "Name, model and overall status for monitored devices.",
       "Rack: U position and height.",

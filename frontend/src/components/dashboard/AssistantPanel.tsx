@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { requestJson } from '../../api/client';
 import { assistantText, type AssistantKey } from '../../i18n/assistant';
 import { locale } from '../../i18n/runtime';
-import { OrderDialog } from '../OrderDialog';
 import { adminPath, chatPath, failure, forget, type Result, type Settings, type Translate } from './assistantApi';
 import AssistantSettings from './AssistantSettings';
 import css from './AssistantPanel.module.css';
@@ -15,7 +13,7 @@ export type AssistantContext = {
   hasRack?: (id:string)=>boolean;
   camera?: (angle: CameraAngle, id?: string) => void;
 };
-type Props = AssistantContext & { room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
+type Props = AssistantContext & { autoSend?:boolean; visible?:boolean; room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
 
 // A reply can cite local references only. No model-generated commands or coordinates.
 function CameraActions({result,deviceName,camera,hasRack,t}:Pick<Props,'deviceName'|'camera'|'hasRack'> & {result:Result;t:Translate}) {
@@ -35,44 +33,35 @@ function CameraActions({result,deviceName,camera,hasRack,t}:Pick<Props,'deviceNa
 }
 
 const suggestions = ['priority','pressure','contracts','memory','check'] as const;
-function Suggestions({t,choose}:{t:Translate;choose:(value:string)=>void}) {
+function useQuestionHint(active:boolean) {
   const [index,setIndex] = useState(0);
-  const [paused,setPaused] = useState(false);
-  const [hovered,setHovered] = useState(false);
-  const [focused,setFocused] = useState(false);
+  const [fading,setFading] = useState(false);
   useEffect(()=>{
-    if (paused || hovered || focused) return;
+    if (!active) { setFading(false); return; }
     const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    let timer: number | undefined;
-    const schedule=()=>{
-      window.clearInterval(timer);
-      if (!motion?.matches && !document.hidden) timer=window.setInterval(()=>setIndex(n=>(n+1)%suggestions.length),6500);
+    let timer:number | undefined;
+    const cycle=()=>{
+      window.clearTimeout(timer);
+      setFading(false);
+      if(motion?.matches || document.hidden)return;
+      timer=window.setTimeout(()=>{
+        setFading(true);
+        timer=window.setTimeout(()=>{
+          setIndex(n=>(n+1)%suggestions.length);
+          cycle();
+        },180);
+      },3100);
     };
-    schedule();
-    document.addEventListener('visibilitychange',schedule);
-    motion?.addEventListener('change',schedule);
+    cycle();
+    document.addEventListener('visibilitychange',cycle);
+    motion?.addEventListener('change',cycle);
     return ()=>{
-      window.clearInterval(timer);
-      motion?.removeEventListener('change',schedule);
-      document.removeEventListener('visibilitychange',schedule);
+      window.clearTimeout(timer);
+      motion?.removeEventListener('change',cycle);
+      document.removeEventListener('visibilitychange',cycle);
     };
-  },[hovered,focused,paused]);
-  return <section className={css.starters} onPointerEnter={e=>{if(e.pointerType==='mouse')setHovered(true);}}
-    onPointerLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)}
-    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false);}}>
-    <h3>{t('intro')}</h3>
-    <button type="button" className={css.suggestion} onClick={()=>choose(t(suggestions[index]))}>
-      {suggestions.map((key,i)=><span key={key} aria-hidden={i!==index}>{t(key)}</span>)}
-      <i aria-hidden="true">↗</i>
-    </button>
-    <div className={css.dots}>
-      {suggestions.map((key,i)=><button key={key} type="button" aria-label={t('example')+' '+(i+1)}
-        aria-current={index===i} onClick={()=>setIndex(i)}/>)}
-      <button type="button" className={css.pause} aria-label={t(paused?'play':'pause')}
-        onClick={()=>setPaused(!paused)}>{paused?'▷':'Ⅱ'}</button>
-    </div>
-    <small>{t('local')}</small>
-  </section>;
+  },[active]);
+  return {key:suggestions[index], fading};
 }
 
 function Answer({ result, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Result; t: Translate }) {
@@ -96,8 +85,9 @@ function Answer({ result, lang, t, deviceName, locate, camera, hasRack }: Pick<P
   </article>;
 }
 
-export default function AssistantPanel({admin, device, deviceName, locate, camera, hasRack, room, lang, initial, close}: Props) {
+export default function AssistantPanel({autoSend=false,visible=true,admin, device, deviceName, locate, camera, hasRack, room, lang, initial, close}: Props) {
   const t: Translate = key => assistantText(lang,key);
+  const auto = useRef(autoSend);
   const [config, setConfig] = useState<Settings>();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -108,6 +98,8 @@ export default function AssistantPanel({admin, device, deviceName, locate, camer
   const [error, setError] = useState<AssistantKey>();
   const [waiting, setWaiting] = useState(false);
   const [turns, setTurns] = useState<Result[]>([]);
+  const hint = useQuestionHint(visible && !!config && !editing && !waiting && !draft && !turns.length);
+  const example = !draft && !turns.length ? t(hint.key) : '';
   const conversation = useRef<string | undefined>(undefined);
   const pending = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -135,8 +127,9 @@ export default function AssistantPanel({admin, device, deviceName, locate, camer
     };
   }, [admin, reload]);
   useEffect(() => {
-    if (config?.enabled && !editing) box.current?.focus({preventScroll:true});
-  }, [config, editing]);
+    if (visible && config && !editing) box.current?.focus({preventScroll:true});
+    if (!visible && editing) setEditing(false);
+  }, [config, editing, visible]);
   useEffect(() => {
     const area = log.current;
     if (area) area.scrollTop = waiting ? area.scrollHeight : (area.lastElementChild as HTMLElement | null)?.offsetTop ?? 0;
@@ -158,9 +151,23 @@ export default function AssistantPanel({admin, device, deviceName, locate, camer
     } catch(e) {
       if (!controller.signal.aborted) setError(failure(e));
     } finally {
-      if (pending.current === controller) { pending.current = null; setWaiting(false); box.current?.focus({preventScroll:true}); }
+      if (pending.current === controller) { pending.current = null; setWaiting(false); }
     }
   };
+
+  // Only the explicit Enter on a no-match search can schedule a single send.
+  // Opening settings, retrying a failed load or re-enabling AI must never replay it.
+  useEffect(()=>{
+    if (!auto.current || (!config && !error && visible)) return;
+    auto.current=false;
+    if (config?.enabled && visible && !error) void send();
+  }, [config, error, visible]);
+
+  useEffect(()=>{
+    if(!saved)return;
+    const timer=window.setTimeout(()=>setSaved(false),2000);
+    return ()=>window.clearTimeout(timer);
+  },[saved]);
 
   const refresh = () => { reset(); setConfig(undefined); setRemoving(false); setReload(n => n + 1); };
   const removeLocked = async () => {
@@ -172,10 +179,6 @@ export default function AssistantPanel({admin, device, deviceName, locate, camer
     } catch(e) { setError(failure(e)); }
     finally { setWaiting(false); setRemoving(false); }
   };
-  const tools = !editing && config && <>
-    {turns.length > 0 && <button disabled={waiting} onClick={() => {reset();setDraft('');box.current?.focus();}}>{t('new')}</button>}
-    {admin && <button type="button" disabled={waiting} onClick={() => { setSaved(false); setEditing(true); }}>{t('settings')}</button>}
-  </>;
   const errors = error && <div className={css.error} role="alert">{t(error)}
     {(!config || ['error.changed','error.disabled'].includes(error)) &&
       <button disabled={waiting} onClick={refresh}>{t(removing ? 'cancel' : 'retry')}</button>}
@@ -184,42 +187,74 @@ export default function AssistantPanel({admin, device, deviceName, locate, camer
     {error === 'error.expired' && <button onClick={reset}>{t('reset')}</button>}
   </div>;
 
-  return createPortal(<OrderDialog title={t(editing ? 'settings' : 'title')} close={close} tools={tools}>
+  const fill=()=>{ setDraft(example);box.current?.focus({preventScroll:true}); };
+  const back=()=>editing ? setEditing(false) : close();
+  return <section className={css.panel} aria-label={t('title')} onKeyDown={e=>{
+    if(e.key==='Escape' && !e.nativeEvent.isComposing && e.keyCode!==229) {
+      e.preventDefault();e.stopPropagation();back();
+    }
+  }}>
+    {(!config || editing || !room) && <header className={css.head}>
+      <strong>{t(editing?'settings':'title')}</strong>
+      <button type="button" onClick={back} aria-label={t('back')}>×</button>
+    </header>}
     {!config ? errors || <p role="status">{t('loading')}</p> :
       editing && admin ? <AssistantSettings config={config} t={t} back={() => setEditing(false)}
         saved={value => {reset();setConfig(value);setEditing(false);setSaved(true);}}/> : <>
+        {room && <form className={css.composer} onSubmit={e=>{e.preventDefault();void send();}}>
+          <span className={css.spark} aria-hidden="true">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M9 4Q10 12 18 13Q10 14 9 22Q8 14 0 13Q8 12 9 4M18 0Q19 5 24 6Q19 7 18 12Q17 7 12 6Q17 5 18 0"/>
+            </svg>
+          </span>
+          <textarea aria-label={t('question')} placeholder={example || t('draft')} rows={1} maxLength={1000}
+            value={draft} readOnly={waiting} ref={box} onChange={e=>setDraft(e.target.value)}
+            data-fading={hint.fading} onKeyDown={e=>{
+              if(e.nativeEvent.isComposing || e.keyCode===229 || waiting)return;
+              if(e.key==='Tab' && example && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();if(!e.repeat)fill();
+              }
+              if(e.key==='Enter' && !e.shiftKey) {
+                e.preventDefault();e.stopPropagation();if(!e.repeat)void send();
+              }
+            }}/>
+          {example && !waiting && <button type="button" className={css.tab} aria-label={t('example')+' · Tab'} onClick={fill}>Tab</button>}
+          {waiting ? <button type="button" className={css.stop} onClick={()=>{
+            pending.current?.abort();pending.current=null;setWaiting(false);
+          }}>{t('stop')}</button> :
+            draft.trim() && <button type="submit" className={css.send} aria-label={t('send')} disabled={!config.enabled}>
+              <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 16V4M4 10l6-6 6 6"/>
+              </svg>
+            </button>}
+          <button type="button" className={css.dismiss} onClick={close} aria-label={t('close')}>×</button>
+        </form>}
+        <div className={css.scope}>
+          {room && <select aria-label={t('scope')} disabled={!device || waiting} value={deviceOnly && device ? 'device' : 'room'}
+            onChange={e=>{reset();setDeviceOnly(e.target.value==='device');}}>
+            <option value="room">{t('room')} · {room.name}</option>
+            {device && <option value="device">{t('device')} · {device.name}</option>}
+          </select>}
+          {config.enabled && <details className={css.policy}>
+            <summary aria-label={t('service')}>{config.model}</summary>
+            <small>{config.origin} · {t('disclosure')} {t('notice')}</small>
+          </details>}
+          {turns.length>0 && <button disabled={waiting} onClick={()=>{reset();setDraft('');box.current?.focus();}}>{t('new')}</button>}
+          {admin && <button type="button" aria-label={t('settings')} disabled={waiting} onClick={()=>{setSaved(false);setEditing(true);}}>
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+            </svg>
+          </button>}
+        </div>
         {saved && <small role="status">{t('saved')}</small>}
-        {!config.enabled && <p>{t(admin ? 'off' : 'unconfigured')}</p>}
-        {!room ? <p>{t('noRoom')}</p> : <>
-          <div className={css.scope}>
-            <select aria-label={t('scope')} disabled={!device || waiting} value={deviceOnly && device ? 'device' : 'room'}
-              onChange={e => { reset(); setDeviceOnly(e.target.value === 'device'); }}>
-              <option value="room">{t('room')} · {room.name}</option>
-              {device && <option value="device">{t('device')} · {device.name}</option>}
-            </select>
-            {config.enabled && <small>{config.model} · {config.origin}</small>}
-          </div>
-          <div className={css.history} role="log" aria-live="polite" ref={log}>
-            {turns.length === 0 && !waiting && <Suggestions t={t} choose={value=>{setDraft(value);box.current?.focus();}}/>}
-            {turns.map((result,i) => <Answer key={result.observed + i} {...{result,lang,t,deviceName,locate,camera,hasRack}}/>)}
-            {waiting && <p role="status" className={css.wait}>{t('thinking')}</p>}
-          </div>
-          {errors}
-          <form className={css.composer} onSubmit={e => {e.preventDefault(); void send();}}>
-            <textarea aria-label={t('question')} placeholder={t('draft')} rows={2} maxLength={1000} value={draft}
-              readOnly={waiting} ref={box} onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault(); if (!e.repeat) void send();
-                }
-              }}/>
-            {waiting ? <button type="button" onClick={() => {
-              pending.current?.abort(); pending.current=null; setWaiting(false);
-            }}>{t('stop')}</button> : <button type="submit" className={css.primary} disabled={!config.enabled || !draft.trim()}>{t('send')}</button>}
-          </form>
-          <small>{t('disclosure')} {t('notice')}</small>
-          {config.origin?.startsWith('http:') && <small className={css.warning}>{t('http')}</small>}
-        </>}
+        {!config.enabled && <small>{t(admin?'off':'unconfigured')}</small>}
+        {!room && <small>{t('noRoom')}</small>}
+        {config.enabled && config.origin?.startsWith('http:') && <small className={css.warning}>{t('http')}</small>}
+        {(turns.length>0 || waiting) && <div className={css.history} role="log" aria-live="polite" ref={log}>
+          {turns.map((result,i)=><Answer key={result.observed+i} {...{result,lang,t,deviceName,locate,camera,hasRack}}/>)}
+          {waiting && <p role="status" className={css.wait}>{t('thinking')}</p>}
+        </div>}
+        {errors}
       </>}
-  </OrderDialog>,document.body);
+  </section>;
 }

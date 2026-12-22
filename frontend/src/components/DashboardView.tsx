@@ -390,7 +390,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     setSelectedDevice(null);
     setPinnedCableId(null);
     setQueueFilter(filter);
-    if (selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null, frameRacks: mobile.small });
+    if (restore && selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: null, frameRacks: mobile.small });
     sidebar.current?.scrollTo({ top: 0 });
     if (restore) queueFocusRequest.current = 'queue';
   };
@@ -628,7 +628,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           },
         } : undefined}
         mobileTools={compact && <RoomTools mobile={mobile} lang={language} />}
-        tools={viewRoom && !adminMode && <ViewTools fit={()=>setCameraRequest({roomId:viewRoom.id,view:null,frameRacks:true})} key={viewRoom.id} lang={language} username={user.username}
+        tools={viewRoom && !adminMode && <ViewTools fit={()=>setCameraRequest({roomId:viewRoom.id,view:null,frameRacks:true})} key={JSON.stringify([user.username,viewRoom.id])} lang={language} username={user.username}
           admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
           web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}

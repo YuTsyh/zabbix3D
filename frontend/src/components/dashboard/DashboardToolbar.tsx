@@ -2,7 +2,7 @@ import StatusRail, {type StatusRows} from './StatusRail';
 import type { CommonTranslator } from '../../context/LanguageContext';
 import { dashboardText } from '../../i18n/dashboard';
 import type { Health, QueueFilter } from '../../lib/operations';
-import { lazy, Suspense, useId, useState, useEffect } from 'react';
+import { lazy, Suspense, useId, useState, useEffect, useRef } from 'react';
 import type { AssistantContext } from './AssistantPanel';
 import styles from '../DashboardView.module.css';
 import { SearchIcon, RefreshIcon } from '../Icons';
@@ -73,8 +73,52 @@ export default function DashboardToolbar({
   const listId = useId();
   const [active, setActive] = useState(-1);
   const [focused, setFocused] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
-  const ask = () => { setFocused(false); setAsking(true); };
+  const [session, setSession] = useState<{id:number; initial:string; submit:boolean; roomId:string; deviceId?:string}>();
+  const ask = (submit=false) => {
+    if (!assistant || previewSearch) return;
+    const initial=searchQuery.trim();
+    if (!session || initial) setSession({id:(session?.id ?? 0)+1, initial, submit, roomId:selectedRoomId, deviceId:assistant.device?.id});
+    setFocused(false);
+    setActive(-1);
+    setAsking(true);
+    if(initial) onSearchChange('');
+  };
+  const search = () => {
+    setAsking(false);
+    requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
+  };
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent) {
+      if(e.key!=='/' || e.isComposing || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      if(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('textarea,input,select,[role="textbox"]'))) return;
+      if(document.querySelector('dialog[open],[aria-modal=true]') || !wrapper.current) return;
+      e.preventDefault();
+      setAsking(false);
+      if (field.current) field.current.focus({preventScroll:true});
+      else requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
+    }
+    if(previewSearch) return;
+    document.addEventListener('keydown',shortcut);
+    return ()=>document.removeEventListener('keydown',shortcut);
+  },[previewSearch]);
+  useEffect(()=>{
+    if(!asking) return;
+    const outside=(e:PointerEvent)=>{
+      if(!wrapper.current?.contains(e.target as Node)) setAsking(false);
+    };
+    document.addEventListener('pointerdown',outside,true);
+    return ()=>document.removeEventListener('pointerdown',outside,true);
+  },[asking]);
+  const hasAI=!!assistant && !previewSearch;
+  const sameScope=hasAI && session?.roomId===selectedRoomId && session?.deviceId===assistant?.device?.id;
+  useEffect(()=>{
+    if(!sameScope){setAsking(false);setSession(undefined);}
+  },[sameScope]);
+  const mode=sameScope && asking;
+  const canAsk=hasAI && searchQuery.trim().length<=1000;
   const open = (focused || previewSearch === true) && searchQuery.trim().length > 0;
   const chosen = !previewSearch && searchQuery.trim() && (filteredDevices[active] ?? filteredDevices[0]);
   const mapTarget = chosen && hasTopology?.(chosen.id) ? chosen : null;
@@ -151,8 +195,9 @@ export default function DashboardToolbar({
     <div className={styles.topControlBar} data-tour="toolbar" data-float={!stacked} data-admin={!onFilterStatus}>
       {stacked && <>{roomControls}{syncControl}</>}
       {mobileTools}
-      <div className={styles.topSearchWrapper} data-tour="toolbar-search" data-active={!!searchQuery || focused}
+      <div className={styles.topSearchWrapper} ref={wrapper} data-tour="toolbar-search" data-active={!!searchQuery || focused || mode} data-asking={mode}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+        {!mode && <>
         <SearchIcon
           size={12}
           style={{
@@ -165,12 +210,12 @@ export default function DashboardToolbar({
           }}
         />
         <input
-          type="text"
+          ref={field} type="text"
           placeholder={mobileTools && assistant ? dashboardText(language, 'dashboardToolbar.compactSearch') : t('searchPlaceholder')}
           className={styles.topSearchInput}
           data-ai={!!assistant}
           data-has-map={!!mapTarget}
-          aria-keyshortcuts={[mapTarget && 'Shift+Enter', assistant && 'Alt+Enter'].filter(Boolean).join(' ') || undefined}
+          aria-keyshortcuts={['/', mapTarget && 'Shift+Enter', assistant && 'Alt+Enter'].filter(Boolean).join(' ') || undefined}
           value={searchQuery}
           role="combobox"
           aria-label={t('searchPlaceholder')}
@@ -182,18 +227,25 @@ export default function DashboardToolbar({
           onPointerDown={() => setFocused(true)}
           onChange={(e) => { setFocused(true); onSearchChange(e.target.value); setActive(-1); }}
           onKeyDown={e => {
-            if (assistant && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            if (e.nativeEvent.isComposing || e.keyCode===229) return;
+            if (hasAI && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault();
               e.stopPropagation();
-              ask();
+              if(!e.repeat) ask();
               return;
             }
             const shortcut = e.key === 'Enter' && e.shiftKey && !!mapTarget && !!onOpenTopology;
-            if (e.nativeEvent.isComposing || (!open && !shortcut && !(e.key === 'Escape' && searchQuery))) return;
+            if ((!open && !shortcut && !(e.key === 'Escape' && searchQuery))) return;
             const count = filteredDevices.length;
             if (e.key === 'Escape') {
               onSearchChange('');
               setActive(-1);
+            } else if (e.key==='Tab' && count && !e.ctrlKey && !e.altKey && !e.metaKey) {
+              const next=active+(e.shiftKey?-1:1);
+              if(next<0 || next>=count) return;
+              setActive(next);
+            } else if (!count && canAsk && e.key==='Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+              if(!e.repeat) ask(true);
             } else if (count && e.key === 'ArrowDown') {
               setActive((active + 1) % count);
             } else if (count && e.key === 'ArrowUp') {
@@ -207,9 +259,8 @@ export default function DashboardToolbar({
             e.stopPropagation();
           }}
         />
-        {assistant && <button type="button" data-tour="search-ai" className={styles.askAI}
-          aria-label={dashboardText(language, 'dashboardToolbar.askAI')} aria-haspopup="dialog"
-          aria-keyshortcuts="Alt+Enter" onClick={ask}>
+        {hasAI && <button type="button" data-tour="search-ai" className={styles.askAI}
+          aria-label={dashboardText(language, 'dashboardToolbar.askAI')} aria-keyshortcuts="Alt+Enter" onClick={()=>ask()}>
           <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
             <path d="M8 3Q9 10 15 11Q9 12 8 19Q7 12 1 11Q7 10 8 3M15 0Q15.6 4 19 4.5Q15.6 5 15 9Q14.4 5 11 4.5Q14.4 4 15 0"/>
           </svg>AI
@@ -246,19 +297,25 @@ export default function DashboardToolbar({
               </div>
             ))}
             {filteredDevices.length === 0 && (
-              <div role="option" aria-disabled="true" aria-selected="false" className={styles.topSearchDropdownEmpty}>{t('noMatchingDevices')}</div>
+              canAsk ? <div role="option" aria-selected="false" className={styles.intent}
+                onMouseDown={e=>e.preventDefault()} onClick={()=>ask(true)}>
+                <span>{t('noMatchingDevices')}</span>
+                <strong><kbd>Enter</kbd>{dashboardText(language,'dashboardToolbar.toQuestion')}</strong>
+              </div> : <div role="option" aria-disabled="true" aria-selected="false" className={styles.topSearchDropdownEmpty}>{t('noMatchingDevices')}</div>
             )}
           </div>
         )}
+        </>}
+        {session && assistant && sameScope && <div hidden={!mode} data-tour="inline-ai">
+          <Suspense fallback={<span role="status" className={styles.thinking}>{t('loading')}</span>}>
+            <AssistantPanel {...assistant} lang={language} key={session.id}
+              room={rooms.find(room => room.id === selectedRoomId)} initial={session.initial}
+              autoSend={session.submit} visible={mode} close={search}
+              camera={assistant.camera && ((angle,id)=>{setAsking(false);assistant.camera?.(angle,id);})}
+              locate={id=>{setAsking(false);onSelectDeviceFromList({id});}}/>
+          </Suspense>
+        </div>}
       </div>
-
-      {asking && assistant && <Suspense fallback={<span role="status">{t('loading')}</span>}>
-        <AssistantPanel {...assistant} key={selectedRoomId} lang={language}
-          room={rooms.find(room => room.id === selectedRoomId)} initial={previewSearch ? '' : searchQuery}
-          close={() => setAsking(false)}
-          camera={assistant.camera && ((angle,id)=>{setAsking(false);onSearchChange('');assistant.camera?.(angle,id);})}
-          locate={id => { setAsking(false); onSearchChange(''); onSelectDeviceFromList({id}); }} />
-      </Suspense>}
       {onFilterStatus && <StatusRail lang={language} counts={overview} rows={statusRows}
         filter={onFilterStatus} active={activeStatus} locate={id=>onSelectDeviceFromList({id})}/>}
     </div>

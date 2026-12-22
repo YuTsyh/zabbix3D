@@ -31,7 +31,7 @@ export default function StatusRail({lang, counts, rows, active, filter, locate}:
   }, [closing]);
   const show = (health:Group) => {
     setClosing(false);
-    setLimit(20);
+    if(shown!==health) setLimit(20);
     setShown(health);
   };
   useEffect(() => {
@@ -74,6 +74,7 @@ export default function StatusRail({lang, counts, rows, active, filter, locate}:
           aria-controls={visible?id+health:undefined}
           onPointerEnter={e=>{if(filter && e.pointerType==='mouse') show(health);}}
           onPointerDown={e=>{touch.current=e.pointerType==='touch';}}
+          onPointerCancel={()=>{touch.current=false;}}
           onFocus={()=>{if(!touch.current) show(health);}}
           onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowDown'){
             e.preventDefault();
@@ -88,7 +89,12 @@ export default function StatusRail({lang, counts, rows, active, filter, locate}:
         </button>
         {visible && <section id={id+health} className={css.flyout} data-closing={closing} aria-label={label}>
           <div className={css.card}>
-            <button type="button" className={css.head} onClick={()=>apply(health)}>{label}<span aria-hidden="true">↗</span></button>
+            <button type="button" className={css.head} aria-label={label} onClick={()=>apply(health)}>
+              {name} · {counts[count]}<small>{dashboardText(lang,'dashboardToolbar.allRooms').replace(/[ ·]+$/,'')}</small>
+              <svg aria-hidden="true" viewBox="0 0 18 18" stroke="currentColor" fill="none" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M2 4h14M5 9h8m-5 5h2"/>
+              </svg>
+            </button>
             <div className={css.list} onScroll={e=>{
               const el=e.currentTarget;
               if(el.scrollHeight-el.scrollTop-el.clientHeight<100 && limit<list.length) setLimit(n=>n+20);

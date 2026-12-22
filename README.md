@@ -72,7 +72,9 @@ Power arrows run from output to input. Network links show connected ports. The i
 
 ## Optional AI analysis
 
-Enter in the search box still locates equipment. **AI** or **Alt+Enter** opens a draft. Send with Enter in the question box and insert a line with Shift+Enter. Choose the current room or selected device. Select a rotating example to fill the draft without sending it. Select a device cited in a reply to move the camera, inspect the front, rear, top or rack, or frame the entire room. Changing scope starts a new conversation.
+Press **/** to search, Tab or the arrow keys to select equipment and Enter to locate it. **With no matches and the Ask AI hint visible, Enter sends your text and a monitoring summary directly to the enabled AI service.** Keep secrets out of the search field. Select **AI** or press **Alt+Enter** to draft in place. Tab fills the suggested question, Shift+Enter inserts a line and Esc returns to search. Select a device or camera angle in the answer to locate it.
+
+Click the camera to restore the default view. Right-click or hold it to save the current angle per room and account in this browser.
 
 1. As an administrator, open AI settings and enter a [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) base URL such as `https://api.openai.com/v1` or a full URL ending in `/chat/completions`, a model ID and an optional API key.
 2. Test with a short fixed prompt. This can incur a charge. Only text responses are supported. Advanced settings let older providers use `max_tokens` instead of `max_completion_tokens`. Review costs and provider data policies before enabling and saving. Access defaults to off. Once enabled, all signed-in users can ask questions.

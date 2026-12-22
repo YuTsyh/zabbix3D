@@ -37,7 +37,6 @@
   "send": "傳送",
   "stop": "停止",
   "thinking": "正在分析最新快照…",
-  "intro": "想先檢查什麼？",
   "priority": "哪些異常要先處理？",
   "pressure": "哪項資源最吃緊？",
   "contracts": "有哪些合約即將到期？",
@@ -47,7 +46,6 @@
   "retry": "重新載入",
   "reset": "重新開始",
   "http": "此連線使用明文 HTTP，僅適合受信任的隔離環境。",
-  "local": "點選範例帶入問題，按傳送才開始分析。",
   "error.invalid": "請檢查模型、輸入內容與回覆上限。",
   "error.endpoint": "請使用 HTTPS 的 API 根網址或完整 Chat Completions 網址。HTTP 或本機端點須由伺服器明確允許。",
   "error.newKey": "更換網址時請輸入新金鑰，或選擇移除舊金鑰。",
@@ -72,6 +70,6 @@
   "memory": "哪些主機的記憶體用量偏高？",
   "check": "現在最值得優先檢查的三件事？",
   "example": "範例問題",
-  "play": "繼續輪播",
-  "pause": "暫停輪播"
+  "service": "模型與傳送內容",
+  "close": "回到搜尋"
 }

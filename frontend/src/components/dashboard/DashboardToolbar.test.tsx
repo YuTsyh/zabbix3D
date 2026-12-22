@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import DashboardToolbar from './DashboardToolbar';
+import {ViewTools} from './ViewTools';
 import { LanguageProvider } from '../../context/LanguageContext';
 
-test('search never sends a prompt, even when switching into AI, until the operator submits', async () => {
+test('search shortcut and manual AI switch do not send a prompt until submitted', async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   const fetcher = vi.fn(async (path: string, _init?: RequestInit) => Response.json(
@@ -22,11 +23,14 @@ test('search never sends a prompt, even when switching into AI, until the operat
       assistant={{admin:false, deviceName:()=> 'Host A', camera, hasRack:()=>true}}
       overview={{ok:1,warning:0,critical:0,unknown:0}} /></LanguageProvider>);
     const input = screen.getByRole('combobox', { name:'searchPlaceholder' });
-    fireEvent.focus(input);
-    fireEvent.keyDown(input,{key:'Enter'});
+    fireEvent.keyDown(document,{key:'/'});
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input,{key:'Enter',isComposing:true});
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button',{name:'Ask AI'}));
     const draft = await screen.findByRole('textbox',{name:'Question'});
+    expect(draft.closest('[data-tour="toolbar-search"]')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(draft).toHaveValue('What needs attention?');
     expect(screen.queryByRole('button',{name:'AI settings'})).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -98,7 +102,9 @@ test('viewer search supports keyboard selection, Escape, and floor devices', () 
   expect(screen.queryByText('syncZabbix')).toBeNull();
   const input = screen.getByRole('combobox', { name: 'searchPlaceholder' });
   fireEvent.focus(input);
-  fireEvent.keyDown(input, { key: 'ArrowUp' });
+  fireEvent.keyDown(input, { key: 'Tab' });
+  expect(screen.getByRole('option',{selected:true,name:/Server A/})).toHaveTextContent('Server A');
+  fireEvent.keyDown(input, { key: 'Tab' });
   const selected = screen.getByRole('option', { selected: true, name: /Server B/ });
   expect(input).toHaveAttribute('aria-activedescendant', selected.id);
   expect(selected).not.toHaveTextContent('null');
@@ -108,4 +114,77 @@ test('viewer search supports keyboard selection, Escape, and floor devices', () 
   expect(change).toHaveBeenLastCalledWith('');
   fireEvent.blur(input);
   expect(input).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('camera restores the per-room home only, context menu edits that home', () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const fit=vi.fn(), go=vi.fn();
+  const view={position:[1,2,3],target:[1,1,1]};
+  const tools=(id:string)=><ViewTools key={id} username="tester" lang="en" admin={false} fit={fit} go={go}
+    room={{id,name:id,racks:[]} as any} camera={{current:view as any}}/>;
+  const {rerender,container}=render(tools('Lab'));
+  const trigger=()=>container.querySelector('button')!;
+  fireEvent.click(trigger());
+  expect(fit).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.contextMenu(trigger());
+  fireEvent.click(screen.getByRole('button',{name:'Set current view as default'}));
+  rerender(tools('Other'));
+  fireEvent.click(trigger());
+  expect(fit).toHaveBeenCalledTimes(2);
+  rerender(tools('Lab'));
+  fireEvent.click(trigger());
+  expect(go).toHaveBeenCalledWith(view);
+  fireEvent.keyDown(trigger(),{key:'F10',shiftKey:true});
+  fireEvent.click(screen.getByRole('button',{name:'Reset default'}));
+  (screen.getByRole('dialog') as HTMLDialogElement).close();
+  fireEvent.click(trigger());
+  expect(fit).toHaveBeenCalledTimes(3);
+});
+
+test('AI placeholder fills with Tab once, never posts and restores search with Escape', async()=>{
+  const fetcher=vi.fn(async()=>Response.json({enabled:true,revision:'rev',model:'unit',origin:'https://example.org'}));
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    render(<LanguageProvider><DashboardToolbar t={key=>key} language="en" rooms={[{id:'lab', name:'Lab',width:5,depth:4}]} selectedRoomId="lab"
+      onSelectRoom={vi.fn()} showDeviceLabels onToggleLabels={vi.fn()} canSync={false} syncComplete={false}
+      syncingZabbix={false} onSyncZabbix={vi.fn()} searchQuery="" onSearchChange={vi.fn()} filteredDevices={[]}
+      assistant={{admin:false,deviceName:()=>undefined}} onSelectDeviceFromList={vi.fn()} getStatusColor={()=>'white'}
+      overview={{ok:0,warning:0,critical:0,unknown:0}}/></LanguageProvider>);
+    fireEvent.click(screen.getByRole('button',{name:'Ask AI'}));
+    const draft=await screen.findByRole('textbox',{name:'Question'});
+    const hint=draft.getAttribute('placeholder');
+    expect(hint).toBeTruthy();
+    fireEvent.keyDown(draft,{key:'Tab',shiftKey:true});
+    expect(draft).toHaveValue('');
+    fireEvent.keyDown(draft,{key:'Tab'});
+    expect(draft).toHaveValue(hint);
+    expect(fireEvent.keyDown(draft,{key:'Tab'})).toBe(true);
+    fireEvent.keyDown(draft,{key:'Escape'});
+    expect(screen.getByRole('combobox',{name:'searchPlaceholder'})).toBeVisible();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {vi.unstubAllGlobals();}
+});
+
+test.each([true,false])('no matches: Enter submits once only if enabled (%s)', async enabled=>{
+  const fetcher=vi.fn(async(path:string)=>Response.json(path==='/api/assistant'?
+    {enabled,model:'local',origin:'https://example.org',revision:'abc'}:
+    {answer:'Done',conversation:'turn',devices:[],total:0,observed:'2026-01-01T10:00:00Z'}));
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    render(<LanguageProvider><DashboardToolbar t={key=>key} language="en" rooms={[{id:'lab',name:'Lab',width:5,depth:4}]}
+      selectedRoomId="lab" onSelectRoom={vi.fn()} showDeviceLabels onToggleLabels={vi.fn()} canSync={false} syncComplete={false}
+      syncingZabbix={false} onSyncZabbix={vi.fn()} searchQuery="Anything urgent?" onSearchChange={vi.fn()} filteredDevices={[]}
+      assistant={{admin:false,deviceName:()=>undefined}} onSelectDeviceFromList={vi.fn()} getStatusColor={()=>'white'}
+      overview={{ok:0,warning:0,critical:0,unknown:0}}/></LanguageProvider>);
+    const input=screen.getByRole('combobox',{name:'searchPlaceholder'});
+    fireEvent.focus(input);
+    fireEvent.keyDown(input,{key:'Enter',repeat:true});
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.keyDown(input,{key:'Enter'});
+    await screen.findByRole('textbox',{name:'Question'});
+    if(enabled) await screen.findByText('Done');
+    expect(fetcher).toHaveBeenCalledTimes(enabled?2:1);
+  }finally{vi.unstubAllGlobals();}
 });

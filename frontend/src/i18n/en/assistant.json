@@ -37,7 +37,6 @@
   "send": "Send",
   "stop": "Stop",
   "thinking": "Analyzing the latest snapshot…",
-  "intro": "What should we check?",
   "priority": "Which issues should I check first?",
   "pressure": "Which resources are under pressure?",
   "contracts": "Which contracts are expiring soon?",
@@ -47,7 +46,6 @@
   "retry": "Reload",
   "reset": "Start over",
   "http": "HTTP is unencrypted. Use only in an isolated trusted environment.",
-  "local": "Select an example to fill the draft. Press Send to analyze.",
   "error.invalid": "Check the model, message and response limit.",
   "error.endpoint": "Use an HTTPS base URL or full Chat Completions URL. HTTP and loopback require server approval.",
   "error.newKey": "Enter a new key or remove the stored key when changing endpoints.",
@@ -72,6 +70,6 @@
   "memory": "Which hosts have high memory usage?",
   "check": "What are the three most urgent checks?",
   "example": "Example question",
-  "play": "Resume suggestions",
-  "pause": "Pause suggestions"
+  "service": "Model and data shared",
+  "close": "Back to search"
 }

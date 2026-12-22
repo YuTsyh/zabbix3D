@@ -185,5 +185,12 @@
   "viewTools.top": "俯視",
   "viewTools.viewName": "收藏名稱",
   "viewTools.views": "視角",
-  "viewTools.overview": "全景"
+  "viewTools.overview": "全景",
+  "viewTools.home": "回到預設視角，右鍵或長按設定",
+  "viewTools.setHome": "將目前視角設為預設",
+  "viewTools.resetHome": "恢復預設",
+  "viewTools.homeSaved": "已記住此機房視角",
+  "viewTools.homeReset": "已恢復機房全景",
+  "viewTools.favorites": "收藏視角",
+  "dashboardToolbar.toQuestion": "詢問 AI"
 }

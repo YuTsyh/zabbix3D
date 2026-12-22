@@ -185,5 +185,12 @@
   "viewTools.top": "Top",
   "viewTools.viewName": "View name",
   "viewTools.views": "Views",
-  "viewTools.overview": "Overview"
+  "viewTools.overview": "Overview",
+  "viewTools.home": "Default view. Right-click or hold to configure",
+  "viewTools.setHome": "Set current view as default",
+  "viewTools.resetHome": "Reset default",
+  "viewTools.homeSaved": "Default view saved for this room",
+  "viewTools.homeReset": "Room overview restored as default",
+  "viewTools.favorites": "Saved views",
+  "dashboardToolbar.toQuestion": "Ask AI"
 }

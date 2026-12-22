@@ -1,4 +1,5 @@
 .dashboardContainer {
+  --ease-out:cubic-bezier(.23,1,.32,1);
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -618,7 +619,8 @@
 .contractField select, .contractField input, .contractField textarea { color: var(--text-primary); background: var(--surface-inset); border-color: var(--stroke-control); }
 @container (max-width: 285px) { .contractForm { grid-template-columns: minmax(0, 1fr); } }
 
-.dashboardContainer :is(input, button, select, textarea):focus-visible {
+/* Search and the AI composer draw their focus indicator on the shared surface. */
+.dashboardContainer :is(input, button, select, textarea):focus-visible:not(.topSearchInput,[data-tour="inline-ai"] textarea[rows="1"]) {
   outline: 2px solid var(--color-neon) !important;
   outline-offset: 2px;
 }
@@ -956,7 +958,8 @@
   opacity:1; background:color-mix(in srgb,var(--surface-card) 96%,transparent);
   border-color:var(--stroke-control); box-shadow:0 6px 22px rgb(0 0 0 / .2);
 }
-.topControlBar[data-float=true] .topSearchWrapper:focus-within { border-color:var(--accent-border); }
+.topControlBar[data-float=true] .topSearchWrapper:focus-within { border-color:var(--accent); }
+.topControlBar[data-float=true] .topSearchInput:focus-visible { outline:none; }
 .topControlBar[data-float=true] .topSearchInput {
   border:0; background:none; outline:none; box-shadow:none; border-radius:inherit;
   min-height:40px; font-size:.86rem; padding-inline-start:34px;
@@ -965,9 +968,9 @@
 .topControlBar[data-float=true] :is(.askAI,.searchMap) { border-radius:17px; }
 .topControlBar[data-float=true] .askAI { right:4px; background:transparent; }
 .topControlBar[data-float=true] .askAI:hover { background:var(--surface-selected); }
-.topControlBar[data-float=true] .topSearchDropdown { border-radius:14px; padding:4px; top:calc(100% + 7px); animation:searchReveal .16s ease-out; }
+.topControlBar[data-float=true] .topSearchDropdown { border-radius:14px; padding:4px; top:calc(100% + 7px); }
 .topControlBar[data-float=true] .topSearchDropdownItem { border-radius:10px; }
-@keyframes searchReveal { from {opacity:0; transform:translateY(-5px)} }
+
 .dashboardContainer[data-mobile]:not([data-mobile="tools"]) [data-tour="toolbar-status"] { display:none; }
 @media (max-width:1320px) {
   .roomGroup [data-tour="toolbar-room"] { padding-inline-start:0; border:0; }
@@ -989,4 +992,35 @@
 @media (prefers-reduced-motion:reduce) {
   .topControlBar[data-float=true] .topSearchWrapper { transition:none; }
   .topControlBar[data-float=true] .topSearchDropdown { animation:none; }
+}
+
+.intent { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;
+  padding:9px 11px; cursor:pointer; font-size:.8rem; color:var(--text-secondary); border-radius:10px; }
+.intent strong { color:var(--accent); font-weight:550; }
+.intent kbd { margin-right:6px; padding:2px 5px; border-radius:5px; border:1px solid var(--stroke-control); font:500 .75rem var(--font-mono); }
+.intent:hover { background:var(--surface-hover); }
+.thinking { display:block; padding:10px 14px; font-size:.82rem; }
+.topControlBar .topSearchWrapper[data-asking=true] { z-index:4; }
+.topControlBar[data-float=true] .topSearchWrapper[data-asking=true] {
+  width:min(480px,calc(100vw - 2 * min(17vw,190px) - 128px)); border-color:transparent;
+  background:transparent; box-shadow:none; border-radius:18px; opacity:1;
+}
+.topControlBar[data-float=true][data-admin=true] .topSearchWrapper[data-asking=true] { width:min(460px,calc(100vw - 40px)); }
+.topSearchWrapper [data-tour="inline-ai"] {
+  background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 42%),
+    color-mix(in srgb,var(--surface-card) 88%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 32%,var(--stroke)); border-radius:18px;
+  box-shadow:0 12px 36px #0003,0 2px 7px #0001; backdrop-filter:blur(15px);
+  overflow:hidden;
+}
+.dashboardContainer[data-mobile] .topSearchWrapper[data-asking=true] { min-height:46px; }
+.dashboardContainer[data-mobile] [data-tour="inline-ai"] {
+  position:absolute; top:0; left:50%; width:calc(100vw - 18px); transform:translateX(-50%);
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  .topSearchWrapper:not(:has(:focus-visible)) [data-tour="inline-ai"] {
+    transition:opacity .18s var(--ease-out),transform .18s var(--ease-out);
+    transform-origin:top center;
+    @starting-style { opacity:0; transform:translateY(-3px) scale(.98); }
+  }
 }
