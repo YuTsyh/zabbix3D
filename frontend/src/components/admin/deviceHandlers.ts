@@ -1,3 +1,4 @@
+import { assetCommand, deleteAsset, updateCommand } from '../../api/assets';
 import { adminShellText } from '../../i18n/adminShell';
 import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
@@ -155,56 +156,12 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
               roomId: payload.roomId ?? beforeDevice.roomId ?? null,
               uPosition: payload.uPosition ?? null,
             };
-            pushHistory({
-              label: 'update-device',
-              undo: async () => {
-                const r = await fetch(`/api/devices/${deviceId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(undoBody)
-                });
-                if (!r.ok) {
-                  const err = await r.json().catch(() => ({}));
-                  throw new Error(err.error || `Undo device failed (${r.status})`);
-                }
-                // Restore snapshot so a second edit can still undo correctly
-                deviceEditSnapshotRef.current = { ...beforeDevice, id: deviceId };
-                onRefresh();
-              },
-              redo: async () => {
-                const r = await fetch(`/api/devices/${deviceId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(payload)
-                });
-                if (!r.ok) {
-                  const err = await r.json().catch(() => ({}));
-                  throw new Error(err.error || `Redo device failed (${r.status})`);
-                }
-                deviceEditSnapshotRef.current = {
-                  ...beforeDevice,
-                  ...payload,
-                  id: deviceId,
-                };
-                onRefresh();
-              }
-            });
+            pushHistory(updateCommand('device', deviceId, undoBody, payload, onRefresh, direction => {
+              deviceEditSnapshotRef.current = direction === 'undo'
+                ? { ...beforeDevice, id: deviceId } : { ...beforeDevice, ...payload, id: deviceId };
+            }));
           } else if (!isEdit && deviceId) {
-            pushHistory({
-              label: 'create-device',
-              undo: async () => {
-                await fetch(`/api/devices/${deviceId}`, { method: 'DELETE' });
-                onRefresh();
-              },
-              redo: async () => {
-                await fetch('/api/devices', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(payload)
-                });
-                onRefresh();
-              }
-            });
+            pushHistory(assetCommand('device', deviceId, onRefresh));
           }
         }
         setFormError(null);
@@ -364,24 +321,10 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
       [device?.name, adminShellText(language, 'deviceHandlers.relatedCablesWillAlsoBeRemoved')].filter(Boolean).join('\n'),
       adminShellText(language, 'deviceHandlers.deleteDevice2'))) return;
     try {
-      const res = await fetch(`/api/devices/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        if (pushHistory) {
-          pushHistory({
-            label: 'delete-device',
-            undo: async () => { onRefresh(); },
-            redo: async () => {
-              await fetch(`/api/devices/${id}`, { method: 'DELETE' });
-              onRefresh();
-            }
-          });
-        }
-        setFormError(null);
-        onRefresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setFormError(data.error || 'Failed to delete device');
-      }
+      const token = await deleteAsset('device', id);
+      pushHistory?.(assetCommand('device', id, onRefresh, token));
+      setFormError(null);
+      onRefresh();
     } catch (err: any) {
       console.error(err);
       setFormError(err.message || 'Network error');

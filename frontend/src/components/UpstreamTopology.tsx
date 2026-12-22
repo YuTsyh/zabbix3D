@@ -12,7 +12,7 @@ import { CableIcon, LightningIcon } from './Icons';
 import { indexDeviceConnections, type ConnectionIndex, type DeviceConnectionRow } from '../lib/connectionIndex';
 import css from './dashboard/Telemetry.module.css';
 import ConnectionMap from './LazyConnectionMap';
-import styles from './DashboardView.module.css';
+import styles from './UpstreamTopology.module.css';
 
 interface UpstreamTopologyProps {
   deviceId: string;

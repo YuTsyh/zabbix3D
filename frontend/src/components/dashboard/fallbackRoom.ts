@@ -1,4 +1,4 @@
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import type { RackData } from '../Rack3D';
 
 export interface FallbackRoom {

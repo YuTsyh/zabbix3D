@@ -1,3 +1,4 @@
+import { requestJson, RequestError } from '../../api/client';
 import { numericFormat } from '../../i18n/format';
 import { monitoringText } from '../../i18n/monitoring';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
@@ -266,15 +267,17 @@ function HistoryBody({ queryId, log, hours, cache, outbound, device, item, lang,
     if (cached) return;
     const controller = new AbortController();
     let timeout = false;
-    const query = (key: string, metric?: string): Promise<Series | null> =>
-      fetch('/api/devices/' + encodeURIComponent(device) + '/history', {
-        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, hours, hostId, metric }),
-      }).then(r => {
-        if (r.status === 504) timeout = true;
-        if (!r.ok) return null;
-        return metric === 'networkTotal' ? r.json().then(totalHistory) : r.json();
-      }).catch(() => null);
+    const query = (key: string, metric?: string): Promise<Series | null> => {
+      const url = '/api/devices/' + encodeURIComponent(device) + '/history';
+      const options = { method: 'POST', signal: controller.signal, body: JSON.stringify({ key, hours, hostId, metric }) };
+      const result = metric === 'networkTotal'
+        ? requestJson<TotalHistory>(url, options).then(totalHistory)
+        : requestJson<Series>(url, options);
+      return result.catch(error => {
+        if (error instanceof RequestError && error.status === 504) timeout = true;
+        return null;
+      });
+    };
     const request: Promise<Data | null> = outbound
       ? Promise.all([query(item.key, 'netIn'), query(outbound.key, 'netOut')])
           .then(([a, b]) => combine(a, b, item.units, outbound.units))

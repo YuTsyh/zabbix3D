@@ -112,9 +112,9 @@
   },
   "lang": {
     "title": "Language",
-    "control": "Language control in the header",
+    "control": "Flag beside the title",
     "points": [
-      "Choose the interface language on the sign-in screen or in the header. On mobile, open Rooms and tools first.",
+      "Use the small flag at the top right of the sign-in card or next to the dashboard title. Extra language packs appear in a list. On mobile, open Rooms and tools first.",
       "Preference is stored locally."
     ]
   },
@@ -373,7 +373,8 @@
     "control": "Admin header ↩ / ↪",
     "points": [
       "Session-scoped (may clear on reload).",
-      "3D/slot drag and cabling steps can undo.",
+      "Undo 3D and slot moves, wiring and creation, edits or deletion of rooms, racks and devices.",
+      "Deleted assets and their cables are kept for up to 30 minutes. Reloads, restarts, history limits or layout changes may prevent recovery. Export a backup before bulk changes.",
       "Errors surface in an alert."
     ]
   },

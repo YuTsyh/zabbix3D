@@ -4,7 +4,7 @@ import MetricHistory from './MetricHistory';
 import { useState } from 'react';
 import { OrderDialog } from '../OrderDialog';
 import css from '../OrderDialog.module.css';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import { formatMetricDisplay } from './deviceMetricUtils';
 
 export interface KeysSearchModalProps {

@@ -12,7 +12,7 @@ const result = await build({
   build: {write:false, lib:{entry, formats:['es']}, rollupOptions:{ output:{codeSplitting:false} }},
 });
 const code = [result].flat()[0].output.find(f => f.isEntry).code;
-const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
+const browser = await chromium.launch({executablePath: process.env.TWIN_CHROMIUM_EXECUTABLE || undefined, args:['--enable-unsafe-swiftshader']});
 try {
   const page = await browser.newPage({viewport:{width:960,height:540}, reducedMotion:'reduce'});
   const errors = [];

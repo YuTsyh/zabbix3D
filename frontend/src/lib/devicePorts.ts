@@ -1,5 +1,5 @@
 import type { ConnectionIndex, DeviceConnectionRow } from './connectionIndex';
-import type { DeviceData } from '../components/Device3D';
+import type { DeviceData } from '../domain/device';
 import { computePortLocalOffsetWithTotal, parsePortLayout, portFaceLocalNormal } from './portLayout';
 
 type Model = DeviceData['assetModel'];

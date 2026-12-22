@@ -1,3 +1,4 @@
+import { useHostDirectory } from './admin/useHostDirectory';
 import { adminShellText } from '../i18n/adminShell';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
@@ -63,30 +64,8 @@ export default function AdminEditor({
   }, [newRoomRequest]);
   const activeTab = forceTab ?? currentTab;
   const [assetModels, setAssetModels] = useState<any[]>([]);
-  const [zabbixHosts, setZabbixHosts] = useState<any[]>([]);
-  const [hostState, setHostState] = useState<'loading' | 'error' | 'ready'>('loading');
-  const hostRequest = useRef<AbortController | null>(null);
-  const fetchZabbixHosts = async () => {
-    hostRequest.current?.abort();
-    const controller = new AbortController();
-    hostRequest.current = controller;
-    setHostState('loading');
-    try {
-      const res = await fetch('/api/zabbix/hosts', { signal: controller.signal });
-      if (!res.ok) throw new Error();
-      const { hosts, scope } = await res.json();
-      if (!Array.isArray(hosts)) throw new Error();
-      if (!controller.signal.aborted) {
-        setZabbixHosts(hosts.map((host: object) => ({ ...host, aliasScope: scope })));
-        setHostState('ready');
-      }
-    } catch {
-      if (!controller.signal.aborted) setHostState('error');
-    }
-  };
-
-  const [zabbixSearch, setZabbixSearch] = useState('');
-  const [selectedZabbixHostId, setSelectedZabbixHostId] = useState<string | null>(null);
+  const { zabbixHosts, setZabbixHosts, hostState, fetchZabbixHosts, zabbixSearch, setZabbixSearch,
+    selectedZabbixHostId, setSelectedZabbixHostId } = useHostDirectory(showAdmin, activeTab);
   const [selectedRackId, setSelectedRackId] = useState<string>('');
 
   // Form states
@@ -223,17 +202,7 @@ export default function AdminEditor({
       return;
     }
     void fetchAssetModels();
-    return () => {
-      hostRequest.current?.abort();
-      setZabbixHosts([]);
-      setHostState('loading');
-    };
   }, [showAdmin]);
-
-  // The directory can contain thousands of hosts. Other tabs do not need it.
-  useEffect(() => {
-    if (showAdmin && activeTab === 'zabbix') void fetchZabbixHosts();
-  }, [activeTab, showAdmin]);
 
   const allRacks = useMemo(() => {
     return rooms.flatMap(r => (r.racks || []).map((rack: any) => ({ ...rack, roomName: r.name })));

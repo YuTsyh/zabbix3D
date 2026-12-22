@@ -42,15 +42,6 @@
 .languageButton {
   align-self: flex-end;
   margin-block: -12px 4px;
-  color: var(--text-primary);
-  background: var(--surface-control);
-  border: 1px solid var(--stroke-control);
-  border-radius: 6px;
-  font: inherit;
-  font-size: .84rem;
-  min-width: 44px;
-  min-height: 44px;
-  cursor: pointer;
 }
 .loginCard :is(button, input):focus-visible {
   outline: 2px solid var(--accent);

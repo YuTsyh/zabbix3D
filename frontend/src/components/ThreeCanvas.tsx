@@ -1,10 +1,10 @@
-import { bodyOf } from '../../../backend/src/utils/kuai';
+import { useCableRoutes } from './scene/useCableRoutes';
 import { NameplateLayout } from './scene/NameplateLayout';
 import { SnackLayer } from './scene/KuaiBag';
 import { visibleSnacks } from './scene/snackMotion';
 import { SnackEditor, type SnackScene } from './scene/SnackEditor';
 import { useTheme } from '../context/ThemeContext';
-import { hasDuplexFace, listAllPorts, occupiedPorts, worldPort } from '../lib/devicePorts';
+import { hasDuplexFace, listAllPorts, occupiedPorts } from '../lib/devicePorts';
 import { PortBatch } from './scene/SocketPanel';
 import * as THREE from 'three';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -13,17 +13,13 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomWalls, TileMaterial } from './scene/RoomSurfaces';
 import Rack3D, { type RackData } from './Rack3D';
 import {
-  buildCableControlPoints,
   cableDisplayColor,
-  orderCableLanes,
-  roundCableCorners,
-  collectCableObstacles,
 } from '../utils';
 import { CableLine } from './scene/CableLine';
 import { PortMarker } from './scene/PortMarker';
 import { OrbitCameraBridge } from './scene/OrbitCameraBridge';
 import { FloorDeviceGroup } from './scene/FloorDeviceGroup';
-import type { DeviceData } from './Device3D';
+import type { DeviceData } from '../domain/device';
 import type { ThreeCanvasProps } from './scene/roomTypes';
 import { watchWebglLoss } from './scene/webglRecovery';
 import { acceptGestureDevicePick } from '../lib/selectionGesture';
@@ -102,6 +98,7 @@ function CanvasLifecycle({ sceneRef, recover }: {
 
 function ThreeCanvas({
   room,
+  geometryRoom = room,
   selectedDevice,
   onSelectDevice,
   selectedRackId,
@@ -129,7 +126,7 @@ function ThreeCanvas({
   const preview = useRef<THREE.Group|null>(null);
   const [editBag,setEditBag] = useState<string|null>(null);
   const projectBags = useRef<((camera:THREE.Camera)=>void)|null>(null);
-  const bags = useMemo(()=>visibleSnacks(room),[room]);
+  const bags = useMemo(()=>visibleSnacks(geometryRoom),[geometryRoom]);
   useEffect(()=>setEditBag(null),[room.id,!!snackRefresh]);
   /** Track pointer movement so orbit-drag does not clear selection. */
   // A finger can start a pan, pinch or orbit directly over a chassis.
@@ -244,19 +241,19 @@ function ThreeCanvas({
 
   // Aim at the installed cabinets even when they occupy one side of a large room.
   const center = useMemo((): [number, number, number] => {
-    const xs = room.racks.map(r => r.x);
-    const zs = room.racks.map(r => r.y);
+    const xs = geometryRoom.racks.map(r => r.x);
+    const zs = geometryRoom.racks.map(r => r.y);
     const midpoint = (values: number[], span: number) => values.length
       ? (Math.min(...values) + Math.max(...values)) / 2 : span / 2;
-    return [midpoint(xs, room.width), Math.min(1.35, (room.height || 3) * .37), midpoint(zs, room.depth)];
-  }, [room.racks, room.width, room.depth, room.height]);
+    return [midpoint(xs, geometryRoom.width), Math.min(1.35, (geometryRoom.height || 3) * .37), midpoint(zs, geometryRoom.depth)];
+  }, [geometryRoom.racks, geometryRoom.width, geometryRoom.depth, geometryRoom.height]);
   const cameraPosition = useMemo((): [number, number, number] => {
-    const radius = Math.max(0, ...room.racks.map(r => Math.hypot(r.x - center[0], r.y - center[2])));
-    const distance = room.racks.length ? Math.max(4.4, radius * 2.4 + 2.2)
-      : Math.max(3.5, Math.max(room.width, room.depth) * .7);
+    const radius = Math.max(0, ...geometryRoom.racks.map(r => Math.hypot(r.x - center[0], r.y - center[2])));
+    const distance = geometryRoom.racks.length ? Math.max(4.4, radius * 2.4 + 2.2)
+      : Math.max(3.5, Math.max(geometryRoom.width, geometryRoom.depth) * .7);
     const portrait = touchPan !== undefined && window.innerHeight > window.innerWidth;
-    const yaw = (room.racks[0]?.rotation || 0) * Math.PI / 180 - (portrait ? .12 : .43);
-    if (portrait && room.racks.length) {
+    const yaw = (geometryRoom.racks[0]?.rotation || 0) * Math.PI / 180 - (portrait ? .12 : .43);
+    if (portrait && geometryRoom.racks.length) {
       // Frame the installed row, with enough width for the outer cabinet faces.
       const scale = window.innerHeight / window.innerWidth;
       const depth = Math.max(4, (radius + .45) * scale * 2.25 + .55);
@@ -264,54 +261,11 @@ function ThreeCanvas({
     }
     return [center[0] + Math.sin(yaw) * distance, center[1] + distance * .34,
       center[2] + Math.cos(yaw) * distance];
-  }, [center, room.racks, room.width, room.depth, touchPan]);
-
-  const getPortWorldPosition = useMemo(() => {
-    const devices = new Map<string, { device: DeviceData; x: number; y: number; z: number; rotation: number }>();
-    for (const d of room.devices ?? []) {
-      devices.set(d.id, { device: d, x: d.x ?? 0, y: d.y ?? 0, z: d.z ?? 0, rotation: d.rotation ?? 0 });
-    }
-    for (const rack of room.racks) {
-      for (const d of rack.devices) {
-        devices.set(d.id, { device: d, x: rack.x, y: rack.y, z: 0, rotation: rack.rotation });
-      }
-    }
-    return (deviceId?: string, port?: string) => {
-      const origin = deviceId && devices.get(deviceId);
-      if (!origin || !port) return null;
-      const hit = worldPort(origin.device, port, origin);
-      return { ...hit, name: origin.device.name, position: new THREE.Vector3(hit.x, hit.y, hit.z) };
-    };
-  }, [room]);
+  }, [center, geometryRoom.racks, geometryRoom.width, geometryRoom.depth, touchPan]);
 
   const occupancy = useMemo(() => occupiedPorts(allConnections), [allConnections]);
   const selectedId = selectedDevice?.id;
-  // Build each route once per layout/selection change. Hover and pin only change paint.
-  const runs = useMemo(() => {
-    if (!selectedId || !deviceConnections.length) return [];
-    const obstacles = collectCableObstacles({
-      racks: room.racks,
-      devices: [...(room.devices ?? []), ...bags.map(bag => ({...bag,...bodyOf(bag)}))],
-    });
-    const endpoints = deviceConnections.flatMap(conn => {
-      const forward = conn.sourceDeviceId === selectedId;
-      const port = forward ? conn.sourcePort : conn.targetPort;
-      const peerPort = forward ? conn.targetPort : conn.sourcePort;
-      const start = getPortWorldPosition(selectedId, port);
-      const end = getPortWorldPosition(forward ? conn.targetDeviceId : conn.sourceDeviceId, peerPort);
-      if (!start || !end || !port || !peerPort || !conn.id) return [];
-      const power = [port, peerPort].some(p => p.startsWith('Outlet') || p.startsWith('Power Input'));
-      return [{ id: conn.id, start, end, power, reverse: power ? port.startsWith('Power Input') : !forward,
-        label: port + ' ↔ ' + end.name + ' · ' + peerPort }];
-    });
-    return orderCableLanes(endpoints).map(run => {
-      const { start, end, lane, count } = run;
-      const controls = buildCableControlPoints(start, end, lane, count, start.outward, end.outward, {
-        sourceBend: start.bend, targetBend: end.bend, obstacles,
-      });
-      return { ...run, points: roundCableCorners(controls).map(p => new THREE.Vector3(p.x, p.y, p.z)) };
-    });
-  }, [selectedId, deviceConnections, getPortWorldPosition, room, bags]);
+  const { runs, getPortWorldPosition } = useCableRoutes(geometryRoom, deviceConnections, selectedId, bags);
   const guideRun = guideWireId ? runs.find(run => run.id === guideWireId) : undefined;
   const focusedRun = runs.find(run => run.id === focusCableId);
 
@@ -424,7 +378,7 @@ function ThreeCanvas({
           sceneKey={room.id}
         />
 
-        <NameplateLayout room={room} moving={!orbitEnabled}>
+        <NameplateLayout room={geometryRoom} moving={!orbitEnabled}>
         <PortBatch ports={occupancy} moving={!orbitEnabled}>
           {room.racks.map((rack) => (
             <Rack3D

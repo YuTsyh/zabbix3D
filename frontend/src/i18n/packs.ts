@@ -1,20 +1,20 @@
 import { readPreference } from '../lib/preferences';
 
 export type Language = string;
-export type Pack = { id: Language; tag: string; name: string };
+export type Pack = { id: Language; tag: string; name: string; region?: string };
 export type Article = { title: string; control: string; points: string[] };
 type Bundle = Record<string, string>;
 
 // Only the small display names enter the initial chunk. English and Traditional
 // Chinese stay bundled with their features for the existing instant toggle.
-const manifests = import.meta.glob<{ name: string }>('./*/locale.json', { eager: true, import: 'default' });
+const manifests = import.meta.glob<{ name: string; region?: string }>('./*/locale.json', { eager: true, import: 'default' });
 const imports = import.meta.glob<Bundle | Record<string, Article>>(
   ['./*/*.json', '!./*/locale.json', '!./zh-TW/*.json', '!./en/*.json'], { import: 'default' },
 );
-export const packs: Pack[] = Object.entries(manifests).map(([path, { name }]) => {
+export const packs: Pack[] = Object.entries(manifests).map(([path, { name, region }]) => {
   const tag = path.split('/')[1];
   // Preserve saved preferences and deployed zh/en defaults.
-  return { id: tag === 'zh-TW' ? 'zh' : tag, name, tag };
+  return { id: tag === 'zh-TW' ? 'zh' : tag, name, tag, region };
 });
 
 export function resolveLanguage(value: string | null | undefined, available = packs) {

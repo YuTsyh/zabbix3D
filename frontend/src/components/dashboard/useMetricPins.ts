@@ -1,6 +1,6 @@
 import { monitoringText } from '../../i18n/monitoring';
 import { useEffect, useRef, useState } from 'react';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import { parsePinnedMetricKeys, MAX_KEY_LEN, MAX_PINNED_KEYS } from '../../utils/pinnedMetrics';
 import { readPreference, writePreference } from '../../lib/preferences';
 import { withDeadline } from '../../lib/request';

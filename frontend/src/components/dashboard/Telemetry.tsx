@@ -3,7 +3,7 @@ import {zoneLabel} from '../../lib/displayTime';
 import { ZabbixWeb, eventLink } from './viewLinks';
 import { useContext, useState } from 'react';
 import { taipeiTime } from '../../lib/operations';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import css from './Telemetry.module.css';
 
 export type Metrics = Partial<NonNullable<DeviceData['metrics']>>;

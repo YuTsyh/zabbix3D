@@ -11,7 +11,7 @@ import css from './Telemetry.module.css';
 import { reminderOptions, setReminderDays, useContractReminder } from '../../utils/contractReminder';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import styles from '../DashboardView.module.css';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import DeviceVMList from './DeviceVMList';
 import DeviceCablingPanel, { type PairingSource } from './DeviceCablingPanel';
 import UpstreamTopology from '../UpstreamTopology';

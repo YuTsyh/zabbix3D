@@ -48,6 +48,9 @@ export function mergeDeviceMetrics(fromRooms: unknown, prev: unknown): unknown {
   }
   const next = fromRooms as Record<string, unknown>;
   const old = prev as Record<string, unknown>;
+  // A poll that started before selection can contain only the summary.
+  // Keep the separately loaded details until the next selected-host response.
+  if (next.summaryOnly && !old.summaryOnly) return prev;
   return {
     ...next,
     itemsSkipped: next.itemsSkipped ?? old.itemsSkipped,
@@ -76,7 +79,9 @@ export function mergeSelectedDeviceFromRooms<D extends IdDevice>(
     || devicesStatus[fromRooms.id]
     || (prev.status as string | undefined)
     || 'UNKNOWN';
-  const metrics = mergeDeviceMetrics(fromRooms.metrics, prev.metrics);
+  const sameBinding = ('zabbixHostId' in fromRooms ? fromRooms.zabbixHostId : null)
+    === ('zabbixHostId' in prev ? prev.zabbixHostId : null);
+  const metrics = mergeDeviceMetrics(fromRooms.metrics, sameBinding ? prev.metrics : undefined);
   return {
     ...fromRooms,
     status,

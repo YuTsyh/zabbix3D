@@ -1,3 +1,4 @@
+import { assetCommand, deleteAsset, updateCommand } from '../../api/assets';
 import { adminShellText } from '../../i18n/adminShell';
 import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, SetStateAction } from 'react';
@@ -69,41 +70,9 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
               depth: beforeRoom.depth,
               height: beforeRoom.height
             };
-            pushHistory({
-              label: 'update-room',
-              undo: async () => {
-                await fetch(`/api/rooms/${roomId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(undoBody)
-                });
-                onRefresh();
-              },
-              redo: async () => {
-                await fetch(`/api/rooms/${roomId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(body)
-                });
-                onRefresh();
-              }
-            });
+            pushHistory(updateCommand('room', roomId, undoBody, body, onRefresh));
           } else if (!isEdit && roomId) {
-            pushHistory({
-              label: 'create-room',
-              undo: async () => {
-                await fetch(`/api/rooms/${roomId}`, { method: 'DELETE' });
-                onRefresh();
-              },
-              redo: async () => {
-                await fetch('/api/rooms', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(body)
-                });
-                onRefresh();
-              }
-            });
+            pushHistory(assetCommand('room', roomId, onRefresh));
           }
         }
         setRoomForm({ name: '', width: '10', depth: '8', height: '3' });
@@ -137,40 +106,10 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
       [room?.name, adminShellText(language, 'roomRackHandlers.allRacksDevicesAndRelatedCablesWill')].filter(Boolean).join('\n'),
       adminShellText(language, 'roomRackHandlers.deleteRoom2'))) return;
     try {
-      const res = await fetch(`/api/rooms/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        if (room && pushHistory) {
-          const recreateBody = {
-            name: room.name,
-            width: room.width,
-            depth: room.depth,
-            height: room.height
-          };
-          pushHistory({
-            label: 'delete-room',
-            undo: async () => {
-              // Re-create empty room shell (racks/devices not restored — safer than full replace)
-              await fetch('/api/rooms', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(recreateBody)
-              });
-              onRefresh();
-            },
-            redo: async () => {
-              const list = await fetch('/api/rooms').then(r => r.json()).catch(() => []);
-              const match = (Array.isArray(list) ? list : []).find((r: any) => r.name === room.name);
-              if (match?.id) await fetch(`/api/rooms/${match.id}`, { method: 'DELETE' });
-              onRefresh();
-            }
-          });
-        }
-        setFormError(null);
-        onRefresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setFormError(data.error || 'Failed to delete room');
-      }
+      const token = await deleteAsset('room', id);
+      pushHistory?.(assetCommand('room', id, onRefresh, token));
+      setFormError(null);
+      onRefresh();
     } catch (err: any) {
       console.error(err);
       setFormError(err.message || 'Network error');
@@ -215,41 +154,9 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
               heightU: beforeRack.heightU,
               rotation: beforeRack.rotation
             };
-            pushHistory({
-              label: 'update-rack',
-              undo: async () => {
-                await fetch(`/api/racks/${rackId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(undoBody)
-                });
-                onRefresh();
-              },
-              redo: async () => {
-                await fetch(`/api/racks/${rackId}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(body)
-                });
-                onRefresh();
-              }
-            });
+            pushHistory(updateCommand('rack', rackId, undoBody, body, onRefresh));
           } else if (!isEdit && rackId) {
-            pushHistory({
-              label: 'create-rack',
-              undo: async () => {
-                await fetch(`/api/racks/${rackId}`, { method: 'DELETE' });
-                onRefresh();
-              },
-              redo: async () => {
-                await fetch('/api/racks', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(body)
-                });
-                onRefresh();
-              }
-            });
+            pushHistory(assetCommand('rack', rackId, onRefresh));
           }
         }
         setRackForm({ roomId: '', name: '', x: '0', y: '0', heightU: '42', rotation: '0' });
@@ -285,39 +192,10 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
       [rack?.name, adminShellText(language, 'roomRackHandlers.allDevicesInTheRackAndTheir')].filter(Boolean).join('\n'),
       adminShellText(language, 'roomRackHandlers.deleteRack2'))) return;
     try {
-      const res = await fetch(`/api/racks/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        if (rack && pushHistory) {
-          const body = {
-            roomId: rack.roomId,
-            name: rack.name,
-            x: rack.x,
-            y: rack.y,
-            heightU: rack.heightU,
-            rotation: rack.rotation
-          };
-          pushHistory({
-            label: 'delete-rack',
-            undo: async () => {
-              await fetch('/api/racks', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-              });
-              onRefresh();
-            },
-            redo: async () => {
-              // Best-effort redo of delete-rack is skipped (id may change after recreate)
-              onRefresh();
-            }
-          });
-        }
-        setFormError(null);
-        onRefresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setFormError(data.error || 'Failed to delete rack');
-      }
+      const token = await deleteAsset('rack', id);
+      pushHistory?.(assetCommand('rack', id, onRefresh, token));
+      setFormError(null);
+      onRefresh();
     } catch (err: any) {
       console.error(err);
       setFormError(err.message || 'Network error');

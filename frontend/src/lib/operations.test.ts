@@ -1,7 +1,7 @@
 import { fitRoom } from '../components/scene/cameraTypes';
 import { expect, test } from 'vitest';
 import { syncClock, buildOperations, deviceView, handoverText, searchOperations, monitoringGaps } from './operations';
-import type { DeviceData } from '../components/Device3D';
+import type { DeviceData } from '../domain/device';
 import type { RoomData } from '../components/scene/roomTypes';
 
 const day = Date.parse('2026-12-14') / 86400000;

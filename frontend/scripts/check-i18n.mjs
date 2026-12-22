@@ -91,7 +91,8 @@ for (const { name: lang } of folders) {
   assert(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(lang) && lang !== 'zh'
     && Intl.getCanonicalLocales(lang)[0] === lang, lang + ': use a canonical locale tag, e.g. ja or pt-BR');
   const manifest = read(lang, 'locale.json');
-  assert.deepEqual(keys(manifest), ['name'], lang + ': expected a locale name');
+  assert(keys(manifest).every(k => k === 'name' || k === 'region'), lang + ': unexpected locale field');
+  assert(manifest.region === undefined || /^[A-Z]{2}$/.test(manifest.region), lang + ': expected a two-letter region');
   assert(typeof manifest.name === 'string' && manifest.name.trim(), lang + ': missing name');
   if (lang === 'en' || lang === 'zh-TW') continue;
   const pluralRules = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;

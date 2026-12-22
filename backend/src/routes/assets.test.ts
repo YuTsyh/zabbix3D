@@ -60,6 +60,54 @@ test('Asset REST APIs', async (t) => {
     viewerCookie = await loginAs(app, 'viewer');
   });
 
+  await t.test('Dashboard polls reuse layout, respect 304 and still expose the legacy rooms array', async () => {
+    const read = (query = '', etag = '') => app.inject({ url: '/api/rooms' + query,
+      headers: { cookie: viewerCookie, ...(etag ? { 'if-none-match': etag } : {}) } });
+    const old = (await read()).json();
+    assert.ok(Array.isArray(old));
+    const result = await read('?view=dashboard');
+    const first = result.json();
+    assert.ok(first.layoutVersion);
+    assert.deepEqual(first.rooms.map((room: any) => room.id), old.map(room => room.id));
+    const delta = (await read('?view=dashboard&layout=' + first.layoutVersion)).json();
+    assert.equal(delta.rooms, undefined);
+    assert.ok(Array.isArray(delta.telemetry));
+    assert.equal((await read('?view=dashboard', result.headers.etag)).statusCode, 304);
+    assert.equal((await read('', result.headers.etag)).statusCode, 200);
+  });
+
+  await t.test('Undo restores the original rack, device and wire exactly once, scoped to its administrator', async () => {
+    const room = await prisma.room.create({ data: { name: 'Recovery', width: 6, depth: 4, height: 3 } });
+    const rack = await prisma.rack.create({ data: { name: 'R1', roomId: room.id, x: 1, y: 1, heightU: 42 } });
+    const model = await prisma.assetModel.create({ data: { name: 'Restore test', heightU: 1, type: 'SERVER' } });
+    const src = await prisma.device.create({ data: { rackId: rack.id, uPosition: 1, assetModelId: model.id, name: 'Unit', notes: 'Keep me' } });
+    const dst = await prisma.device.create({ data: { roomId: room.id, assetModelId: model.id, name: 'Peer' } });
+    const wire = await prisma.deviceConnection.create({ data: { sourceDeviceId: src.id, sourcePort: 'A', targetDeviceId: dst.id, targetPort: 'B' } });
+    const remove = () => app.inject({ method: 'DELETE', url: '/api/racks/' + rack.id,
+      headers: { cookie: adminCookie, 'x-asset-history': 'capture' } });
+    const undo = (token: string, cookie = adminCookie) => app.inject({ method: 'POST', url: '/api/assets/restore',
+      headers: { cookie }, payload: { token } });
+    try {
+      const token = (await remove()).json().undoToken;
+      assert.ok(token);
+      assert.equal((await undo(token, viewerCookie)).statusCode, 403);
+      assert.equal((await undo(token)).statusCode, 200);
+      assert.equal((await undo(token)).statusCode, 409);
+      const list = await app.inject({ url: '/api/rooms', headers: { cookie: viewerCookie } });
+      const unit = list.json().find((r: any) => r.id === room.id).racks[0].devices[0];
+      assert.equal(unit.id, src.id);
+      assert.equal(unit.notes, 'Keep me');
+      const links = await app.inject({ url: '/api/device-connections', headers: { cookie: adminCookie } });
+      assert.ok(links.json().some((link: any) => link.id === wire.id));
+      const stale = (await remove()).json().undoToken;
+      await prisma.device.update({ where: { id: dst.id }, data: { name: 'New edit' } });
+      assert.equal((await undo(stale)).statusCode, 409);
+    } finally {
+      await prisma.room.delete({ where: { id: room.id } });
+      await prisma.assetModel.delete({ where: { id: model.id } });
+    }
+  });
+
   await t.test('Full cable graph validators ignore unrelated writes but reflect authoritatively changed connections', async () => {
     const room = await prisma.room.create({ data: { name: 'Cable graph', width: 5, depth: 5, height: 3 } });
     const model = await prisma.assetModel.create({ data: { name: 'Cable graph', heightU: 1, type: 'SERVER' } });

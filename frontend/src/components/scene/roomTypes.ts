@@ -1,6 +1,6 @@
 import type { Wire } from '../../lib/devicePorts';
 import type { RackData } from '../Rack3D';
-import type { DeviceData, DeviceTransformPatch } from '../Device3D';
+import type { DeviceData, DeviceTransformPatch } from '../../domain/device';
 import type { CameraViewState, CameraRequest } from './cameraTypes';
 
 export interface RoomData {
@@ -16,6 +16,7 @@ export interface RoomData {
 
 export interface ThreeCanvasProps {
   room: RoomData;
+  geometryRoom?: RoomData;
   selectedDevice: DeviceData | null;
   selectedRackId?: string;
   onSelectRack?: (id: string) => void;

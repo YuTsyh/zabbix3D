@@ -3,7 +3,7 @@ import { plugMatrices } from '../components/scene/SocketPanel';
 import { expect, test } from 'vitest';
 import { deviceDimensions, devicePort, hasDuplexFace, occupiedPorts, socketCenter, worldPort } from './devicePorts';
 import { buildCableControlPoints } from './cableGeometry';
-import type { DeviceData } from '../components/Device3D';
+import type { DeviceData } from '../domain/device';
 
 const bank: DeviceData = {
   id: 'bank', name: 'Duplex', uPosition: null, x: 1.5, y: 2, z: .21,

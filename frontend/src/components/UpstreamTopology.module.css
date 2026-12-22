@@ -1,0 +1,128 @@
+/* Upstream topology */
+.topoPanel {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(0, 240, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.03);
+}
+
+.topoSelf {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+}
+
+.topoSelfLabel {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.topoSection {
+  margin-bottom: 10px;
+}
+
+.topoSectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.topoHint {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.topoEmpty {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  padding: 6px 0;
+}
+
+.topoChains {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.topoChain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.topoHopWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topoArrow {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.topoNode {
+  appearance: none;
+  text-align: left;
+  background: var(--surface-inset);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 4px;
+  padding: 5px 8px;
+  cursor: pointer;
+  color: var(--text-primary);
+  max-width: 160px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.topoNode:hover {
+  border-color: var(--color-neon);
+  background: rgba(0, 240, 255, 0.1);
+}
+
+.topoNodeName {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topoNodeMeta {
+  display: block;
+  font-size: 0.58rem;
+  color: var(--color-neon);
+  font-family: var(--font-mono);
+}
+
+.topoNodePorts {
+  display: block;
+  font-size: 0.58rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+
+.topoLegend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.6rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}

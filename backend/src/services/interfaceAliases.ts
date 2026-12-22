@@ -18,7 +18,7 @@ const hostPattern = /^(?:\d{1,20}|demo:[a-zA-Z0-9_-]{1,80})$/;
 const digest = (value: string) => createHash('sha256').update(value).digest('base64url');
 const encode = (value: string) => Buffer.from(value, 'utf8').toString('base64url');
 const decode = (value: string) => Buffer.from(value, 'base64url').toString('utf8');
-const devicePrefix = (device: string) => aliasPrefix + encode(device) + '.';
+export const devicePrefix = (device: string) => aliasPrefix + encode(device) + '.';
 const settingKey = (device: string, host: string, scope: string) => devicePrefix(device) + encode(host) + '.' + scope;
 const noAliases = () => ({ aliases: {}, interfaceIds: {}, editable: false });
 

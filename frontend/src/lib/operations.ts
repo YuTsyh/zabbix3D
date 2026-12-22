@@ -2,7 +2,7 @@ import { dashboardText } from '../i18n/dashboard';
 import {displayTime,zoneLabel} from './displayTime';
 export {displayTime as taipeiTime} from './displayTime';
 import type { CameraViewState } from '../components/scene/cameraTypes';
-import type { DeviceData } from '../components/Device3D';
+import type { DeviceData } from '../domain/device';
 import type { RackData } from '../components/Rack3D';
 import type { RoomData } from '../components/scene/roomTypes';
 import { remainingContractDays } from '../utils/contractReminder';

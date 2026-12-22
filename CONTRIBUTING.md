@@ -114,3 +114,13 @@ npm test --prefix frontend
 Rebuild after adding or removing a pack. Verify both language controls, reload, open Help and run a tour. Check a missing translation in English. Submit only your pack folder in a translation PR. CI checks duplicate keys, unsupported files, placeholders, plural forms and article structure.
 
 When adding a feature, define keys in both built-in catalogs first. Import the typed translator for the feature and pass the active locale explicitly. Use `monitoringText(language, 'contract.upcoming', { count: days })` for dynamic copy, or `toursText.message(key)` for a label evaluated later. Keep navigation, permission rules and stored article IDs independent of translated text.
+
+## Inventory and monitoring
+
+The dashboard requests `/api/rooms?view=dashboard`. It keeps the static room layout by version and sends the last version on subsequent polls. A response can omit the layout only when the version matches. The telemetry overlay retains alert, search and device summaries. The selected device loads full metrics separately and is included in subsequent updates. The original rooms endpoint still returns a full array for existing clients.
+
+Test a telemetry-only refresh, a layout change, rapid selection and an expired session when modifying this path. Geometry calculations must depend on layout, selection and cables. Keep live status and hover feedback separate.
+
+Administrative delete commands use a server-held snapshot of affected assets, cables and interface aliases. Restore requires the original administrator and an unchanged inventory. History is session-scoped and bounded to 30 minutes, 100 entries and 32 MiB per server process. A restart discards it. Export a backup before bulk changes.
+
+Language packs can specify a two-letter uppercase `region` in `locale.json` for the small flag control. The two built-in languages have a direct toggle. Extra packs use a native selector with the full language names.

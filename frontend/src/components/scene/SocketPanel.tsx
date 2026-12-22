@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Matrix4, Vector3, type Group, type InstancedMesh } from 'three';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 import { deviceDimensions, devicePort, socketCenter, socketPairs } from '../../lib/devicePorts';
 import { texture } from './RoomSurfaces';
 import { useHardware, type Hardware } from './hardware';

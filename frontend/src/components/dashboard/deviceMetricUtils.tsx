@@ -1,7 +1,7 @@
 import type { CommonTranslator } from '../../context/LanguageContext';
 import type { ReactElement } from 'react';
 import styles from '../DashboardView.module.css';
-import type { DeviceData } from '../Device3D';
+import type { DeviceData } from '../../domain/device';
 
 export function getStatusBadgeClass(status: string): string {
   switch (status) {

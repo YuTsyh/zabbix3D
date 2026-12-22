@@ -1,4 +1,8 @@
-import LanguageSwitcher from './LanguageSwitcher';
+import { DashboardHeader } from './dashboard/DashboardHeader';
+import { loadDeviceStatus } from '../api/inventory';
+import { useInventory } from '../hooks/useInventory';
+import { useMonitoringSync } from '../hooks/useMonitoringSync';
+import { usePreviewDevice } from '../hooks/usePreviewDevice';
 import { commonText } from '../i18n/common';
 import { dashboardText } from '../i18n/dashboard';
 import { useMobileRoom, RoomTools, SheetHandle, CameraPad } from './dashboard/MobileRoom';
@@ -6,25 +10,21 @@ import { RackInsights } from './dashboard/RackInsights';
 import { rackView } from './dashboard/capacity';
 import ConnectionMap from './LazyConnectionMap';
 import { buildDeviceNameIndex } from '../lib/topology';
-import { applyFontScale, readFontScale } from '../lib/preferences';
 import { withDeadline } from '../lib/request';
 import {ViewTools} from './dashboard/ViewTools';
 import {ActiveAlerts,ZabbixWeb,useViewLinks} from './dashboard/viewLinks';
 import { useMetricPins, withConfirmedPins, type PinReceipt } from './dashboard/useMetricPins';
 import { flushSync } from 'react-dom';
-import { PendantLamp } from './PendantLamp';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
-import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
+import { useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
-import accountCss from './Accounts.module.css';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './DashboardView.module.css';
 import ThreeCanvas, { type CameraViewState } from './ThreeCanvas';
-import type { DeviceData, DeviceTransformPatch } from './Device3D';
-import { AccountsIcon, AdminIcon, BookIcon, FontScaleIcon, LogoutIcon } from './Icons';
+import type { DeviceData, DeviceTransformPatch } from '../domain/device';
 import type { RoomData as Room } from './scene/roomTypes';
 import AdminEditor from './AdminEditor';
 import DeviceInfoPanel from './dashboard/DeviceInfoPanel';
@@ -38,20 +38,17 @@ import SpotlightOverlay from './guide/SpotlightOverlay';
 import CableWalkthrough, { type CableStage } from './guide/CableWalkthrough';
 import { chooseCableExample, type CableExample } from './guide/cableExample';
 import {
-  SPOTLIGHT_TOURS,
   hasSpotlightTour,
   tourAdminTab,
   tourNeedsAdmin,
-  tourNeedsDevice,
   deviceFace, firstFreeSlot, type SpotlightStep,
   type SpotlightTourId,
 } from './guide/spotlightTypes';
-import { isPowerOutletPort } from '../lib/cableGeometry';
+import { planTour } from './guide/planTour';
 import { useLayoutHistory } from '../hooks/useLayoutHistory';
 import { useDeviceConnections } from '../hooks/useDeviceConnections';
 import {
   IN_MEMORY_FALLBACK_ROOM,
-  FALLBACK_STATUS_MAP,
 } from './dashboard/fallbackRoom';
 import { parsePinnedMetricKeys } from '../utils/pinnedMetrics';
 import {
@@ -59,7 +56,6 @@ import {
   mergeSelectedDeviceFromRooms,
 } from '../lib/selectionSync';
 
-const Accounts = lazy(() => import('./Accounts').then(m => ({ default: m.Accounts })));
 const UserGuide = lazy(() => import('./UserGuide'));
 
 interface DashboardViewProps {
@@ -70,13 +66,21 @@ interface DashboardViewProps {
 }
 
 export default function DashboardView({ user }: DashboardViewProps) {
-  const { logout, expireSession, error: authError } = useAuth();
+  const { logout, error: authError } = useAuth();
   const { t, language } = useLanguage();
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
-  const [selectedRackId, setSelectedRackId] = useState<string>();
   const [selectedDevice, setSelectedDevice] = useState<DeviceData | null>(null);
-  const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
+  /** Ignore stale /status responses when user clicks devices quickly */
+  const selectStatusReqRef = useRef(0);
+  const selectedDeviceIdRef = useRef<string | null>(null);
+  selectedDeviceIdRef.current = selectedDevice?.id ?? null;
+  const { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError,
+    isFallback, readRooms, fetchDashboardData, reconnect, showDemo } = useInventory(selectedDeviceIdRef);
+  const { zabbixSyncStatus, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged } =
+    useMonitoringSync(isFallback, user.role === 'ADMIN', fetchDashboardData);
+  const [roomId, selectRoom] = useState<string>();
+  const selectedRoom = rooms.find(r => r.id === roomId) ?? rooms[0] ?? null;
+  const setSelectedRoom = useCallback((room: Room | null) => selectRoom(room?.id), []);
+  const [selectedRackId, setSelectedRackId] = useState<string>();
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('priority');
   const [cameraRequest, setCameraRequest] = useState<CameraRequest>();
   const mobile = useMobileRoom();
@@ -86,9 +90,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const queueFocusRequest = useRef<'device' | 'queue' | 'locate' | null>(null);
   const { day, days } = useContractReminder(null);
   const operations = useMemo(() => buildOperations(rooms, day, days, devicesStatus), [rooms, day, days, devicesStatus]);
-  const [loading, setLoading] = useState(true);
   const [newRoomRequest, setNewRoomRequest] = useState(0);
-  const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const adminTransition = useRef<ViewTransition | null>(null);
   const toggleAdmin = () => {
@@ -111,7 +113,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
     transition.finished.then(finish, finish);
   };
 
-  const [isFallback, setIsFallback] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMapId, setSearchMapId] = useState<string>();
   const searchMapNames = useMemo(() => searchMapId ? buildDeviceNameIndex(rooms) : new Map(), [searchMapId, rooms]);
@@ -121,7 +122,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [pointerDevice, setHoveredDevice] = useState<DeviceData | null>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   const hoverTransform = useRef('');
-  const [syncingZabbix, setSyncingZabbix] = useState(false);
   const [historyKey, setHistoryKey] = useState<string>();
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [keysSearchQuery, setKeysSearchQuery] = useState('');
@@ -149,7 +149,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
   } | null>(null);
   const tour = guide?.notice ? undefined : guide?.id;
   const stage = guide?.index ?? 0;
-  const example = guide?.deviceId ? operations.byId.get(guide.deviceId) : undefined;
+  const exampleRow = guide?.deviceId ? operations.byId.get(guide.deviceId) : undefined;
+  const example = usePreviewDevice(exampleRow, !isFallback && !!tour);
   const sceneTour = tour === 'select' || tour === 'hover' || tour === 'drag3d';
   const previewSearch = tour === 'search' && stage < 2;
   const previewKeys = (tour === 'panelKeys' || tour === 'panelPinned') && stage > 0;
@@ -166,15 +167,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const viewDevice = practice?.full ? lessonRow?.device ?? null : previewQueue ? null : pendingSelection ? selectedDevice : preview?.device ?? selectedDevice;
   const viewRoom = lessonRow?.room ?? (previewSearch ? selectedRoom : preview?.room ?? selectedRoom);
   const viewPin = cableTour ? (cableTour.stage === 'trace' ? cableTour.sample.id : null) : pinnedCableId;
-  const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [zabbixSyncStatus, setZabbixSyncStatus] = useState<{
-    sites?: {name:string;url:string}[]; web?: string; configured?: boolean;
-    intervalSec?: number;
-    clockOffset?: number;
-    lastError: string | null;
-    lastSuccessAt: string | null;
-  } | null>(null);
 
   const cameraStateRef = useRef<CameraViewState | null>(null);
   useEffect(() => {
@@ -185,88 +177,22 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
 
-  /** Ignore stale /status responses when user clicks devices quickly */
-  const selectStatusReqRef = useRef(0);
-  const selectedDeviceIdRef = useRef<string | null>(null);
-  selectedDeviceIdRef.current = selectedDevice?.id ?? null;
 
-  const roomsVersion = useRef<string | null>(null);
-  const loadSequence = useRef(0);
-  const activeLoad = useRef<AbortController | null>(null);
+  const statusRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => statusRequest.current?.abort(), []);
 
   const loadInMemoryFallback = useCallback(() => {
-    loadSequence.current++;
-    activeLoad.current?.abort();
-    roomsVersion.current = null;
+    showDemo();
     setShowAdmin(false);
     setPairingSource(null);
     setSelectedRackId(undefined);
     setSelectedDevice(null);
     setSearchQuery('');
     selectStatusReqRef.current++;
-    setRooms([IN_MEMORY_FALLBACK_ROOM]);
     setSelectedRoom(IN_MEMORY_FALLBACK_ROOM);
     setQueueFilter('priority');
-    setDevicesStatus(FALLBACK_STATUS_MAP);
-    setIsFallback(true);
-  }, []);
+  }, [showDemo, setSelectedRoom]);
 
-  const readRooms = useCallback(async (): Promise<'ok' | 'superseded' | 'failed'> => {
-    const sequence = ++loadSequence.current;
-    activeLoad.current?.abort();
-    const controller = new AbortController();
-    activeLoad.current = controller;
-    try {
-      const settingsRevision = currentReminderRevision();
-      const version = roomsVersion.current;
-      const { roomsRes, assembledRooms } = await withDeadline(async signal => {
-        const roomsRes = await fetch('/api/rooms', {
-          signal, cache: 'no-store',
-          headers: version ? { 'If-None-Match': version } : {}
-        });
-        const assembledRooms: Room[] | null = roomsRes.ok ? await roomsRes.json() : null;
-        return { roomsRes, assembledRooms };
-      }, controller);
-      if (sequence !== loadSequence.current) return 'superseded';
-      if (roomsRes.status === 401) { expireSession(); return 'superseded'; }
-      if (roomsRes.status === 304) {
-        setLoadError(null);
-        return 'ok';
-      }
-      if (!roomsRes.ok) throw new Error('Failed to fetch rooms');
-      if (!Array.isArray(assembledRooms)) throw new Error('Invalid rooms');
-      const statusMap: Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'> = {};
-      const countDevice = (device: DeviceData) => {
-        if (!device?.id || !device.assetModel || typeof device.name !== 'string') throw new Error('Invalid device');
-        const status = device.status;
-        statusMap[device.id] = status || 'UNKNOWN';
-      };
-      for (const room of assembledRooms) {
-        if (!room?.id || !Array.isArray(room.racks)) throw new Error('Invalid room');
-        room.racks.forEach(rack => rack.devices.forEach(countDevice));
-        room.devices?.forEach(countDevice);
-      }
-      acceptReminderDays(Number(roomsRes.headers.get('X-Contract-Reminder-Days')), settingsRevision);
-      roomsVersion.current = roomsRes.headers.get('etag');
-      setRooms(assembledRooms);
-      setDevicesStatus(statusMap);
-      setIsFallback(false);
-      setLoadError(null);
-      return 'ok';
-    } catch (err) {
-      if (sequence !== loadSequence.current) return 'superseded';
-      console.error('Failed to load datacenter dashboard data', err);
-      setLoadError(dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection'));
-      return 'failed';
-    } finally {
-      if (sequence === loadSequence.current) {
-        activeLoad.current = null;
-        setLoading(false);
-      }
-    }
-  }, [language, expireSession]);
-
-  const fetchDashboardData = useCallback(async () => { await readRooms(); }, [readRooms]);
   const layoutHistory = useLayoutHistory(fetchDashboardData);
   const {
     allConnections,
@@ -343,8 +269,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
     if (isFallback) return;
     const reqId = ++selectStatusReqRef.current;
-    void fetch(`/api/devices/${foundDev.id}/status`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    statusRequest.current?.abort();
+    const controller = new AbortController();
+    statusRequest.current = controller;
+    void withDeadline(signal => loadDeviceStatus(foundDev.id, signal), controller)
       .then((sRes) => {
         if (selectStatusReqRef.current !== reqId) return;
         if (selectedDeviceIdRef.current !== deviceId) return;
@@ -356,9 +284,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
             metrics: sRes.metrics ?? prev.metrics,
           };
         });
-        if (sRes.status) {
+        const freshStatus = sRes.status;
+        if (freshStatus) {
           setDevicesStatus((prev) =>
-            prev[deviceId] === sRes.status ? prev : { ...prev, [deviceId]: sRes.status }
+            prev[deviceId] === freshStatus ? prev : { ...prev, [deviceId]: freshStatus }
           );
         }
       })
@@ -367,132 +296,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
       });
   }, [devicesStatus, selectedRoom?.id, isFallback, operations.byId, defaultInspectionRoute, reveal]);
 
-  const [syncComplete, setSyncComplete] = useState(false);
-  // Cancel stale status reads when an administrator starts a manual sync.
-  const syncPoll = useRef<AbortController | null>(null);
-  const manualSync = useRef(false);
-  useEffect(() => {
-    if (!syncComplete) return;
-    const timer = window.setTimeout(() => setSyncComplete(false), 4000);
-    return () => window.clearTimeout(timer);
-  }, [syncComplete]);
-
-  const handleForceZabbixSync = async () => {
-    if (syncingZabbix || isFallback || user.role !== 'ADMIN') return;
-    setSyncComplete(false);
-    manualSync.current = true;
-    syncPoll.current?.abort();
-    setSyncingZabbix(true);
-    try {
-      const res = await fetch('/api/sync/zabbix', { method: 'POST' });
-      if (res.status === 401) return expireSession();
-      const data = await res.json();
-      if (!res.ok || !data.sync?.ok) throw new Error('Sync failed');
-      const clockOffset = data.sync.serverTime - Date.now();
-      setZabbixSyncStatus(prev => ({ ...prev, clockOffset, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
-      setSyncComplete(true);
-      await fetchDashboardData();
-    } catch {
-      setZabbixSyncStatus(prev => ({
-        ...prev, lastError: 'failed',
-        lastSuccessAt: prev?.lastSuccessAt ?? null,
-      }));
-    } finally {
-      manualSync.current = false;
-      setSyncingZabbix(false);
-    }
-  };
-
-  const updateFallbackMetrics = () => {
-    setRooms(prevRooms => prevRooms.map(room => ({
-      ...room,
-      racks: room.racks.map(rack => ({
-        ...rack,
-        devices: rack.devices.map(device => {
-          if (!device.metrics) return device;
-          const cpuDelta = Math.floor(Math.random() * 7) - 3;
-          const memDelta = Math.floor(Math.random() * 5) - 2;
-          const newCpu = Math.max(5, Math.min(100, (device.metrics.cpu || 0) + cpuDelta));
-          const newMem = Math.max(10, Math.min(100, (device.metrics.memory || 0) + memDelta));
-          return {
-            ...device,
-            metrics: { ...device.metrics, cpu: newCpu, memory: newMem }
-          };
-        })
-      }))
-    })));
-  };
-
-  useEffect(() => {
-    if (isFallback) {
-      const interval = setInterval(updateFallbackMetrics, 10000);
-      return () => clearInterval(interval);
-    }
-    let stopped = false;
-    let pending = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      clearTimeout(timer);
-      if (document.hidden || pending) return;
-      pending = true;
-      try { await fetchDashboardData(); }
-      finally {
-        pending = false;
-        if (!stopped && !document.hidden) timer = setTimeout(poll, 10000);
-      }
-    };
-    const cancel = () => {
-      loadSequence.current++;
-      activeLoad.current?.abort();
-      clearTimeout(timer);
-    };
-    document.addEventListener('visibilitychange', poll);
-    window.addEventListener('pagehide', cancel);
-    void poll();
-    return () => {
-      stopped = true;
-      cancel();
-      window.removeEventListener('pagehide', cancel);
-      document.removeEventListener('visibilitychange', poll);
-    };
-  }, [isFallback, fetchDashboardData]);
-
-  useEffect(() => {
-    if (isFallback) return;
-    const pollSync = async () => {
-      if (document.hidden || manualSync.current) return;
-      syncPoll.current?.abort();
-      const controller = new AbortController();
-      syncPoll.current = controller;
-      const { signal } = controller;
-      try {
-        const res = await fetch('/api/sync/zabbix/status', { signal });
-        if (signal.aborted) return;
-        if (res.status === 401) return expireSession();
-        if (!res.ok) throw new Error('Status unavailable');
-        const data = await res.json();
-        if (signal.aborted) return;
-        setZabbixSyncStatus({
-          sites:data.sites, web: data.web, configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
-          lastError: data.lastError ?? null,
-          lastSuccessAt: data.lastSuccessAt ?? null,
-        });
-      } catch {
-        if (!signal.aborted) setZabbixSyncStatus(prev => ({
-          ...prev, lastError: 'unavailable',
-          lastSuccessAt: prev?.lastSuccessAt ?? null,
-        }));
-      }
-    };
-    void pollSync();
-    const interval = setInterval(() => { void pollSync(); }, 30000);
-    document.addEventListener('visibilitychange', pollSync);
-    return () => {
-      document.removeEventListener('visibilitychange', pollSync);
-      syncPoll.current?.abort();
-      clearInterval(interval);
-    };
-  }, [expireSession, isFallback]);
 
   /**
    * When rooms poll refreshes, re-bind room + selected device from the *current*
@@ -500,14 +303,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
    * Otherwise: rooms effect scheduled while Node A selected can run after user clicked
    * Node B and force selection back to Node A (flicker).
    */
+  useEffect(() => { if (selectedRoom?.id !== roomId) selectRoom(selectedRoom?.id); }, [roomId, selectedRoom?.id]);
   useEffect(() => {
-    if (rooms.length > 0) {
-      setSelectedRoom((prev) => {
-        if (!prev) return rooms[0];
-        return rooms.find((r) => r.id === prev.id) || rooms[0];
-      });
-    }
-    if (rooms.length === 0) setSelectedRoom(null);
     setSelectedDevice((prev) =>
       mergeSelectedDeviceFromRooms<DeviceData>(prev, rooms, devicesStatus)
     );
@@ -732,77 +529,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
     <ZabbixWeb.Provider value={zabbixSyncStatus?.web}>
     <div data-dashboard="" data-mobile={phone ? (practice ? 'practice' : mobile.focus ? 'focus' : mobile.menu ? 'tools' : 'room') : undefined}
       data-sheet={compact && !mobile.focus ? mobile.sheet : undefined} className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
-      <header className={styles.dashboardHeader} data-tour="header">
-        <div>
-          <h2 className={`glow-text-neon ${styles.headerTitle}`}>
-            {import.meta.env.VITE_APP_TITLE?.trim() || (dashboardText(language, 'dashboardView.datacenter3dMonitor'))}
-          </h2>
-          <span className={styles.headerSubtitle}>
-            {hasSamples ? (dashboardText(language, 'dashboardView.includesDemoData'))
-              : isFallback ? (dashboardText(language, 'dashboardView.demo2'))
-              : stale ? (dashboardText(language, 'dashboardView.staleData'))
-              : (dashboardText(language, 'dashboardView.connected'))} · <button type="button" className={accountCss.username}
-                title={dashboardText(language, 'dashboardView.changePassword')} onClick={() => setAccounts('personal')}>{user.username}</button>
-          </span>
-        </div>
-        <PendantLamp />
-        <div className={styles.headerRight} role="group" aria-label={dashboardText(language, 'dashboardView.toolbar')}>
-          <button
-            type="button"
-            data-tour="header-help"
-            aria-label={dashboardText(language, 'dashboardView.help')}
-            onClick={() => { setGuideLoaded(true); setShowUserGuide(true); }}
-            className="btn-cyber"
-          >
-            <BookIcon size={16} />
-            <span>{dashboardText(language, 'dashboardView.help')}</span>
-          </button>
-          <button
-            type="button"
-            data-tour="header-font"
-            aria-label={t('fontSize')}
-            onClick={() => {
-              const next = (fontScale === 1 ? 2 : fontScale === 2 ? 3 : 1) as 1 | 2 | 3;
-              setFontScale(next);
-              applyFontScale(next);
-            }}
-            className="btn-cyber"
-          >
-            <FontScaleIcon size={18} active={fontScale} />
-          </button>
-          <LanguageSwitcher header className="btn-cyber" />
-          {isAdmin && showAdmin && <button type="button" className="btn-cyber" data-tour="header-accounts"
-            aria-label={dashboardText(language, 'dashboardView.accounts')}
-            onClick={() => setAccounts('manage')}>
-            <AccountsIcon />
-            <span>{dashboardText(language, 'dashboardView.accounts')}</span>
-          </button>}
-          {isAdmin && (
-            <button
-              type="button"
-              data-tour="admin-toggle"
-              onClick={toggleAdmin}
-              aria-expanded={showAdmin}
-              className="btn-cyber"
-              aria-label={showAdmin ? t('exitAdmin') : t('adminControl')}
-            >
-              <AdminIcon size={16} />
-              <span>{showAdmin ? t('exitAdmin') : t('adminControl')}</span>
-            </button>
-          )}
-          <button type="button" onClick={logout} className="btn-cyber" data-tour="header-logout"
-            aria-label={dashboardText(language, 'dashboardView.logOut')}>
-            <LogoutIcon />
-            <span>{dashboardText(language, 'dashboardView.logOut')}</span>
-          </button>
-        </div>
-      </header>
-      {accounts && (isAdmin || accounts === 'personal') && (
-        <Suspense fallback={<div role="status" className={styles.notice}>{t('loading')}</div>}>
-          <Accounts lang={language} username={user.username}
-            personal={accounts === 'personal'} close={() => setAccounts(null)} />
-        </Suspense>
-      )}
+      <DashboardHeader username={user.username} isAdmin={isAdmin} showAdmin={showAdmin}
+        hasSamples={!!hasSamples} isFallback={isFallback} stale={!!stale} toggleAdmin={toggleAdmin}
+        openGuide={() => { setGuideLoaded(true); setShowUserGuide(true); }} />
 
       {authError && <div role="alert" className={styles.notice}>
         {authError}
@@ -811,13 +540,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
       {isFallback && <div className={styles.notice} role="status">
         {dashboardText(language, 'dashboardView.demoDataReadOnly')}
         <button className="btn-cyber" onClick={() => {
-          setRooms([]);
+          reconnect();
           setSelectedRoom(null);
           setSelectedRackId(undefined);
           setSelectedDevice(null);
           setDevicesStatus({});
-          setLoading(true);
-          setIsFallback(false);
+
+
         }}>{dashboardText(language, 'dashboardView.returnToMonitoring')}</button>
       </div>}
       {!loadError && rooms.length === 0 && <div className={styles.notice} role="status">
@@ -844,8 +573,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
           message={loadError}
           language={language}
           isAdmin={isAdmin}
-          onRetry={() => { setLoadError(null); void fetchDashboardData(); }}
-          onLoadDemo={() => { setLoadError(null); loadInMemoryFallback(); setLoading(false); }}
+          onRetry={() => { void fetchDashboardData(); }}
+          onLoadDemo={() => { loadInMemoryFallback(); }}
         />
       )}
 
@@ -1082,10 +811,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             handleSelectDeviceById(id);
           }}
           showAdmin={adminMode} syncConfigured={zabbixSyncStatus?.configured}
-          onConnection={configured => {
-            syncPoll.current?.abort();
-            setZabbixSyncStatus({ configured, lastSuccessAt: null, lastError: null });
-          }}
+          onConnection={connectionChanged}
           forceTab={adminForceTab} newRoomRequest={newRoomRequest}
           guideRow={tour === 'context' ? example : undefined}
           previewRack={guide?.slot && { rackId: guide.slot.rackId, uPosition: stage === 2 ? String(guide.slot.u) : '' }}
@@ -1101,6 +827,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
             {viewRoom && (
               <ThreeCanvas
                 room={viewRoom}
+              geometryRoom={layoutRooms?.find(room => room.id === viewRoom.id)}
                 selectedDevice={selectedRow?.device ?? viewDevice}
                 onSelectDevice={selectFromScene}
                 selectedRackId={activeRack?.id}
@@ -1260,48 +987,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
             setHoveredDevice(null);
             return;
           }
-          const steps = SPOTLIGHT_TOURS[tourId]?.slice();
-          if (!steps) return;
-          const { inventory, lists } = operations;
-          let row: OperationRow | undefined;
-          let notice: string | undefined;
-          if (tourNeedsDevice(tourId)) {
-            row = (selectedDevice && operations.byId.get(selectedDevice.id))
-              ?? lists.all.find(r => r.room.id === selectedRoom?.id) ?? lists.all[0] ?? inventory[0];
-            if (tourId === 'panelVm') {
-              row = lists.all.find(r => r.device.metrics?.virtualMachines?.length);
-              if (!row) notice = dashboardText(language, 'dashboardView.noHostReportsVmsYetTryAgain');
-            } else if (tourId === 'panelAlerts') {
-              row = lists.all.find(r => r.device.metrics?.problems?.some(p => p.severity >= 2))
-                ?? lists.all.find(r => r.device.metrics?.problems?.length);
-              if (!row) notice = dashboardText(language, 'dashboardView.noActiveEventsSeverityFiltersAppearWhen');
-            } else if (['panelKeys', 'panelPinned', 'panelTelemetry'].includes(tourId)) {
-              row = lists.all.find(({ device }) => {
-                if (tourId !== 'panelTelemetry') return !!device.metrics?.items?.length;
-                const m = device.metrics?.linkedHosts?.[0]?.metrics ?? device.metrics;
-                return m && ([m.cpu, m.memory, m.disk].some(v => v != null) ||
-                  (m.netIn != null && m.netInUnits) || (m.netOut != null && m.netOutUnits));
-              });
-              if (!row) notice = dashboardText(language, 'dashboardView.noMetricsAvailableCheckHostLinksAnd');
-            } else if (tourId === 'cabling' || tourId === 'topo') {
-              const wire = cableExample;
-              row = wire ? operations.byId.get(isPowerOutletPort(wire.port) ? wire.peerId : wire.deviceId) : undefined;
-              if (!row) notice = cableNotice || undefined;
-            }
-            if (!row) notice ??= dashboardText(language, 'dashboardView.addADeviceToStartThePreview');
-          }
-          if (tourId === 'panelBasic' && !row?.room.racks.length) steps.pop();
-          if (tourId === 'operations') {
-            if (isFallback) steps.pop();
-            if (!lists.all.length) steps.splice(2, 1);
-          }
-          if ((tourId === 'operations' || tourId === 'statusBar') && !rooms.length)
-            notice = dashboardText(language, 'dashboardView.addARoomToViewTheQueue');
-          const slot = tourId === 'elevation' ? firstFreeSlot(rooms.flatMap(r => r.racks)) : undefined;
-          if (tourId === 'elevation' && !slot && rooms.some(r => r.racks.length))
-            notice = dashboardText(language, 'dashboardView.noFreeRackSlotsCheckAvailableCapacity');
-          if (tourId === 'elevation' && !rooms.some(r => r.racks.length))
-            notice = dashboardText(language, 'dashboardView.addARackToInspectSlots');
+            const plan = planTour(tourId, { language, rooms, operations, selectedDevice,
+              selectedRoom, cableExample, cableNotice, isFallback });
+            if (!plan) return;
+            const { steps, slot, row, notice } = plan;
           setGuide({ id: tourId, steps, slot, index: 0, deviceId: row?.id, notice,
             camera: cameraStateRef.current, scroll: sidebar.current?.scrollTop ?? 0 });
           setHoveredDevice(null);
