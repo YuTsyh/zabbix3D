@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 import { preview } from 'vite';
+import { chooseLanguage } from './language.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
@@ -114,10 +115,7 @@ try {
     await page.goto('/');
     assert.equal((await unauthenticated).status(), 401);
     await expect(page.locator('#username')).toBeVisible();
-    const switchLanguage = page.getByRole('button', { name: '切換為繁體中文' });
-    const picker = page.getByRole('combobox');
-    if (await picker.isVisible()) await picker.selectOption('zh');
-    else if (await switchLanguage.isVisible()) await switchLanguage.click();
+    await chooseLanguage(page, 'zh');
     await page.locator('#username').fill(user.username);
     await page.locator('#password').fill(user.password);
     await page.locator('button[type=submit]').click();
@@ -128,11 +126,7 @@ try {
   }
   async function verifyLanguages(page) {
     const tour = key => page.locator('[data-tour="' + key + '"]');
-    const choose = async language => {
-      const picker = tour('header-lang').locator('select');
-      if (await picker.count()) await picker.selectOption(language);
-      else await tour('header-lang').click();
-    };
+    const choose = language => chooseLanguage(page, language);
     const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(name => /\.(js|css)$/.test(name)));
     const initial = await loaded();
     assert(!initial.some(name => /\/(panels|UserGuide|LogWindow|ConnectionMap|Accounts)-.*\.js$/.test(name)), 'Unexpected early feature load');

@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 import { preview } from 'vite';
+import { chooseLanguage } from './language.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 
@@ -138,8 +139,7 @@ try {
     assert.equal((await guest).status(), 401, 'A new browser must require sign-in');
     await expect(page.locator('#username')).toBeVisible();
     const language = page.locator('html');
-    const selectZh = page.getByRole('button', { name: '切換為繁體中文' });
-    if (await selectZh.isVisible()) await selectZh.click();
+    await chooseLanguage(page, 'zh');
     await expect(language).toHaveAttribute('lang', 'zh-Hant');
     if (mobile) await assertViewport(page, width, 'login');
     const loginJs = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -432,7 +432,7 @@ try {
   await contract.click();
   await expect(saveContract).toBeVisible();
   okay('contract reminder and contract detail');
-  await page.getByRole('button', { name: 'English' }).click();
+  await chooseLanguage(page, 'en');
   await expect(heading('Datacenter 3D Monitor')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByText('Contract information')).toBeVisible();

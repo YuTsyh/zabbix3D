@@ -91,7 +91,7 @@ Review `git diff --cached` before publishing. The checker cannot establish that 
 
 ## Localizing the interface
 
-A language contribution can consist entirely of JSON files. See the [two-file example](README.md#add-a-language-pack). Use a canonical locale directory name such as `ja`, `zh-CN` or `pt-BR`. The folder supplies the language tag. `locale.json` contains a single `name` in the language itself. The legacy preference `zh` is reserved for `zh-TW`.
+A language contribution can consist entirely of JSON files. See the [two-file example](README.md#add-a-language-pack). Use a canonical locale directory name such as `ja`, `zh-CN` or `pt-BR`. The folder supplies the language tag. In `locale.json`, provide the language's own `name` and an optional two-letter uppercase `region` to override its default flag. The legacy preference `zh` is reserved for `zh-TW`.
 
 ### Translating a pack
 
@@ -123,4 +123,4 @@ Test a telemetry-only refresh, a layout change, rapid selection and an expired s
 
 Administrative delete commands use a server-held snapshot of affected assets, cables and interface aliases. Restore requires the original administrator and an unchanged inventory. History is session-scoped and bounded to 30 minutes, 100 entries and 32 MiB per server process. A restart discards it. Export a backup before bulk changes.
 
-Language packs can specify a two-letter uppercase `region` in `locale.json` for the small flag control. The two built-in languages have a direct toggle. Extra packs use a native selector with the full language names.
+The flag shows the active language. The two built-in languages have a direct toggle. With three or more packs, the flag opens a list with the current language checked. Verify the flag changes only after a pack loads successfully.

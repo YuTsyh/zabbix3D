@@ -114,7 +114,8 @@
     "title": "Language",
     "control": "Flag beside the title",
     "points": [
-      "Use the small flag at the top right of the sign-in card or next to the dashboard title. Extra language packs appear in a list. On mobile, open Rooms and tools first.",
+      "The flag at the top right of the sign-in card or beside the dashboard title shows the current language. On mobile, open Rooms and tools first.",
+      "With two languages, tap the flag to switch. With three or more, tap it to open the list. A check marks the current language. Use the arrow keys to move, Enter to select or Esc to cancel.",
       "Preference is stored locally."
     ]
   },

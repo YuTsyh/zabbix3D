@@ -35,9 +35,11 @@ describe('App Component', () => {
     expect(screen.getByLabelText('帳號')).toBeRequired();
     expect(screen.getByLabelText('密碼')).toBeRequired();
     expect(screen.getByRole('button', { name: '登入' })).toBeInTheDocument();
-    const picker = screen.queryByRole('combobox', { name: '語言' });
-    if (picker) fireEvent.change(picker, { target: { value: 'en' } });
-    else fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }));
+    const picker = screen.getByRole('button', { name: /繁體中文/ });
+    expect(picker.querySelector('svg')).toHaveAttribute('data-flag', 'TW');
+    fireEvent.click(picker);
+    if (picker.hasAttribute('aria-haspopup')) fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(picker.querySelector('svg')).toHaveAttribute('data-flag', 'US');
     expect(screen.getByLabelText('Username')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
@@ -45,6 +47,7 @@ describe('App Component', () => {
 
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /English/ }).querySelector('svg')).toHaveAttribute('data-flag', 'US');
   });
 
   test('focuses and describes the first missing credential without sending a login request', async () => {
