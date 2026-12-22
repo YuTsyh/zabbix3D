@@ -1,11 +1,19 @@
+import StatusRail, {type StatusRows} from './StatusRail';
 import type { CommonTranslator } from '../../context/LanguageContext';
 import { dashboardText } from '../../i18n/dashboard';
 import type { Health, QueueFilter } from '../../lib/operations';
-import { useId, useState, useEffect } from 'react';
+import { lazy, Suspense, useId, useState, useEffect } from 'react';
+import type { AssistantContext } from './AssistantPanel';
 import styles from '../DashboardView.module.css';
 import { SearchIcon, RefreshIcon } from '../Icons';
 
+const AssistantPanel = lazy(() => import('./AssistantPanel'));
+
 export interface DashboardToolbarProps {
+  statusRows?: StatusRows;
+  stacked?: boolean;
+  renderHeader?: (room: React.ReactNode, sync: React.ReactNode) => React.ReactNode;
+  assistant?: AssistantContext;
   tools?: React.ReactNode;
   mobileTools?: React.ReactNode;
   t: CommonTranslator;
@@ -40,7 +48,7 @@ export interface DashboardToolbarProps {
 }
 
 export default function DashboardToolbar({
-  t, tools, mobileTools,
+  t, tools, mobileTools, assistant, statusRows, renderHeader, stacked = !renderHeader,
   rooms,
   selectedRoomId,
   onSelectRoom,
@@ -65,6 +73,8 @@ export default function DashboardToolbar({
   const listId = useId();
   const [active, setActive] = useState(-1);
   const [focused, setFocused] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const ask = () => { setFocused(false); setAsking(true); };
   const open = (focused || previewSearch === true) && searchQuery.trim().length > 0;
   const chosen = !previewSearch && searchQuery.trim() && (filteredDevices[active] ?? filteredDevices[0]);
   const mapTarget = chosen && hasTopology?.(chosen.id) ? chosen : null;
@@ -81,8 +91,7 @@ export default function DashboardToolbar({
     setActive(-1);
   };
 
-  return (
-    <div className={styles.topControlBar} data-tour="toolbar">
+  const roomControls = <>
       <div className={styles.topControlItem} data-tour="toolbar-room">
         <span className={styles.topControlLabel}>{t('environment')}</span>
         <select
@@ -108,12 +117,13 @@ export default function DashboardToolbar({
             type="checkbox"
             checked={showDeviceLabels}
             onChange={(e) => onToggleLabels(e.target.checked)}
-            className={styles.topCheckbox}
+            aria-label={t('show3DLabels')} className={styles.topCheckbox}
           />
           <span className={styles.topCheckboxText}>{t('show3DLabels')}</span>
         </label>
       </div>
-
+  </>;
+  const syncControl = <>
       {canSync && <div className={styles.topControlItem} data-tour="toolbar-sync" role="status">
         <button
           onClick={onSyncZabbix}
@@ -135,9 +145,13 @@ export default function DashboardToolbar({
           )}
         </button>
       </div>}
-
+  </>;
+  return <>
+    {renderHeader?.(stacked ? null : roomControls, stacked ? null : syncControl)}
+    <div className={styles.topControlBar} data-tour="toolbar" data-float={!stacked} data-admin={!onFilterStatus}>
+      {stacked && <>{roomControls}{syncControl}</>}
       {mobileTools}
-      <div className={styles.topSearchWrapper} data-tour="toolbar-search"
+      <div className={styles.topSearchWrapper} data-tour="toolbar-search" data-active={!!searchQuery || focused}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
         <SearchIcon
           size={12}
@@ -152,10 +166,11 @@ export default function DashboardToolbar({
         />
         <input
           type="text"
-          placeholder={t('searchPlaceholder')}
+          placeholder={mobileTools && assistant ? dashboardText(language, 'dashboardToolbar.compactSearch') : t('searchPlaceholder')}
           className={styles.topSearchInput}
+          data-ai={!!assistant}
           data-has-map={!!mapTarget}
-          aria-keyshortcuts={mapTarget ? "Shift+Enter" : undefined}
+          aria-keyshortcuts={[mapTarget && 'Shift+Enter', assistant && 'Alt+Enter'].filter(Boolean).join(' ') || undefined}
           value={searchQuery}
           role="combobox"
           aria-label={t('searchPlaceholder')}
@@ -167,6 +182,12 @@ export default function DashboardToolbar({
           onPointerDown={() => setFocused(true)}
           onChange={(e) => { setFocused(true); onSearchChange(e.target.value); setActive(-1); }}
           onKeyDown={e => {
+            if (assistant && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              ask();
+              return;
+            }
             const shortcut = e.key === 'Enter' && e.shiftKey && !!mapTarget && !!onOpenTopology;
             if (e.nativeEvent.isComposing || (!open && !shortcut && !(e.key === 'Escape' && searchQuery))) return;
             const count = filteredDevices.length;
@@ -186,6 +207,13 @@ export default function DashboardToolbar({
             e.stopPropagation();
           }}
         />
+        {assistant && <button type="button" data-tour="search-ai" className={styles.askAI}
+          aria-label={dashboardText(language, 'dashboardToolbar.askAI')} aria-haspopup="dialog"
+          aria-keyshortcuts="Alt+Enter" onClick={ask}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M8 3Q9 10 15 11Q9 12 8 19Q7 12 1 11Q7 10 8 3M15 0Q15.6 4 19 4.5Q15.6 5 15 9Q14.4 5 11 4.5Q14.4 4 15 0"/>
+          </svg>AI
+        </button>}
         {mapTarget && onOpenTopology && <button type="button" data-tour="search-open-map"
           className={styles.searchMap} aria-haspopup="dialog" aria-label={mapAction + ' · ' + mapTarget.name}
           title={mapAction + ' · ' + mapTarget.name + ' (Shift+Enter)'}
@@ -224,24 +252,15 @@ export default function DashboardToolbar({
         )}
       </div>
 
-      <div className={styles.topOverviewWidget} data-tour="toolbar-status" role="group"
-        aria-label={dashboardText(language, 'dashboardToolbar.deviceStatusAcrossAllRooms')}>
-        {([
-          ['CRITICAL', 'crit', overview.critical, 'var(--tone-error)'],
-          ['WARNING', 'warn', overview.warning, 'var(--tone-warn)'],
-          ['UNKNOWN', 'unkn', overview.unknown, 'var(--tone-info)'],
-          ['OK', 'ok', overview.ok, 'var(--tone-ok)'],
-        ] as const).map(([status, key, number, color]) => (
-          <button key={status} type="button" data-health={status}
-            className={styles.topOverviewItem} style={{ borderLeft: '2px solid ' + color }}
-            disabled={!onFilterStatus} aria-pressed={activeStatus === status}
-            onClick={() => onFilterStatus?.(status)}
-            title={(dashboardText(language, 'dashboardToolbar.allRooms')) + t(key)}>
-            <span className={styles.topOverviewValue} style={{ color }}>{number}</span>
-            <span className={styles.topOverviewLabel}>{t(key)}</span>
-          </button>
-        ))}
-      </div>
+      {asking && assistant && <Suspense fallback={<span role="status">{t('loading')}</span>}>
+        <AssistantPanel {...assistant} key={selectedRoomId} lang={language}
+          room={rooms.find(room => room.id === selectedRoomId)} initial={previewSearch ? '' : searchQuery}
+          close={() => setAsking(false)}
+          camera={assistant.camera && ((angle,id)=>{setAsking(false);onSearchChange('');assistant.camera?.(angle,id);})}
+          locate={id => { setAsking(false); onSearchChange(''); onSelectDeviceFromList({id}); }} />
+      </Suspense>}
+      {onFilterStatus && <StatusRail lang={language} counts={overview} rows={statusRows}
+        filter={onFilterStatus} active={activeStatus} locate={id=>onSelectDeviceFromList({id})}/>}
     </div>
-  );
+  </>;
 }

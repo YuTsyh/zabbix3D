@@ -12,7 +12,7 @@ import ConnectionMap from './LazyConnectionMap';
 import { buildDeviceNameIndex } from '../lib/topology';
 import { withDeadline } from '../lib/request';
 import {ViewTools} from './dashboard/ViewTools';
-import {ActiveAlerts,ZabbixWeb,useViewLinks} from './dashboard/viewLinks';
+import {ActiveAlerts,ZabbixWeb,useViewLinks,preset} from './dashboard/viewLinks';
 import { useMetricPins, withConfirmedPins, type PinReceipt } from './dashboard/useMetricPins';
 import { flushSync } from 'react-dom';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
@@ -529,10 +529,6 @@ export default function DashboardView({ user }: DashboardViewProps) {
     <ZabbixWeb.Provider value={zabbixSyncStatus?.web}>
     <div data-dashboard="" data-mobile={phone ? (practice ? 'practice' : mobile.focus ? 'focus' : mobile.menu ? 'tools' : 'room') : undefined}
       data-sheet={compact && !mobile.focus ? mobile.sheet : undefined} className={styles.dashboardContainer} data-cable-step={cableTour?.stage}>
-      <DashboardHeader username={user.username} isAdmin={isAdmin} showAdmin={showAdmin}
-        hasSamples={!!hasSamples} isFallback={isFallback} stale={!!stale} toggleAdmin={toggleAdmin}
-        openGuide={() => { setGuideLoaded(true); setShowUserGuide(true); }} />
-
       {authError && <div role="alert" className={styles.notice}>
         {authError}
         <button className="btn-cyber" onClick={logout}>{dashboardText(language, 'dashboardBanners.retry')}</button>
@@ -601,8 +597,38 @@ export default function DashboardView({ user }: DashboardViewProps) {
         <button type="button" onClick={()=>setInvalidLink(false)}>×</button>
       </div>}
       <DashboardToolbar
+        stacked={mobile.small} statusRows={operations.lists}
+        renderHeader={(room, sync) => (
+          <DashboardHeader room={room} sync={sync} username={user.username} isAdmin={isAdmin} showAdmin={showAdmin}
+        hasSamples={!!hasSamples} isFallback={isFallback} stale={!!stale} toggleAdmin={toggleAdmin}
+        openGuide={() => { setGuideLoaded(true); setShowUserGuide(true); }} />
+        )}
+        assistant={!practice && !isFallback ? {
+          admin: isAdmin, device: selectedRow && { id: selectedRow.id, name: selectedRow.device.name },
+          deviceName: id => {
+            const row = operations.byId.get(id);
+            return row?.room.id === viewRoom?.id ? row?.name : undefined;
+          },
+          hasRack: id => !!operations.byId.get(id)?.rack,
+          camera: (angle,id) => {
+            if (!viewRoom) return;
+            if (angle === 'room') {
+              setCameraRequest({ roomId:viewRoom.id, view:null, frameRacks:true });
+              if (compact) fold();
+              return;
+            }
+            const row = id && operations.byId.get(id);
+            if (!row || row.room.id !== viewRoom.id) return;
+            openRow(row);
+            if (angle === 'rack' && row.rack) locateRack(row.rack.id);
+            if (angle === 'rear' || angle === 'top') {
+              setCameraRequest({ roomId:viewRoom.id, view:preset(viewRoom,row,angle==='rear'?1:2,deviceView(row)) });
+            }
+            if (compact) mobile.setSheet('peek');
+          },
+        } : undefined}
         mobileTools={compact && <RoomTools mobile={mobile} lang={language} />}
-        tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} lang={language} username={user.username}
+        tools={viewRoom && !adminMode && <ViewTools fit={()=>setCameraRequest({roomId:viewRoom.id,view:null,frameRacks:true})} key={viewRoom.id} lang={language} username={user.username}
           admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
           web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}

@@ -10,7 +10,7 @@ import {parseView,serialize,preset} from './viewLinks';
 import {DeviceHistory} from './RackInsights';
 import css from './ViewTools.module.css';
 
-type Props={preview?:boolean; sites?:{name:string;url:string}[];admin:boolean; rackId?:string; onRack?:(id:string)=>void;room:RoomData; row?:OperationRow; username:string; web?:string; lang: string;
+type Props={fit?:()=>void;preview?:boolean; sites?:{name:string;url:string}[];admin:boolean; rackId?:string; onRack?:(id:string)=>void;room:RoomData; row?:OperationRow; username:string; web?:string; lang: string;
   camera:{current:View|null}; go:(view:View)=>void;};
 type Favorite={name:string;view:string};
 function read(key:string):Favorite[]{
@@ -19,7 +19,7 @@ function read(key:string):Favorite[]{
     return Array.isArray(items)?items.filter(v=>typeof v?.name==='string' && typeof v.view==='string' && parseView(v.view)).slice(0,8):[];
   }catch{return []}
 }
-export function ViewTools({preview,sites,admin,rackId,onRack,room,row,username,web,lang,camera,go}:Props) {
+export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,username,web,lang,camera,go}:Props) {
   const key='twin.views.v1.'+JSON.stringify([username,room.id]);
   const [items,setItems]=useState(()=>read(key));
   const [message,setMessage]=useState('');
@@ -55,14 +55,19 @@ export function ViewTools({preview,sites,admin,rackId,onRack,room,row,username,w
   }
   const [previous]=useState(()=>{try{return parseView(localStorage.getItem(key+'.last'))}catch{return undefined}});
   return <>
-    <button type="button" className={css.trigger} data-tour="view-tools" aria-haspopup="dialog" onClick={()=>{
+    <button type="button" className={css.trigger} data-tour="view-tools" aria-label={title} aria-haspopup="dialog" onClick={()=>{
       setMessage('');setFallback('');setOpen(true);dialog.current?.showModal();
-    }}>{title}</button>
+    }}>
+      <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+        <path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="12.5" r="4.2"/>
+      </svg>
+    </button>
     {createPortal(<dialog ref={dialog} {...(preview?{open:true}:{})} data-preview={preview||undefined} aria-label={title} className={css.panel} onClose={()=>setOpen(false)}
       onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}>
       {(open || preview) && <div>
         <header><strong>{row?.name??room.name}</strong><button type="button" aria-label={dashboardText(lang, 'orderDialog.close')} onClick={()=>dialog.current?.close()}>×</button></header>
         <section data-tour="view-presets">
+          {fit && <button type="button" className={css.fit} onClick={()=>{fit();dialog.current?.close();}}>{dashboardText(lang,'viewTools.overview')}</button>}
           {([dashboardText(lang, 'viewTools.front'), dashboardText(lang, 'viewTools.rear'), dashboardText(lang, 'viewTools.top')]).map((text,i)=><button key={text} type="button" onClick={()=>{
             const canvas=document.querySelector('canvas[data-room-scene]');
             const aspect=canvas ? canvas.clientWidth/Math.max(1,canvas.clientHeight):1;
@@ -90,10 +95,11 @@ export function ViewTools({preview,sites,admin,rackId,onRack,room,row,username,w
           <button type="button" onClick={()=>jump(parseView(item.view))}>{item.name}</button>
           <button type="button" aria-label={(dashboardText(lang, 'viewTools.remove'))+item.name} onClick={()=>save(items.filter(i=>i!==item))}>×</button>
         </section>)}
-        {rack && (onRack || preview) && <button type="button" data-tour="rack-capacity" onClick={() => {
-          dialog.current?.close();
-          onRack?.(rack.id);
-        }}>{dashboardText(lang, 'viewTools.inspectRack')} · {rack.name} →</button>}
+        {rack && (onRack || preview) && <div data-tour="rack-capacity" className={css.rackPicker}>
+          <strong>{dashboardText(lang,'viewTools.inspectRack')}</strong>
+          <section>{room.racks.map(r=><button type="button" key={r.id} aria-pressed={r.id===(rackId ?? row?.rack?.id)}
+            onClick={()=>{dialog.current?.close();onRack?.(r.id);}}>{r.name} ↗</button>)}</section>
+        </div>}
         {row && admin && <DeviceHistory id={row.id} lang={lang}/>}
         <details className={css.insight} data-tour="view-settings" onToggle={e=>setExpanded(e.currentTarget.open)}>
           <summary>{dashboardText(lang, 'viewTools.displayTimeZone')} · {timeZone}</summary>

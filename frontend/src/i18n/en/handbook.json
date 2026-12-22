@@ -23,10 +23,10 @@
       "Select a status count for the device list. Due includes overdue contracts and those inside the shared reminder window.",
       "Gaps lists only linked hosts with missing data or disabled monitoring. All devices remain searchable and eligible for contract reminders.",
       "Inspect follows the shared order, initially by room, rack and descending U. Use the arrows beside the counter to step through the current list. Readings stay live while the order stays fixed.",
-      "Changing the browser time zone under Views reloads the page. Contract dates stay fixed. Other sites, if configured, open separately with their own sign-in.",
-      "Views includes front, rear, top and the view at page exit. Save up to eight views per room and account in this browser. Copy a link to the room or device with its camera angle. Sign-in is required.",
+      "Changing the browser time zone in the camera menu reloads the page. Contract dates stay fixed. Other sites, if configured, open separately with their own sign-in.",
+      "The camera menu includes the whole room, individual racks, front, rear, top and the view at page exit. Save up to eight views per room and account in this browser. Copy a link to the room or device with its camera angle. Sign-in is required.",
       "Select a rack roof or its nameplate for free U ranges, the largest gap, spare ports and outlets. Filter by alerts or contracts, then select a device for details. With a device selected, admins can inspect its last 50 changes, including moves, bindings, cabling and contracts.",
-      "Open Zabbix latest data in Views, or follow the Zabbix link on an alert to inspect the event. Zabbix permissions apply.",
+      "Open Zabbix latest data in the camera menu, or follow the Zabbix link on an alert to inspect the event. Zabbix permissions apply.",
       "Preview and copy a handover across all rooms. Share internal host names only with authorized colleagues.",
       "Right-click a device in Operations to open it or copy its name, location or current alert.",
       "Zabbix sync shows the last successful application sync in the selected time zone. A clock difference of at least a minute triggers a warning and adjustment to this device’s clock. Check stale readings before handover. Handover is unavailable in demo mode."
@@ -84,20 +84,23 @@
   },
   "search": {
     "title": "Search devices",
-    "control": "Toolbar search",
+    "control": "Floating search above the 3D scene",
     "points": [
       "Search all rooms by device, model, rack, U position, host or alert. Separate keywords with spaces.",
       "Click a result or use the arrow keys and Enter. Escape clears the search.",
-      "Empty results show a short message."
+      "For read-only analysis, select AI or press Alt+Enter. The search becomes a draft. Only Send or Enter in the question box sends it to the configured service. Shift+Enter adds a line.",
+      "Select a rotating example to fill the draft. Choose a room or device and ask follow-up questions. Changing scope starts a new chat.",
+      "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
+      "Administrators can open AI settings, enter a Chat Completions base URL, model and optional key, test the connection and enable it for everyone. Keep secrets out of questions."
     ]
   },
   "statusBar": {
     "title": "Status counts",
-    "control": "Toolbar status chips",
+    "control": "Status counts along the right edge",
     "points": [
-      "Counts OK / Warn / Crit / Unknown for all devices.",
-      "Based on the last Zabbix sync.",
-      "Counts include linked devices only. Unknown means readings are incomplete."
+      "Green means OK, yellow means warning and red means critical. Counts cover linked devices in all rooms at the latest Zabbix sync.",
+      "Hover, focus or tap a count to preview the list. Select a device to locate it or the list heading to filter.",
+      "Find devices with incomplete readings under Unknown in the operations overview."
     ]
   },
   "sync": {
@@ -141,7 +144,7 @@
     "title": "Device info: basics",
     "control": "Left info panel",
     "points": [
-      "Use Views beside the room selector to switch, save or share an angle. Choose Inspect rack, then switch or locate racks in the sidebar. Admins can also open device history.",
+      "Use the camera icon beside the room selector to switch, save or share an angle. Choose Inspect rack, then switch or locate racks in the sidebar. Admins can also open device history.",
       "Devices near or past contract expiry have a purple stripe. Name labels show Exp 7d for seven days remaining or Late 3d for three days overdue. Select one to see the remaining or overdue days. Administrators set the site-wide reminder window in Contract information (default 30 days).",
       "Name, model and overall status for monitored devices.",
       "Rack: U position and height.",

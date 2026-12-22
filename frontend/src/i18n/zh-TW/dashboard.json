@@ -1,4 +1,6 @@
 {
+  "dashboardToolbar.askAI": "AI 問答",
+  "dashboardToolbar.compactSearch": "搜尋設備、告警…",
   "clock.ahead": "應用伺服器比本機快約 {{minutes}} 分鐘",
   "clock.behind": "應用伺服器比本機慢約 {{minutes}} 分鐘",
   "dashboardBanners.lastSuccess": "（上次成功時間：{{lastSuccessAt}}）",
@@ -182,5 +184,6 @@
   "viewTools.save": "收藏",
   "viewTools.top": "俯視",
   "viewTools.viewName": "收藏名稱",
-  "viewTools.views": "視角"
+  "viewTools.views": "視角",
+  "viewTools.overview": "全景"
 }

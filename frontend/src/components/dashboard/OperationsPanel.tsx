@@ -106,7 +106,11 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
     <div className={styles.hint} data-active={!!status} role="status">
       {status ? <><strong>{status} · {rows.length}</strong>
         <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(lang, 'operationsPanel.clearFilter')}</button></>
-        : hints[filter as keyof typeof hints]}
+        : <>{hints[filter as keyof typeof hints]}
+          {lists.UNKNOWN.length > 0 && <button type="button" onClick={() => onFilter('UNKNOWN')}>
+            {commonText(lang,'unkn')} · {lists.UNKNOWN.length}
+          </button>}
+        </>}
     </div>
     {!rows.length && <div className={styles.empty}>
       {filter === 'priority'

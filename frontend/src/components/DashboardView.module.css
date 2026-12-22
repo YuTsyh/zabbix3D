@@ -88,7 +88,7 @@
   text-transform: none;
 }
 .topControlBar .syncButton:disabled { opacity: .65; cursor: default; }
-.topControlBar :is(.topSelect,.topSearchInput,.syncButton,.topOverviewItem) {
+.topControlBar :is(.topSelect,.topSearchInput,.syncButton) {
   min-height: 36px;
   border-radius: 6px;
 }
@@ -597,39 +597,6 @@
   padding: 12px;
 }
 
-.topOverviewWidget {
-  display: flex;
-  gap: 10px;
-}
-
-.topOverviewItem:not(:disabled) { cursor: pointer; }
-.topOverviewItem:not(:disabled):hover, .topOverviewItem[aria-pressed="true"] {
-  background: var(--surface-selected);
-  border-color: var(--accent-border);
-}
-.topOverviewItem[aria-pressed="true"] .topOverviewLabel { color: var(--text-primary); }
-.topOverviewItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-glass);
-  font-family: var(--font-mono);
-}
-
-.topOverviewValue {
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.topOverviewLabel {
-  font-size: 0.6rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
 .spinner {
   display: inline-block;
   width: 10px;
@@ -671,7 +638,7 @@
 .headerRight, .dashboardHeader > div { min-width: 0; max-width: 100%; }
 .topControlBar :is(input[type="text"], button, select) { min-height: 34px; }
 .topSelect option { background: var(--surface-card); color: var(--text-primary); }
-.topOverviewLabel, .headerSubtitle, .topSearchItemRack { color: var(--text-muted); }
+.headerSubtitle, .topSearchItemRack { color: var(--text-muted); }
 
 @media (max-width: 1150px) {
   .dashboardHeader, .topControlBar { gap: 8px 12px; padding: 10px 14px; }
@@ -680,8 +647,6 @@
   .headerRight { gap: 6px; }
   .headerRight > button:global(.btn-cyber) { padding-inline: 9px; }
   .topSearchWrapper { max-width: none; }
-  .topOverviewWidget { gap: 6px; }
-  .topOverviewItem { gap: 5px; padding: 5px 8px; }
 }
 @media (max-width: 760px) {
   .dashboardContainer { overflow-y: auto; }
@@ -696,8 +661,6 @@
   .topControlBar { gap: 8px; }
   .topControlItem:first-child { flex: 1 0 100%; }
   .topSelect { flex: 1; max-width: none; }
-  .topOverviewWidget { flex: 1 0 100%; }
-  .topOverviewItem { flex: 1; justify-content: center; padding: 4px; min-width: 0; }
   .topSearchWrapper { order: 1; flex: 1 0 100%; }
   .topSearchInput { font-size: 16px; }
   .topSearchDropdownItem { min-height: 46px; }
@@ -745,7 +708,6 @@
 }
 @media (max-width: 380px) {
   .headerTitle { font-size: min(1rem, 16px); }
-  .topOverviewItem { flex-direction: column; padding: 4px 1px; gap: 2px; }
   .topOverviewLabel { font-size: min(.66rem, 11px); }
   .dashboardHeader, .topControlBar { padding: 8px 10px; }
   .topCheckboxText { min-width: 0; }
@@ -800,6 +762,25 @@
 
 
 .topSearchInput[data-has-map=true] { padding-inline-end: 52px; }
+.topSearchInput[data-ai=true] { padding-inline-end: 56px; }
+.topSearchInput[data-ai=true][data-has-map=true] { padding-inline-end: 101px; }
+.topSearchInput[data-ai=true] ~ .searchMap { inset-inline-end: 51px; }
+.askAI {
+  position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  min-height: 30px; width: 45px; border-radius: 5px; border: 1px solid transparent;
+  color: var(--accent); background: var(--surface-selected);
+  font: 650 12px var(--font-sans); cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.askAI:is(:hover,:focus-visible) { background: var(--surface-hover); border-color: var(--accent-border); }
+@media (pointer:coarse) {
+  .topControlBar .askAI { min-height: 42px; }
+  .topControlBar input.topSearchInput[data-ai=true] { min-height: 46px; }
+}
+@media (max-width: 390px) {
+  .topSearchInput[data-ai=true][data-has-map=true] { padding-inline-start: 24px; }
+}
 .searchMap {
   position:absolute; inset-inline-end:2px; top:50%; transform:translateY(-50%);
   min-width:44px; min-height:32px; z-index:1; padding:0 6px;
@@ -815,7 +796,7 @@
 .dashboardContainer[data-mobile] {
   overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-.dashboardContainer[data-mobile]:not([data-mobile="tools"]) :is(.dashboardHeader,.topControlItem,.topOverviewWidget),
+.dashboardContainer[data-mobile]:not([data-mobile="tools"]) :is(.dashboardHeader,.topControlItem),
 .dashboardContainer[data-mobile="focus"] .topControlBar,
 .dashboardContainer[data-mobile="practice"] .topControlBar { display: none; }
 .dashboardContainer[data-mobile] .topControlBar {
@@ -825,12 +806,10 @@
 .dashboardContainer[data-mobile] .topSearchInput { font-size: 16px; min-height: 44px; }
 .dashboardContainer[data-mobile] .topSearchInput::placeholder { color: var(--text-muted); }
 .dashboardContainer[data-mobile] .topControlBar button { min-height: 44px; }
-.dashboardContainer[data-mobile] .topOverviewItem { padding-inline: 4px; min-width: 0; flex: 1; justify-content: center; }
 .dashboardContainer[data-mobile] .topSearchDropdown { left: -50px; width: calc(100% + 100px); }
 .dashboardContainer[data-mobile="tools"] { overflow-y: auto; }
 .dashboardContainer[data-mobile="tools"] .topControlBar { flex-wrap: wrap; }
 .dashboardContainer[data-mobile="tools"] .topControlItem:first-child { flex: 1 0 100%; }
-.dashboardContainer[data-mobile="tools"] .topOverviewWidget { flex: 1 0 100%; }
 .dashboardContainer[data-mobile="tools"] .topSearchWrapper { flex-basis: calc(100% - 100px); }
 .dashboardContainer[data-mobile] .dashboardBody { flex-direction: column; min-height: 0; }
 .dashboardContainer[data-mobile] .dashboardBody > :last-child { flex: 1 1 0; height: auto; }
@@ -911,4 +890,103 @@
 @media (max-width:760px) {
   .brandRow { gap: 0; }
   .brandRow .headerTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+
+/* The header owns the desktop controls. This overlay never resizes WebGL. */
+.dashboardHeader { order:-1; }
+.dashboardHeader[data-inline=true] {
+  min-height:64px; padding:4px clamp(12px,1.35vw,24px);
+  flex-wrap:nowrap; gap:88px; align-items:center;
+}
+.dashboardHeader[data-inline=true] > div { flex:0 1 calc(50% - 44px); min-width:0; }
+.roomGroup { display:flex; align-items:center; gap:clamp(10px,1.1vw,22px); }
+.roomGroup .identity { min-width:0; flex:0 1 auto; max-width:38%; }
+.roomGroup :is(.headerTitle,.headerSubtitle) {
+  min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.roomGroup .headerTitle { font-size:clamp(1rem,1.28vw,1.18rem); letter-spacing:.035em; }
+.roomGroup [data-tour="toolbar-room"] {
+  flex:1 1 0; gap:6px; max-width:390px;
+  padding-inline-start:clamp(8px,1.05vw,20px); border-left:1px solid var(--stroke);
+}
+.roomGroup .topSelect {
+  flex:1 1 auto; min-width:0; width:10rem; max-width:100%;
+  height:36px; font:500 .82rem var(--font-sans); border-radius:8px;
+  background:var(--surface-inset); border:1px solid var(--stroke);
+  padding:0 7px;
+}
+.roomGroup .topControlLabel { display:none; }
+.roomGroup [data-tour="toolbar-labels"] { flex:none; white-space:nowrap; }
+.roomGroup .topCheckbox { width:15px; height:15px; accent-color:var(--accent); }
+.roomGroup .topCheckboxText { font-size:.78rem; }
+.dashboardHeader[data-inline=true] .headerRight {
+  flex-wrap:nowrap; justify-content:flex-end; container:actions / inline-size;
+}
+@container actions (max-width:37rem) {
+  .headerRight > button span { display:none; }
+}
+@container actions (max-width:22rem) {
+  .dashboardHeader[data-inline=true] .headerRight .syncButton { font-size:0; gap:0; }
+}
+.headerRight > button span { overflow:hidden; text-overflow:ellipsis; }
+.headerRight .syncButton {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  height:var(--control-size); padding:0 10px; min-width:var(--control-size);
+  width:auto; max-width:none; font:600 .78rem var(--font-sans); letter-spacing:0;
+  text-transform:none; border-radius:6px; white-space:nowrap;
+}
+.headerRight .syncButton:disabled { opacity:.6; cursor:default; }
+.headerRight .syncButton svg { display:block; flex:none; }
+.topControlBar[data-float=true] {
+  display:block; position:relative; width:100%; height:0; min-height:0;
+  margin:0; padding:0; border:0; background:none; backdrop-filter:none;
+}
+.topControlBar[data-float=true] .topSearchWrapper {
+  position:absolute; left:calc(50% + min(17vw, 190px)); top:14px;
+  transform:translateX(-50%); width:clamp(305px,32vw,450px); max-width:calc(100vw - 32px);
+  border:1px solid color-mix(in srgb,var(--text-primary) 12%,transparent);
+  border-radius:22px; background:color-mix(in srgb,var(--surface-inset) 35%,transparent);
+  opacity:.54; transition:opacity .22s,background-color .22s,border-color .22s,box-shadow .22s;
+}
+/* Keep placement controls above search in the three-column editor. */
+.topControlBar[data-float=true][data-admin=true] .topSearchWrapper {
+  left:50%; top:max(64px,3.4rem); width:clamp(280px,30vw,420px);
+}
+.topControlBar[data-float=true] .topSearchWrapper:is(:hover,:focus-within,[data-active=true]) {
+  opacity:1; background:color-mix(in srgb,var(--surface-card) 96%,transparent);
+  border-color:var(--stroke-control); box-shadow:0 6px 22px rgb(0 0 0 / .2);
+}
+.topControlBar[data-float=true] .topSearchWrapper:focus-within { border-color:var(--accent-border); }
+.topControlBar[data-float=true] .topSearchInput {
+  border:0; background:none; outline:none; box-shadow:none; border-radius:inherit;
+  min-height:40px; font-size:.86rem; padding-inline-start:34px;
+}
+.topControlBar[data-float=true] .topSearchInput::placeholder { color:var(--text-primary); }
+.topControlBar[data-float=true] :is(.askAI,.searchMap) { border-radius:17px; }
+.topControlBar[data-float=true] .askAI { right:4px; background:transparent; }
+.topControlBar[data-float=true] .askAI:hover { background:var(--surface-selected); }
+.topControlBar[data-float=true] .topSearchDropdown { border-radius:14px; padding:4px; top:calc(100% + 7px); animation:searchReveal .16s ease-out; }
+.topControlBar[data-float=true] .topSearchDropdownItem { border-radius:10px; }
+@keyframes searchReveal { from {opacity:0; transform:translateY(-5px)} }
+.dashboardContainer[data-mobile]:not([data-mobile="tools"]) [data-tour="toolbar-status"] { display:none; }
+@media (max-width:1320px) {
+  .roomGroup [data-tour="toolbar-room"] { padding-inline-start:0; border:0; }
+  .roomGroup .identity { max-width:40%; }
+}
+@media (min-width:761px) and (max-width:1100px) {
+  .roomGroup .headerTitle { font-size:.88rem; }
+  .roomGroup .topCheckboxText { display:none; }
+  .roomGroup [data-tour="toolbar-labels"] label::after { content:"3D"; font:600 12px var(--font-sans); }
+  .roomGroup .topCheckbox { width:18px; height:18px; }
+  .roomGroup .topControlItem label { min-height:36px; }
+  .roomGroup .identity { max-width:41%; }
+  .dashboardHeader[data-inline=true] .headerRight { gap:5px; }
+  .dashboardHeader[data-inline=true] .headerRight .syncButton { padding:0 5px; }
+}
+@media (hover:none) {
+  .topControlBar[data-float=true] .topSearchWrapper { opacity:.86; background:color-mix(in srgb,var(--surface-card) 74%, transparent); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .topControlBar[data-float=true] .topSearchWrapper { transition:none; }
+  .topControlBar[data-float=true] .topSearchDropdown { animation:none; }
 }

@@ -49,3 +49,9 @@
   .ports { margin:4px 0 8px; }
   .slots { margin-top:6px; }
 }
+
+.trigger { height:36px; width:36px; padding:0; flex:none; border-color:var(--stroke); color:var(--accent); }
+.panel button.fit,.panel .rackPicker [aria-pressed=true] { color:var(--accent); background:var(--surface-selected); }
+.rackPicker { display:grid; gap:6px; font-size:.83rem; }
+.rackPicker section { max-height:23dvh; overflow-y:auto; }
+@media(pointer:coarse){.trigger{width:44px;height:44px;}}

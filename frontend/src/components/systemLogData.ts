@@ -15,6 +15,7 @@ const labels: Record<string, (language: string) => string> = {
   'import.replace': systemLogText.message('systemLogData.replacedInventory'), 'import.merge': systemLogText.message('systemLogData.mergedInventory'),
   'assets.importHosts': systemLogText.message('systemLogData.importedZabbixHosts'),
   'sync.mapping': systemLogText.message('systemLogData.updatedMetricMapping'),
+  'assistant.settings': systemLogText.message('systemLogData.assistantSettings'),
   'sync.connection': systemLogText.message('systemLogData.updatedZabbixConnection'),
   'sync.disconnect': systemLogText.message('systemLogData.disconnectedZabbix'),
   'sync.settings': systemLogText.message('systemLogData.updatedSyncSettings'),

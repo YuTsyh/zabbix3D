@@ -10,6 +10,7 @@ import bulkRoutes from './routes/bulk.js';
 import statusRoutes from './routes/status.js';
 import importExportRoutes from './routes/importExport.js';
 import guideRoutes from './routes/guide.js';
+import assistantRoutes from './routes/assistant.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}) {
   const secret = (key: string) => {
@@ -88,6 +89,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
 
   // Operator guide overrides (DB-backed)
   await app.register(guideRoutes);
+  await app.register(assistantRoutes);
 
   return app;
 }

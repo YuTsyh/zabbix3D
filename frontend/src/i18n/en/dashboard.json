@@ -1,4 +1,6 @@
 {
+  "dashboardToolbar.askAI": "Ask AI",
+  "dashboardToolbar.compactSearch": "Search devices…",
   "clock.ahead": "App server is ~{{minutes}} min ahead of this device",
   "clock.behind": "App server is ~{{minutes}} min behind this device",
   "dashboardBanners.lastSuccess": " (last success: {{lastSuccessAt}})",
@@ -182,5 +184,6 @@
   "viewTools.save": "Save",
   "viewTools.top": "Top",
   "viewTools.viewName": "View name",
-  "viewTools.views": "Views"
+  "viewTools.views": "Views",
+  "viewTools.overview": "Overview"
 }

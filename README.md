@@ -70,6 +70,18 @@ Power arrows run from output to input. Network links show connected ports. The i
 
 [Configuration, permissions and troubleshooting](docs/operations.md) · [Security](SECURITY.md)
 
+## Optional AI analysis
+
+Enter in the search box still locates equipment. **AI** or **Alt+Enter** opens a draft. Send with Enter in the question box and insert a line with Shift+Enter. Choose the current room or selected device. Select a rotating example to fill the draft without sending it. Select a device cited in a reply to move the camera, inspect the front, rear, top or rack, or frame the entire room. Changing scope starts a new conversation.
+
+1. As an administrator, open AI settings and enter a [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) base URL such as `https://api.openai.com/v1` or a full URL ending in `/chat/completions`, a model ID and an optional API key.
+2. Test with a short fixed prompt. This can incur a charge. Only text responses are supported. Advanced settings let older providers use `max_tokens` instead of `max_completion_tokens`. Review costs and provider data policies before enabling and saving. Access defaults to off. Once enabled, all signed-in users can ask questions.
+3. HTTPS is the default. Set `LLM_ALLOWED_ORIGINS` to restrict connections to a comma-separated list of exact origins without paths. HTTP and numeric loopback addresses require an explicit entry such as `http://127.0.0.1:11434` for isolated tests. Loopback inside a container points to that container. Use HTTPS for both the dashboard and provider in production. Restart the API after changing environment variables.
+
+The provider receives the question verbatim, up to three previous turns, optional operator preferences and a fresh summary of cached readings. Room totals include all devices, with details for up to 24 prioritized devices. Device scope includes up to 16 secondary hosts. Snapshots use device codes, types, status, timestamps, numerical readings, alert counts, severity and days to contract expiry. They omit device names, IP fields, notes, raw alerts and logs. Keep sensitive information out of prompts and preferences. The model has no tools. Verify answers against the readings. Snapshots cannot establish trends.
+
+The API keeps conversations in memory for up to 15 minutes of inactivity. Provider retention policies apply independently. Each account can make ten requests per minute, with six concurrent requests per server process and a 45-second timeout. Only settings changes enter the system log. Settings are encrypted and excluded from inventory exports. Keep a backup of `LLM_ENCRYPTION_KEY` (optional, 32 or more characters) or the default key source, `COOKIE_SECRET`.
+
 ## Backup and restore
 
 From **Admin → Export**, save a **JSON v3.0** inventory backup. **Replace** restores inventory and portable settings, checks the result before committing and rolls back on a mismatch. **Merge** keeps the destination settings. Always export the destination first.

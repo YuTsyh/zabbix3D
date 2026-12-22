@@ -12,6 +12,8 @@ import styles from '../DashboardView.module.css';
 const Accounts = lazy(() => import('../Accounts').then(m => ({ default: m.Accounts })));
 
 type Props = {
+  room?: React.ReactNode;
+  sync?: React.ReactNode;
   username: string;
   isAdmin: boolean;
   showAdmin: boolean;
@@ -22,14 +24,12 @@ type Props = {
   openGuide: () => void;
 };
 
-export function DashboardHeader({ username, isAdmin, showAdmin, hasSamples, isFallback, stale, toggleAdmin, openGuide }: Props) {
+export function DashboardHeader({ room, sync, username, isAdmin, showAdmin, hasSamples, isFallback, stale, toggleAdmin, openGuide }: Props) {
   const { logout } = useAuth();
   const { t, language } = useLanguage();
   const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
   const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
-  return <>
-      <header className={styles.dashboardHeader} data-tour="header">
-        <div>
+  const brand = <div className={styles.identity}>
           <div className={styles.brandRow}>
             <h2 className={`glow-text-neon ${styles.headerTitle}`}>
               {import.meta.env.VITE_APP_TITLE?.trim() || (dashboardText(language, 'dashboardView.datacenter3dMonitor'))}
@@ -43,9 +43,13 @@ export function DashboardHeader({ username, isAdmin, showAdmin, hasSamples, isFa
               : (dashboardText(language, 'dashboardView.connected'))} · <button type="button" className={accountCss.username}
                 title={dashboardText(language, 'dashboardView.changePassword')} onClick={() => setAccounts('personal')}>{username}</button>
           </span>
-        </div>
+        </div>;
+  return <>
+      <header className={styles.dashboardHeader} data-tour="header" data-inline={!!room}>
+        {room ? <div className={styles.roomGroup}>{brand}{room}</div> : brand}
         <PendantLamp />
         <div className={styles.headerRight} role="group" aria-label={dashboardText(language, 'dashboardView.toolbar')}>
+          {sync}
           <button
             type="button"
             data-tour="header-help"
