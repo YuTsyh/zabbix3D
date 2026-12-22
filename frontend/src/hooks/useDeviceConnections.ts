@@ -57,7 +57,7 @@ export function cableHistory(
 export function useDeviceConnections(opts: {
   roomsVersion: unknown;
   deviceName?: (id: string) => string | undefined;
-  language: 'en' | 'zh';
+  language: string;
   pushAction: PushAction;
   enabled?: boolean;
 }) {
@@ -140,13 +140,13 @@ export function useDeviceConnections(opts: {
   const handleDeleteConnection = async (connId: string): Promise<boolean> => {
     const snap = connectionIndex.byId(connId);
     if (!snap) return false;
-    const zh = language === 'zh';
+
     const endpoint = (id?: string, name?: string, port?: string) =>
       [name || (id && opts.deviceName?.(id)), port].filter(Boolean).join(' · ');
     const detail = [endpoint(snap.sourceDeviceId, snap.sourceDevice?.name, snap.sourcePort),
       endpoint(snap.targetDeviceId, snap.targetDevice?.name, snap.targetPort)].filter(Boolean).join('\n↔  ');
-    if (!await confirmAction(cablingText(zh, 'useDeviceConnections.removeThisCable'), detail || snap.portLabel || '',
-      cablingText(zh, 'useDeviceConnections.removeCable'))) return false;
+    if (!await confirmAction(cablingText(language, 'useDeviceConnections.removeThisCable'), detail || snap.portLabel || '',
+      cablingText(language, 'useDeviceConnections.removeCable'))) return false;
     try {
       const { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel } = snap;
       const payload = { sourceDeviceId, targetDeviceId, sourcePort, targetPort, portLabel };
@@ -157,7 +157,7 @@ export function useDeviceConnections(opts: {
       await refreshAllConnections();
       return true;
     } catch (err) {
-      notify(cablingText(zh, 'useDeviceConnections.couldNotRemoveCable'), cablingText(zh, 'port.retry'), true);
+      notify(cablingText(language, 'useDeviceConnections.couldNotRemoveCable'), cablingText(language, 'port.retry'), true);
       return false;
     }
   };

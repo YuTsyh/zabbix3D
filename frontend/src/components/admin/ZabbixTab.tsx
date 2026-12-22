@@ -32,7 +32,7 @@ export function ZabbixLeft({ rooms, refresh, hostState,
 }: ZabbixLeftProps) {
   const { language } = useLanguage();
 
-  const zh = language === 'zh';
+  const lang = language;
   const sample = !!zabbixHosts[0]?.sample;
   const [group, setGroup] = useState('');
   const [tag, setTag] = useState('');
@@ -70,7 +70,7 @@ export function ZabbixLeft({ rooms, refresh, hostState,
     <div>
       <div className={styles.sectionTitle}>{zabbixText(language, 'zabbixTab.zabbixHosts')}</div>
       <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
-        {sample ? (zabbixText(zh, 'zabbixTab.simulatedHostsNoApiConnectionRequired')) : zabbixText(language, 'zabbixTab.loadedFromZabbixApiClickAHost')}
+        {sample ? (zabbixText(lang, 'zabbixTab.simulatedHostsNoApiConnectionRequired')) : zabbixText(language, 'zabbixTab.loadedFromZabbixApiClickAHost')}
       </div>
       <input
         className={`${styles.formInput} ${styles.zabbixSearch}`}
@@ -79,12 +79,12 @@ export function ZabbixLeft({ rooms, refresh, hostState,
         onChange={(e) => setZabbixSearch(e.target.value)}
       />
       {hostState === 'ready' && zabbixHosts.length > 0 && <div className={styles.hostFilters}>
-        {!!groupNames.length && <select className={styles.formInput} aria-label={zabbixText(zh, 'zabbixTab.hostGroup')} value={group} onChange={e => setGroup(e.target.value)}>
-          <option value="">{zabbixText(zh, 'zabbixTab.allGroups')}</option>
+        {!!groupNames.length && <select className={styles.formInput} aria-label={zabbixText(lang, 'zabbixTab.hostGroup')} value={group} onChange={e => setGroup(e.target.value)}>
+          <option value="">{zabbixText(lang, 'zabbixTab.allGroups')}</option>
           {groupNames.map(n => <option key={n}>{n}</option>)}
         </select>}
-        {!!tagNames.length && <select className={styles.formInput} aria-label={zabbixText(zh, 'zabbixTab.tag')} value={tag} onChange={e => setTag(e.target.value)}>
-          <option value="">{zabbixText(zh, 'zabbixTab.allTags')}</option>
+        {!!tagNames.length && <select className={styles.formInput} aria-label={zabbixText(lang, 'zabbixTab.tag')} value={tag} onChange={e => setTag(e.target.value)}>
+          <option value="">{zabbixText(lang, 'zabbixTab.allTags')}</option>
           {tagNames.map(n => <option key={n}>{n}</option>)}
         </select>}
         <input hidden type="file" accept=".csv,text/csv" ref={file} data-tour="host-csv" onChange={e => {
@@ -93,23 +93,23 @@ export function ZabbixLeft({ rooms, refresh, hostState,
           if (source) void loadCSV(source);
         }}/>
         <button type="button" className={styles.btnSmall}
-          title={zabbixText(zh, 'zabbixTab.utf8WithHostidHostNameOr')}
-          onClick={() => file.current?.click()}>{zabbixText(zh, 'zabbixTab.selectByCsv')}</button>
+          title={zabbixText(lang, 'zabbixTab.utf8WithHostidHostNameOr')}
+          onClick={() => file.current?.click()}>{zabbixText(lang, 'zabbixTab.selectByCsv')}</button>
         {csv && <button type="button" className={styles.btnSmall} onClick={() => setCsv(undefined)}>
-          {zabbixText(zh, 'hostImport.clear')} CSV ×</button>}
-        {csvError && <small role="alert">{zabbixText(zh, 'zabbixTab.useAUtf8CsvUpTo')}</small>}
-        {csv && <small role="status">{zabbixText(zh, 'zabbixTab.matched')}{csv.ids.size}
-          {csv.skipped.length > 0 && (zabbixText(zh, 'zabbixTab.duplicateOrUnmatchedRows')) + csv.skipped.slice(0,10).join(', ')}
+          {zabbixText(lang, 'hostImport.clear')} CSV ×</button>}
+        {csvError && <small role="alert">{zabbixText(lang, 'zabbixTab.useAUtf8CsvUpTo')}</small>}
+        {csv && <small role="status">{zabbixText(lang, 'zabbixTab.matched')}{csv.ids.size}
+          {csv.skipped.length > 0 && (zabbixText(lang, 'zabbixTab.duplicateOrUnmatchedRows')) + csv.skipped.slice(0,10).join(', ')}
           {csv.skipped.length > 10 && '…'}
         </small>}
-        {!sample && !csvError && <HostImport hosts={zabbixHosts} visible={filteredZabbixHosts} zh={zh} rooms={rooms} refresh={refresh} />}
+        {!sample && !csvError && <HostImport hosts={zabbixHosts} visible={filteredZabbixHosts} lang={lang} rooms={rooms} refresh={refresh} />}
       </div>}
       <div className={styles.formHelpText} style={{ marginBottom: '6px' }}>
         {zabbixText(language, 'zabbixTab.showingHosts', { filteredZabbixHosts: filteredZabbixHosts.length, zabbixHosts: zabbixHosts.length })}
       </div>
       <div className={styles.zabbixHostList}>
-         {hostState !== 'ready' ? <p role="status">{hostState === 'loading' ? (zabbixText(zh, 'zabbixTab.loading'))
-          : (zabbixText(zh, 'zabbixTab.couldNotLoadHostsRefreshToRetry'))}</p>
+         {hostState !== 'ready' ? <p role="status">{hostState === 'loading' ? (zabbixText(lang, 'zabbixTab.loading'))
+          : (zabbixText(lang, 'zabbixTab.couldNotLoadHostsRefreshToRetry'))}</p>
           : filteredZabbixHosts.length === 0 ? (
           <div className={styles.emptyMessage}>
             {zabbixHosts.length === 0
@@ -152,7 +152,7 @@ function originalLabel(host: Host) {
   return !host.sample && host.host && host.host !== name ? name + ' (' + host.host + ')' : name;
 }
 
-function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: SaveAlias }) {
+function HostNameEditor({ host, lang, saved }: { host: Host; lang: string; saved: SaveAlias }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -174,7 +174,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
       });
       if (!res.ok) {
         if (res.status === 409 || res.status === 404) {
-          setError(zabbixText(zh, 'zabbixTab.hostOrSourceChangedRefreshHosts'));
+          setError(zabbixText(lang, 'zabbixTab.hostOrSourceChangedRefreshHosts'));
           return;
         }
         throw new Error();
@@ -182,7 +182,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
       saved(String(host.hostid), host.aliasScope, alias);
       close();
     } catch {
-      setError(zabbixText(zh, 'zabbixTab.couldNotSaveCheckTheConnectionAnd'));
+      setError(zabbixText(lang, 'zabbixTab.couldNotSaveCheckTheConnectionAnd'));
     } finally { setBusy(false); }
   }
   if (draft === null) return <div className={styles.hostHeading}>
@@ -192,7 +192,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
         <small>{host.alias ? originalLabel(host) : host.host}</small>}
     </div>
     <button type="button" className={styles.btnSmall} ref={edit} onClick={() => setDraft(host.alias || '')}>
-      <EditIcon size={14} /> {zabbixText(zh, 'zabbixTab.rename')}
+      <EditIcon size={14} /> {zabbixText(lang, 'zabbixTab.rename')}
     </button>
   </div>;
   return <form className={styles.aliasForm} onSubmit={event => { event.preventDefault(); void save(draft.trim()); }}
@@ -202,19 +202,19 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
         if (!busy) close();
       }
     }}>
-    <label>{zabbixText(zh, 'zabbixTab.displayName')}
+    <label>{zabbixText(lang, 'zabbixTab.displayName')}
       <input autoFocus disabled={busy} className={styles.formInput} maxLength={80} value={draft}
         onChange={e => setDraft(e.target.value)} placeholder={host.name || host.host} />
     </label>
-    <small>{zabbixText(zh, 'zabbixTab.original')} · {originalLabel(host)}</small>
-    <small>{zabbixText(zh, 'zabbixTab.localDisplayOnlyLeaveBlankToReset')}</small>
+    <small>{zabbixText(lang, 'zabbixTab.original')} · {originalLabel(host)}</small>
+    <small>{zabbixText(lang, 'zabbixTab.localDisplayOnlyLeaveBlankToReset')}</small>
     {error && <span role="alert">{error}</span>}
     <div>
       {host.alias && <button type="button" className={styles.btnSmall} disabled={busy}
-        onClick={() => void save('')}>{zabbixText(zh, 'zabbixTab.reset')}</button>}
-      <button type="button" className={styles.btnSmall} disabled={busy} onClick={close}>{commonText(zh, 'cancel')}</button>
+        onClick={() => void save('')}>{zabbixText(lang, 'zabbixTab.reset')}</button>}
+      <button type="button" className={styles.btnSmall} disabled={busy} onClick={close}>{commonText(lang, 'cancel')}</button>
       <button className={styles.btnSmall + ' ' + styles.btnPrimary} disabled={busy} type="submit">
-        {busy ? (zabbixText(zh, 'zabbixSettings.saving')) : (commonText(zh, 'saveChanges'))}
+        {busy ? (zabbixText(lang, 'zabbixSettings.saving')) : (commonText(lang, 'saveChanges'))}
       </button>
     </div>
   </form>;
@@ -286,8 +286,8 @@ export function ZabbixRight({
         </button>
       </div>
 
-      <ZabbixSettings onConnection={onConnection} zh={language === 'zh'} />
-      <MonitoringTools key={String(syncConfigured) + zabbixHosts.length} configured={syncConfigured} zh={language === 'zh'} />
+      <ZabbixSettings onConnection={onConnection} lang={language} />
+      <MonitoringTools key={String(syncConfigured) + zabbixHosts.length} configured={syncConfigured} lang={language} />
       <div className={styles.sectionTitle} style={{ marginTop: 20 }}>
         {zabbixText(language, 'zabbixTab.hostDetails')}
       </div>
@@ -299,7 +299,7 @@ export function ZabbixRight({
         <>
           <div className={styles.zabbixBoundItem}>
             <HostNameEditor key={selectedZabbixHost.aliasScope + ':' + selectedZabbixHost.hostid}
-              host={selectedZabbixHost} zh={language === 'zh'} saved={onAliasSaved} />
+              host={selectedZabbixHost} lang={language} saved={onAliasSaved} />
             <div className={styles.zabbixMetaRow}>
               <span>{zabbixText(language, 'zabbixTab.hostId')}</span>
               <span>{selectedZabbixHost.hostid}</span>

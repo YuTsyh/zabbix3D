@@ -33,19 +33,19 @@ export function moveTo<T>(rows: T[], from: number, to: number): T[] {
   return next;
 }
 
-export function MoveButtons({ zh, name, index, length, move }: {
-  zh: boolean; name: string; index: number; length: number; move: (to: number) => void;
+export function MoveButtons({ lang, name, index, length, move }: {
+  lang: string; name: string; index: number; length: number; move: (to: number) => void;
 }) {
   return <>
-    <button type="button" disabled={!index} aria-label={(dashboardText(zh, 'orderDialog.moveUp')) + name}
+    <button type="button" disabled={!index} aria-label={(dashboardText(lang, 'orderDialog.moveUp')) + name}
       onClick={() => move(index - 1)}>↑</button>
-    <button type="button" disabled={index === length - 1} aria-label={(dashboardText(zh, 'orderDialog.moveDown')) + name}
+    <button type="button" disabled={index === length - 1} aria-label={(dashboardText(lang, 'orderDialog.moveDown')) + name}
       onClick={() => move(index + 1)}>↓</button>
   </>;
 }
 
-export function InspectionOrder({ devices, zh, close, refresh }: {
-  devices: OperationRow[]; zh: boolean; close: () => void; refresh: () => Promise<void>;
+export function InspectionOrder({ devices, lang, close, refresh }: {
+  devices: OperationRow[]; lang: string; close: () => void; refresh: () => Promise<void>;
 }) {
   const [rows, setRows] = useState(devices);
   const [reset, setReset] = useState(false);
@@ -61,18 +61,18 @@ export function InspectionOrder({ devices, zh, close, refresh }: {
       });
       if (res.status === 409) {
         await refresh();
-        setError(dashboardText(zh, 'orderDialog.deviceListChangedReopenToReorder'));
+        setError(dashboardText(lang, 'orderDialog.deviceListChangedReopenToReorder'));
         return;
       }
       if (!res.ok) throw new Error();
       await refresh();
       close();
     } catch {
-      setError(dashboardText(zh, 'orderDialog.unableToSaveOrderPleaseRetry'));
+      setError(dashboardText(lang, 'orderDialog.unableToSaveOrderPleaseRetry'));
     } finally { setBusy(false); }
   };
-  return <OrderDialog title={dashboardText(zh, 'orderDialog.inspectionOrder')} close={close} busy={busy}>
-    <p>{dashboardText(zh, 'orderDialog.sharedByEveryoneChooseAPositionOr')}</p>
+  return <OrderDialog title={dashboardText(lang, 'orderDialog.inspectionOrder')} close={close} busy={busy}>
+    <p>{dashboardText(lang, 'orderDialog.sharedByEveryoneChooseAPositionOr')}</p>
     <ol className={css.list}>
       {rows.map((row, i) => {
         const move = (to: number) => {
@@ -82,22 +82,22 @@ export function InspectionOrder({ devices, zh, close, refresh }: {
           requestAnimationFrame(() => document.getElementById('inspection-' + row.id)?.scrollIntoView({ block: 'nearest' }));
         };
         return <li key={row.id} id={'inspection-' + row.id}>
-          <select aria-label={(dashboardText(zh, 'orderDialog.position')) + row.name} value={i} disabled={busy}
+          <select aria-label={(dashboardText(lang, 'orderDialog.position')) + row.name} value={i} disabled={busy}
             onChange={event => move(Number(event.target.value))}>
             {rows.map((_, j) => <option key={j} value={j}>{j + 1}</option>)}
           </select>
-          <span>{row.name}<small>{locationLabel(row, zh)}</small></span>
-          <MoveButtons name={row.name} index={i} length={rows.length} move={move} zh={zh} />
+          <span>{row.name}<small>{locationLabel(row, lang)}</small></span>
+          <MoveButtons name={row.name} index={i} length={rows.length} move={move} lang={lang} />
         </li>;
       })}
     </ol>
     {error && <p role="alert">{error}</p>}
     <footer>
       <button type="button" disabled={busy || reset} onClick={() => { setRows([...devices].sort(byLocation)); setReset(true); }}>
-        {dashboardText(zh, 'orderDialog.resetToLocation')}
+        {dashboardText(lang, 'orderDialog.resetToLocation')}
       </button>
       <button type="button" className={css.save} disabled={busy} onClick={save}>
-        {busy ? '…' : dashboardText(zh, 'orderDialog.saveOrder')}
+        {busy ? '…' : dashboardText(lang, 'orderDialog.saveOrder')}
       </button>
     </footer>
   </OrderDialog>;

@@ -127,7 +127,7 @@ export default function UpstreamTopology({
         {cablingText(language, 'upstreamTopology.2dMap')}
       </button>
     </div>
-    {mapOpen && <ConnectionMap zh={language === 'zh'} id={deviceId} index={index} cables={connections}
+    {mapOpen && <ConnectionMap lang={language} id={deviceId} index={index} cables={connections}
       connectionIndex={directory} close={() => setMapOpen(false)} locate={onLocateDeviceId ?? onSelectDeviceId} />}
     {body.present && <div {...body.props}><div>
       {!relatedIds.length && <p>{cablingText(language, 'upstreamTopology.unknownPortTypes')}</p>}

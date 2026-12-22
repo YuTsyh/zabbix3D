@@ -30,7 +30,7 @@ export interface DeviceInfoPanelProps {
   readOnly?: boolean;
   canManageCables?: boolean;
   selectedDevice: DeviceData | null;
-  language: 'en' | 'zh';
+  language: string;
   t: CommonTranslator;
   rooms: any[];
   selectedRoom: any | null;
@@ -333,7 +333,7 @@ export default function DeviceInfoPanel({
 
   const [vmFocus, setVmFocus] = useState<{ id: string }>();
   if (!selectedDevice) return null;
-  const zh = language === 'zh';
+  const lang = language;
   const hostIds = splitHostIds(selectedDevice.zabbixHostId);
   const monitored = hostIds.length > 0;
   const duplex = hasDuplexFace(selectedDevice.assetModel);
@@ -350,38 +350,38 @@ export default function DeviceInfoPanel({
 
   const pins = pinnedKeys.flatMap(key => metrics?.items?.find(item => item.key === key) ?? []);
   const status = selectedDevice.status || 'UNKNOWN';
-  const labels: Record<string, string> = { CRITICAL: commonText(zh, 'crit'), WARNING: commonText(zh, 'warn'), OK: commonText(zh, 'ok'), UNKNOWN: commonText(zh, 'unkn') };
+  const labels: Record<string, string> = { CRITICAL: commonText(lang, 'crit'), WARNING: commonText(lang, 'warn'), OK: commonText(lang, 'ok'), UNKNOWN: commonText(lang, 'unkn') };
   const count = incident.length;
   return (
     <div className={css.panel} onClickCapture={revealOnExpand}>
       <div className={styles.detailsHeader} data-tour="info-header">
         <div>
           <h4 className={styles.deviceName} tabIndex={-1}>{selectedDevice.name}</h4>
-          <small>{duplex ? (monitoringText(zh, 'deviceInfoPanel.outletBank6Pairs')) : selectedDevice.assetModel.name}
+          <small>{duplex ? (monitoringText(lang, 'deviceInfoPanel.outletBank6Pairs')) : selectedDevice.assetModel.name}
             {monitored && name && name !== selectedDevice.name && <> · {name}</>}
             {primary?.originalHostName && primary.originalHostName !== name && primary.originalHostName !== selectedDevice.name &&
               <small style={{ display: 'block' }}>{primary.originalHostName}</small>}
           </small>
         </div>
-        {monitored && <span className={getStatusBadgeClass(status)}>{zh ? labels[status] ?? status : status}</span>}
+        {monitored && <span className={getStatusBadgeClass(status)}>{lang === 'en' ? status : labels[status] ?? status}</span>}
       </div>
       {duplex && (connectionsUnavailable
-        ? <span role="status">{monitoringText(zh, 'deviceInfoPanel.outletConnectionsUnavailable')}</span>
-        : <OutletMap deviceId={selectedDevice.id} zh={zh} wires={incident}
+        ? <span role="status">{monitoringText(lang, 'deviceInfoPanel.outletConnectionsUnavailable')}</span>
+        : <OutletMap deviceId={selectedDevice.id} lang={lang} wires={incident}
             pinned={pinnedCableId} onPin={onPinnedCableChange} />)}
       {metrics && <div data-tour="info-metrics">
-        <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} zh={zh} device={selectedDevice.id}
+        <Usage onSourcesChanged={onSourcesChanged} key={selectedDevice.id + hostIds[0]} lang={lang} device={selectedDevice.id}
           interfaceAliases={!readOnly} hostId={primary?.hostId || hostIds[0]} hostName={name} metrics={primary?.metrics ?? metrics} />
         {renderUpsMetrics(selectedDevice, t)}
       </div>}
       {metrics && <div data-tour="info-alerts" tabIndex={-1}>
-        <AlarmList preview={previewSection === "panelAlerts"} problems={metrics.problems || []} zh={zh}
+        <AlarmList preview={previewSection === "panelAlerts"} problems={metrics.problems || []} lang={lang}
           vms={new Set(vms.map(vm => vm.hostId))} onOpen={id => setVmFocus({ id })} />
       </div>}
-      {pins.length > 0 && <section className={css.pins} aria-label={monitoringText(zh, 'deviceInfoPanel.pinnedMetrics')}>
+      {pins.length > 0 && <section className={css.pins} aria-label={monitoringText(lang, 'deviceInfoPanel.pinnedMetrics')}>
         {pins.map(item => {
           const body = <><span>{item.name || item.key}</span><b>{formatMetricDisplay(item.value, item.units)}</b></>;
-          return item.numeric && openTrend ? <button key={item.key} type="button" title={monitoringText(zh, 'deviceInfoPanel.viewTrend')}
+          return item.numeric && openTrend ? <button key={item.key} type="button" title={monitoringText(lang, 'deviceInfoPanel.viewTrend')}
             onClick={() => openTrend(item.key)}>{body}</button> : <div key={item.key}>{body}</div>;
         })}
       </section>}
@@ -390,8 +390,8 @@ export default function DeviceInfoPanel({
         vmPinnedKeys={vmPinnedKeys} onToggleVmPinKey={onToggleVmPinKey} />
       {!!metrics?.items?.length && <button type="button" data-tour="info-items" className={css.items} aria-haspopup="dialog"
         onClick={() => setShowKeysModal(true)}>
-        <span>{monitoringText(zh, 'deviceInfoPanel.metrics')} <small>{metrics.items.length}</small></span>
-        <span>{monitoringText(zh, 'deviceInfoPanel.searchPin')}</span>
+        <span>{monitoringText(lang, 'deviceInfoPanel.metrics')} <small>{metrics.items.length}</small></span>
+        <span>{monitoringText(lang, 'deviceInfoPanel.searchPin')}</span>
       </button>}
       {!connectionsUnavailable && count > 0 && <div data-tour="info-topo">
         <UpstreamTopology defaultExpanded={previewSection === "topo"} deviceId={selectedDevice.id}
@@ -400,7 +400,7 @@ export default function DeviceInfoPanel({
       </div>}
       {(count > 0 || canManageCables || pairingSource || connectionsUnavailable) && <details data-tour="info-cabling" className={css.fold} open={pairingSource ? true : undefined}
         onToggle={event => onPortsVisible?.(event.currentTarget.open)}>
-        <summary>{monitoringText(zh, 'deviceInfoPanel.cablesAndPorts')} <small>{connectionsUnavailable ? '—' : count}</small></summary>
+        <summary>{monitoringText(lang, 'deviceInfoPanel.cablesAndPorts')} <small>{connectionsUnavailable ? '—' : count}</small></summary>
         <DeviceCablingPanel
           canManage={canManageCables}
           selectedDevice={selectedDevice}
@@ -433,7 +433,7 @@ export default function DeviceInfoPanel({
             : monitoringText(language, remaining < 0 ? 'contract.expired' : 'contract.upcoming', { count: Math.abs(remaining) })}</strong>}
           {remaining === null && (
             <span className={styles.contractSummary}>
-              {contractDraft.contractEndDate ? (monitoringText(zh, 'deviceInfoPanel.expires')) + contractDraft.contractEndDate : (monitoringText(zh, 'deviceInfoPanel.notSet'))}
+              {contractDraft.contractEndDate ? (monitoringText(lang, 'deviceInfoPanel.expires')) + contractDraft.contractEndDate : (monitoringText(lang, 'deviceInfoPanel.notSet'))}
             </span>
           )}
         </button>
@@ -511,23 +511,23 @@ export default function DeviceInfoPanel({
       </div>
 
       <details className={css.fold} data-tour="info-notes">
-        <summary>{monitoringText(zh, 'deviceInfoPanel.deviceNotes')}
+        <summary>{monitoringText(lang, 'deviceInfoPanel.deviceNotes')}
           {notesDraft && <small>{notesDraft.slice(0, 60)}</small>}
         </summary>
-        <textarea className={css.note} aria-label={monitoringText(zh, 'deviceInfoPanel.deviceNotes')}
+        <textarea className={css.note} aria-label={monitoringText(lang, 'deviceInfoPanel.deviceNotes')}
           disabled={readOnly || notesStatus === 'saving'} value={notesDraft} rows={3}
-          placeholder={monitoringText(zh, 'deviceInfoPanel.optionalNotesBlurOrSave')}
+          placeholder={monitoringText(lang, 'deviceInfoPanel.optionalNotesBlurOrSave')}
           onChange={e => { setNotesDraft(e.target.value); setNotesStatus('dirty'); setNotesError(null); }}
           onBlur={() => { if (notesStatus !== 'saving' && notesDirty) void saveNotes(); }} />
         {!readOnly && <div className={css.actions}>
           <span role="status" data-error={notesStatus === 'error'}>
-            {notesStatus === 'saving' ? (monitoringText(zh, 'deviceInfoPanel.saving'))
-              : notesStatus === 'saved' ? (monitoringText(zh, 'deviceInfoPanel.saved'))
-              : notesStatus === 'error' ? (notesError || (monitoringText(zh, 'deviceInfoPanel.error')))
-              : notesDirty ? (monitoringText(zh, 'deviceInfoPanel.unsaved')) : (monitoringText(zh, 'deviceInfoPanel.savesWhenYouLeaveTheField'))}
+            {notesStatus === 'saving' ? (monitoringText(lang, 'deviceInfoPanel.saving'))
+              : notesStatus === 'saved' ? (monitoringText(lang, 'deviceInfoPanel.saved'))
+              : notesStatus === 'error' ? (notesError || (monitoringText(lang, 'deviceInfoPanel.error')))
+              : notesDirty ? (monitoringText(lang, 'deviceInfoPanel.unsaved')) : (monitoringText(lang, 'deviceInfoPanel.savesWhenYouLeaveTheField'))}
           </span>
           <button type="button" disabled={!notesDirty || notesStatus === 'saving'} onClick={() => void saveNotes()}>
-            {monitoringText(zh, 'deviceInfoPanel.saveNotes')}
+            {monitoringText(lang, 'deviceInfoPanel.saveNotes')}
           </button>
         </div>}
       </details>
@@ -535,8 +535,8 @@ export default function DeviceInfoPanel({
   );
 }
 
-function OutletMap({ deviceId, zh, wires, pinned, onPin }: {
-  deviceId: string; zh: boolean; wires: readonly DeviceConnectionRow[]; pinned: string | null; onPin: (id: string | null) => void;
+function OutletMap({ deviceId, lang, wires, pinned, onPin }: {
+  deviceId: string; lang: string; wires: readonly DeviceConnectionRow[]; pinned: string | null; onPin: (id: string | null) => void;
 }) {
   const sockets = Array.from({ length: 12 }, (_, i) => {
     const name = 'Outlet ' + (i + 1);
@@ -549,13 +549,13 @@ function OutletMap({ deviceId, zh, wires, pinned, onPin }: {
   });
   const active = sockets.find(s => s.wire && s.wire.id === pinned);
   return <section data-tour="outlet-map">
-    <strong>{monitoringText(zh, 'deviceInfoPanel.connected')} · {sockets.filter(s => s.wire).length}/12</strong>
+    <strong>{monitoringText(lang, 'deviceInfoPanel.connected')} · {sockets.filter(s => s.wire).length}/12</strong>
     <div className={outletStyles.outlets}>
       {socketPairs.map(([left, right], pair) => (
-        <div key={left} role="group" aria-label={monitoringText(zh, 'deviceInfoPanel.outletPair', { pair: pair + 1 })}>
+        <div key={left} role="group" aria-label={monitoringText(lang, 'deviceInfoPanel.outletPair', { pair: pair + 1 })}>
           {[left, right].map(index => {
             const { name, wire, peer } = sockets[index - 1];
-            const label = name + ' · ' + (peer || (monitoringText(zh, 'deviceInfoPanel.free')));
+            const label = name + ' · ' + (peer || (monitoringText(lang, 'deviceInfoPanel.free')));
             return <button type="button" key={name} title={label} aria-label={label} disabled={!wire}
               data-tour="cable-socket" data-wire={wire?.id}
               aria-pressed={!!wire && wire.id === pinned} onClick={() => wire?.id && onPin(wire.id === pinned ? null : wire.id)}>
@@ -566,6 +566,6 @@ function OutletMap({ deviceId, zh, wires, pinned, onPin }: {
       ))}
     </div>
     {sockets.some(s => s.wire) && <small role="status">{active ? active.name + ' → ' + active.peer
-      : monitoringText(zh, 'deviceInfoPanel.selectAGreenSocketToTraceIts')}</small>}
+      : monitoringText(lang, 'deviceInfoPanel.selectAGreenSocketToTraceIts')}</small>}
   </section>;
 }

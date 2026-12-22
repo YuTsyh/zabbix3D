@@ -13,7 +13,7 @@ export interface DeviceVMListProps {
   onSourcesChanged?: () => void;
   previewOpen?: boolean;
   virtualMachines: VM[];
-  language: 'en' | 'zh';
+  language: string;
   expandedVMs: Record<string, boolean>;
   setExpandedVMs: Dispatch<SetStateAction<Record<string, boolean>>>;
   getStatusColor: (status: string) => string;
@@ -22,8 +22,8 @@ export interface DeviceVMListProps {
   focus?: { id: string };
 }
 
-function VMDetails({ vm, zh, pinned, toggle }: {
-  vm: VM; zh: boolean; pinned: string[]; toggle?: DeviceVMListProps['onToggleVmPinKey'];
+function VMDetails({ vm, lang, pinned, toggle }: {
+  vm: VM; lang: string; pinned: string[]; toggle?: DeviceVMListProps['onToggleVmPinKey'];
 }) {
   const [query, setQuery] = useState('');
   const [showItems, setShowItems] = useState(false);
@@ -35,7 +35,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
     (item.name + ' ' + item.key).toLowerCase().includes(query.trim().toLowerCase())) : [];
   const itemRow = (item: typeof items[number]) => (
     <div key={item.key} className={css.metric}>
-      {toggle && <button type="button" aria-label={(monitoringText(zh, 'deviceVMList.pin')) + (item.name || item.key)}
+      {toggle && <button type="button" aria-label={(monitoringText(lang, 'deviceVMList.pin')) + (item.name || item.key)}
         aria-pressed={pinned.includes(item.key)} onClick={() => toggle(vm.hostId, item.key)}>
         {pinned.includes(item.key) ? '★' : '☆'}
       </button>}
@@ -44,19 +44,19 @@ function VMDetails({ vm, zh, pinned, toggle }: {
     </div>
   );
   return <div className={css.vmBody}>
-    {!!m.problems?.length && <AlarmList problems={m.problems} zh={zh} />}
+    {!!m.problems?.length && <AlarmList problems={m.problems} lang={lang} />}
     {!showItems && items.filter(item => pinned.includes(item.key)).map(itemRow)}
-    {!items.length ? <small data-tour="vm-detail">{monitoringText(zh, 'deviceVMList.noItemsAvailable')}</small> : <div data-section="">
+    {!items.length ? <small data-tour="vm-detail">{monitoringText(lang, 'deviceVMList.noItemsAvailable')}</small> : <div data-section="">
       <button type="button" className={css.disclosure} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
-        {monitoringText(zh, 'deviceVMList.items')} <small>{items.length}</small>
+        {monitoringText(lang, 'deviceVMList.items')} <small>{items.length}</small>
       </button>
       {itemList.present && <div {...itemList.props}><div className={css.vmList}>
-        <input type="search" aria-label={monitoringText(zh, 'deviceVMList.searchItems')} placeholder={monitoringText(zh, 'deviceVMList.nameOrKey')}
+        <input type="search" aria-label={monitoringText(lang, 'deviceVMList.searchItems')} placeholder={monitoringText(lang, 'deviceVMList.nameOrKey')}
           value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }} />
-        {!results.length && <small>{monitoringText(zh, 'deviceVMList.noItemsFound')}</small>}
+        {!results.length && <small>{monitoringText(lang, 'deviceVMList.noItemsFound')}</small>}
         {results.slice(0, limit).map(itemRow)}
         {results.length > limit && <button className={css.link} type="button" onClick={() => setLimit(limit + 30)}>
-          {monitoringText(zh, 'deviceVMList.more')} · +{results.length - limit}
+          {monitoringText(lang, 'deviceVMList.more')} · +{results.length - limit}
         </button>}
       </div></div>}
     </div>}
@@ -65,7 +65,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
 
 export default function DeviceVMList({ interfaceAliases, onSourcesChanged, device, virtualMachines, language, expandedVMs, setExpandedVMs,
   getStatusColor, vmPinnedKeys, onToggleVmPinKey, focus, previewOpen }: DeviceVMListProps) {
-  const zh = language === 'zh';
+  const lang = language;
   const [expandedList, setOpen] = useState(false);
   const open = previewOpen ?? expandedList;
   const list = usePanelBody(open);
@@ -103,20 +103,20 @@ export default function DeviceVMList({ interfaceAliases, onSourcesChanged, devic
   return <div className={css.vmGroup} data-tour="info-vms">
     <div className={css.line}>
       <button className={css.disclosure} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {monitoringText(zh, 'deviceVMList.vms')} <small>{virtualMachines.length}</small>
+        {monitoringText(lang, 'deviceVMList.vms')} <small>{virtualMachines.length}</small>
       </button>
       {(affected > 0 || issues) && <button type="button" data-reveal="" data-level="warning" aria-pressed={issues && open}
         onClick={() => { setSource(undefined); setIssues(!(issues && open)); setQuery(''); setOpen(true); }}>
-        {monitoringText(zh, 'deviceVMList.alerts')} {affected}
+        {monitoringText(lang, 'deviceVMList.alerts')} {affected}
       </button>}
     </div>
     {list.present && <div {...list.props}><div className={css.vmList}>
       {source && <button type="button" className={css.link} onClick={() => setSource(undefined)}>
-        {monitoringText(zh, 'deviceVMList.showAllVms')}
+        {monitoringText(lang, 'deviceVMList.showAllVms')}
       </button>}
-      <input type="search" aria-label={monitoringText(zh, 'deviceVMList.searchVms')} placeholder={monitoringText(zh, 'deviceVMList.vmIdOrAlert')}
+      <input type="search" aria-label={monitoringText(lang, 'deviceVMList.searchVms')} placeholder={monitoringText(lang, 'deviceVMList.vmIdOrAlert')}
         value={previewOpen ? '' : query} onChange={e => { setSource(undefined); setQuery(e.target.value); }} />
-      {!rows.length && <p role="status">{monitoringText(zh, 'deviceVMList.noMatchingVms')}</p>}
+      {!rows.length && <p role="status">{monitoringText(lang, 'deviceVMList.noMatchingVms')}</p>}
       {rows.map(vm => {
         const id = vm.hostId;
         const expanded = !!expandedVMs[id];
@@ -133,9 +133,9 @@ export default function DeviceVMList({ interfaceAliases, onSourcesChanged, devic
               <b>{expanded ? '−' : '+'}</b>
             </span>
           </button>
-          <Usage interfaceAliases={interfaceAliases} onSourcesChanged={onSourcesChanged} metrics={vm.metrics || {}} compact={!expanded} zh={zh} device={device}
+          <Usage interfaceAliases={interfaceAliases} onSourcesChanged={onSourcesChanged} metrics={vm.metrics || {}} compact={!expanded} lang={lang} device={device}
             hostId={id} hostName={vm.hostName || vm.metrics?.hostName} />
-          <PanelBody open={expanded}><VMDetails vm={vm} zh={zh} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} /></PanelBody>
+          <PanelBody open={expanded}><VMDetails vm={vm} lang={lang} pinned={vmPinnedKeys?.[id] || []} toggle={onToggleVmPinKey} /></PanelBody>
         </div>;
       })}
     </div></div>}

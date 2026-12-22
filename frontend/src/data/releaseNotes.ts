@@ -9,7 +9,7 @@ type Release = { date: string; zh: Summary; en: Summary; guide?: GuideFeatureId 
 export const releaseNotes: Release[] = [
   {
     date: '2026-12-16',
-    zh: { title: guideText(true, 'release.beta'), changes: [] },
-    en: { title: guideText(false, 'release.beta'), changes: [] },
+    zh: { title: guideText('zh', 'release.beta'), changes: [] },
+    en: { title: guideText('en', 'release.beta'), changes: [] },
   },
 ];

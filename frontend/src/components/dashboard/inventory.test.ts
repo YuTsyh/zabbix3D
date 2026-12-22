@@ -3,13 +3,13 @@ import {sampleTime} from './sampleTime';
 import {restoreDiff} from '../admin/restoreDiff';
 
 it('only flags overdue samples with a known interval',()=>{
-  const age=(delay:string, seconds:number)=>sampleTime({lastclock:10,delay},false,(seconds+10)*1000)?.stale;
+  const age=(delay:string, seconds:number)=>sampleTime({lastclock:10,delay},'en',(seconds+10)*1000)?.stale;
   expect(age('1m',900)).toBe(false);
   expect(age('60',901)).toBe(true);
   expect(age('1h',10800)).toBe(false);
   expect(age('1h',10801)).toBe(true);
   expect(age('1m;10m/1-5,09:00-18:00',86400)).toBe(false);
-  expect(sampleTime(undefined,false)).toBeUndefined();
+  expect(sampleTime(undefined,'en')).toBeUndefined();
 });
 it('detects changes by stable identity, including removals',()=>{
   const base={rooms:[],connections:[],assetModels:[{id:'a',name:'old'},{id:'b'}],settings:[{key:'k',value:2}]};
@@ -39,10 +39,10 @@ it('accepts valid time zones and restores the default for invalid storage',()=>{
 
 it('marks samples stale only after three simple polling intervals or the 15-minute minimum', () => {
   for (const [delay, threshold] of [['5s',900],['300',900],['15m',2700],['1h',10800],['2d',518400]] as const) {
-    for (const delta of [-1,0,1]) for (const zh of [true,false]) {
+    for (const delta of [-1,0,1]) for (const lang of ['zh','en']) {
       const now = (100+threshold+delta)*1000;
-      expect(sampleTime({lastclock:100,delay}, zh, now)?.stale).toBe(delta>0);
-      expect(sampleTime({lastclock:100,delay:delay+';custom'}, zh, now)?.stale).toBe(false);
+      expect(sampleTime({lastclock:100,delay}, lang, now)?.stale).toBe(delta>0);
+      expect(sampleTime({lastclock:100,delay:delay+';custom'}, lang, now)?.stale).toBe(false);
     }
   }
 });

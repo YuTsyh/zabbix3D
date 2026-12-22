@@ -16,7 +16,7 @@ it('exposes exact Taipei times, keyboard navigation, extrema and a single flat r
     points: [[0, 2000], [45, 2100], [190, 1000]], count: 3,
   }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ points: [[90, 0]], count: 1 }) });
   vi.stubGlobal('fetch', fetcher);
-  render(<MetricHistory device="demo" zh item={{ name: 'Traffic', key: 'in', units: 'bps' }} close={() => {}} />);
+  render(<MetricHistory device="demo" lang="zh" item={{ name: 'Traffic', key: 'in', units: 'bps' }} close={() => {}} />);
   const plot = await screen.findByRole('slider');
   expect(plot).toHaveAttribute('aria-valuetext', '1970-01-01 08:03:10 UTC+8 · 1 Kbps');
   fireEvent.keyDown(plot, { key: 'Home' });
@@ -36,7 +36,7 @@ it('orients supply by port role even when recorded in reverse and separates netw
     { sourceDeviceId: 'pc', sourcePort: '?', targetDeviceId: 'other', targetPort: '?' },
   ];
   const index = new Map(['pc', 'ups', 'sw'].map(name => [name, { name }]));
-  render(<ConnectionMap zh id="pc" cables={cables} index={index} close={() => {}} />, { wrapper: LanguageProvider });
+  render(<ConnectionMap lang="zh" id="pc" cables={cables} index={index} close={() => {}} />, { wrapper: LanguageProvider });
   const feed = screen.getByRole('button', { name: /供電來源/ });
   expect(within(feed).getByText('Outlet 3 → 本機 Power Input 1')).toBeVisible();
   expect(screen.getByText('本機 Port 1 ↔ Port 4')).toBeVisible();
@@ -52,7 +52,7 @@ it('overlays receive and send on a shared time axis with bit and byte rates', as
     points: [[12, 0.5], [20, 1]], count: 2,
   }) });
   vi.stubGlobal('fetch', fetcher);
-  const { container } = render(<MetricHistory device="d" hostId="vm" metric="netIn" zh
+  const { container } = render(<MetricHistory device="d" hostId="vm" metric="netIn" lang="zh"
     item={{ key: 'rx', name: 'LAN', units: 'Bps' }} outbound={{ key: 'tx', units: 'Mbps' }} />);
   const slider = await screen.findByRole('slider');
   expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('↓ 接收 2 Mbps · ↑ 傳送 1 Mbps'));
@@ -65,7 +65,7 @@ it('preserves inbound history and recovery controls on an outbound failure', asy
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({
     points: [[10, 125]], count: 1,
   }) }).mockResolvedValueOnce({ ok: false }));
-  render(<MetricHistory device="d" hostId="vm" metric="netIn" zh
+  render(<MetricHistory device="d" hostId="vm" metric="netIn" lang="zh"
     item={{ key: 'rx', name: 'LAN', units: 'bps' }} outbound={{ key: 'tx', units: 'bps' }} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('傳送資料讀取失敗');
   expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', expect.stringContaining('125 bps'));

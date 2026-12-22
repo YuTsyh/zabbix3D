@@ -25,7 +25,7 @@ test('compact sampling labels use the configured time zone to detect date and ye
 
 test('hover keeps the stale warning and exact machine timestamp out of the main reading', () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T01:10:00+08:00'));
-  render(<Usage device="fixture" hostId="42" zh={false} metrics={{
+  render(<Usage device="fixture" hostId="42" lang="en" metrics={{
     cpu: 22, sources: { cpu: { key: 'cpu', mode: 'percent' } }, items: [{
       key: 'cpu', name: 'CPU', value: '22', units: '%', delay: '1m', lastclock: clock('2026-12-31T23:45:38+08:00'),
     }],
@@ -38,7 +38,7 @@ test('hover keeps the stale warning and exact machine timestamp out of the main 
   expect(tooltip.querySelector('time')).toHaveAttribute('datetime','2026-12-31T15:45:38.000Z');
   expect(tooltip).toHaveTextContent('Possibly stale');
   expect(button).toHaveAccessibleName(/2026-12-31 23:45:38 UTC\+8/);
-  expect(sampleTime({ lastclock: Infinity, delay: '1m' }, false)).toBeUndefined();
+  expect(sampleTime({ lastclock: Infinity, delay: '1m' }, 'en')).toBeUndefined();
   fireEvent.pointerLeave(button);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
@@ -51,7 +51,7 @@ test('paired history retains the exact clocks of asynchronous directions and key
     ok: true,
     json: async () => ({ count: 1, points: [[JSON.parse(String(request.body)).key === 'rx' ? first : last, 500]] }),
   })));
-  render(<MetricHistory device="fixture" hostId="42" zh={false} outbound={{ key:'tx',units:'bps' }}
+  render(<MetricHistory device="fixture" hostId="42" lang="en" outbound={{ key:'tx',units:'bps' }}
     item={{ key:'rx',name:'Switch',units:'bps' }} />);
   const slider = await screen.findByRole('slider');
   expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('2026-12-31 23:59:52 UTC+8'));

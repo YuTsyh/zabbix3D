@@ -13,21 +13,21 @@ const downloadBlob = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-function summary(data: any, zh: boolean) {
+function summary(data: any, lang: string) {
   const rooms = data.rooms;
   const racks = rooms.flatMap((r: any) => r.racks ?? []);
   const count = [...rooms, ...racks].reduce((n, r) => n + (r.devices?.length ?? 0), 0);
   const cables = (data.connections ?? data.cables ?? []).length;
   const bags = rooms.reduce((n: number, r: any) => n + (r.snacks?.length ?? 0), 0);
   const settings = data.settings?.length ?? 0;
-  return adminShellText(zh, 'importExport.backupSummary', { rooms: rooms.length, racks: racks.length, amount: count, assetModels: data.assetModels.length, cables, bags, settings });
+  return adminShellText(lang, 'importExport.backupSummary', { rooms: rooms.length, racks: racks.length, amount: count, assetModels: data.assetModels.length, cables, bags, settings });
 }
 
 export async function exportLayoutJson({language, onError}: {
   language: string;
   onError: (msg: string) => void;
 }): Promise<void> {
-  const zh = language === 'zh';
+  const lang = language;
   try {
     // Never combine historical UI state with the server's transactional snapshot.
     const res = await fetch('/api/export/json', {cache:'no-store'});
@@ -36,14 +36,14 @@ export async function exportLayoutJson({language, onError}: {
     const data = JSON.parse(await blob.text());
     if (data.version !== '3.0' || !data.checksum || !Array.isArray(data.settings)) throw new Error();
     downloadBlob(blob, 'datacenter-export.json');
-    notify(adminShellText(zh, 'importExport.inventoryBackupV30Exported'), summary(data, zh)
-      + (adminShellText(zh, 'importExport.excludesAccountsCredentialsLogsAndExternalModel')));
+    notify(adminShellText(lang, 'importExport.inventoryBackupV30Exported'), summary(data, lang)
+      + (adminShellText(lang, 'importExport.excludesAccountsCredentialsLogsAndExternalModel')));
   } catch {
-    onError(adminShellText(zh, 'importExport.exportFailedCheckAdminAccessServerVersion'));
+    onError(adminShellText(lang, 'importExport.exportFailedCheckAdminAccessServerVersion'));
   }
 }
 
-function chooseMode(data: any, zh: boolean): Promise<string> {
+function chooseMode(data: any, lang: string): Promise<string> {
   return new Promise(resolve => {
     const v3 = data.version === '3.0';
     const dialog = document.createElement('dialog');
@@ -51,19 +51,19 @@ function chooseMode(data: any, zh: boolean): Promise<string> {
     dialog.setAttribute('aria-labelledby','restore-heading');
     const title = document.createElement('h3');
     title.id = 'restore-heading';
-    title.textContent = (adminShellText(zh, 'importExport.importInventory')) + (data.version ? ' v' + data.version : '');
+    title.textContent = (adminShellText(lang, 'importExport.importInventory')) + (data.version ? ' v' + data.version : '');
     const stats = document.createElement('p');
-    stats.textContent = summary(data, zh);
+    stats.textContent = summary(data, lang);
     const scope = document.createElement('p');
     scope.textContent = v3
-      ? (adminShellText(zh, 'importExport.restoreReplacesAllInventoryModelsCablesAnd'))
-      : (adminShellText(zh, 'importExport.legacyFileWithoutSettingsOrChecksumRestore'));
+      ? (adminShellText(lang, 'importExport.restoreReplacesAllInventoryModelsCablesAnd'))
+      : (adminShellText(lang, 'importExport.legacyFileWithoutSettingsOrChecksumRestore'));
     const form = document.createElement('form');
     form.method = 'dialog';
     for (const [value, label, style] of [
-      ['cancel', commonText(zh, 'cancel'), ''],
-      ['merge', adminShellText(zh, 'importExport.mergeInventory'), styles.btnPrimary],
-      ['replace', adminShellText(zh, 'importExport.replace'), styles.btnDanger],
+      ['cancel', commonText(lang, 'cancel'), ''],
+      ['merge', adminShellText(lang, 'importExport.mergeInventory'), styles.btnPrimary],
+      ['replace', adminShellText(lang, 'importExport.replace'), styles.btnDanger],
     ]) {
       const btn = document.createElement('button');
       btn.className = styles.btnSmall + ' ' + style;
@@ -85,7 +85,7 @@ export function importLayoutJson(opts: {
   onRefreshModels: () => void;
 }): void {
   const { language, onError, onSuccess, onRefreshModels } = opts;
-  const zh = language === 'zh';
+  const lang = language;
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json';
@@ -98,11 +98,11 @@ export function importLayoutJson(opts: {
       if (!Array.isArray(data?.rooms) || !Array.isArray(data?.assetModels)) throw new Error();
       if (data.version === '3.0' && (!Array.isArray(data.settings) || !data.checksum || !Array.isArray(data.connections))) throw new Error();
     } catch {
-      onError(adminShellText(zh, 'importExport.invalidOrIncompleteBackup'));
+      onError(adminShellText(lang, 'importExport.invalidOrIncompleteBackup'));
       return;
     }
     try {
-      const mode = await chooseMode(data, zh);
+      const mode = await chooseMode(data, lang);
       if (mode !== 'replace' && mode !== 'merge') return;
       const replace = mode === 'replace';
       let expectedChecksum: string | undefined;
@@ -114,11 +114,11 @@ export function importLayoutJson(opts: {
         if (!current.checksum) throw new Error();
         expectedChecksum = current.checksum;
         const {added,changed,removed} = restoreDiff(current,data);
-        preview = (adminShellText(zh, 'importExport.settingsDiff', { added, changed, removed }))+'\n\n';
+        preview = (adminShellText(lang, 'importExport.settingsDiff', { added, changed, removed }))+'\n\n';
       }
-      if (replace && !await confirmAction(adminShellText(zh, 'importExport.replaceCurrentInventory'),
-        preview + (adminShellText(zh, 'importExport.keepABackupBeforeProceeding')),
-        adminShellText(zh, 'importExport.replaceInventory'))) return;
+      if (replace && !await confirmAction(adminShellText(lang, 'importExport.replaceCurrentInventory'),
+        preview + (adminShellText(lang, 'importExport.keepABackupBeforeProceeding')),
+        adminShellText(lang, 'importExport.replaceInventory'))) return;
       const fileConnections = data.connections ?? data.cables ?? [];
       const payload = { ...data, connections: fileConnections, mode, replace, expectedChecksum };
       const res = await fetch('/api/import/json', {
@@ -133,40 +133,40 @@ export function importLayoutJson(opts: {
         const skipDev = imp.skippedDevices ?? 0;
         const inputN = imp.connectionsInput ?? fileConnections.length;
         const example = (samples: unknown, key: 'backup.deviceExample' | 'backup.example') =>
-          Array.isArray(samples) && samples[0] ? '\n' + adminShellText(zh, key, { sample: JSON.stringify(samples[0]) }) : '';
+          Array.isArray(samples) && samples[0] ? '\n' + adminShellText(lang, key, { sample: JSON.stringify(samples[0]) }) : '';
         const totalRooms = imp.roomsTotal ?? imp.rooms ?? 0;
         const totalRacks = imp.racksTotal ?? imp.racks ?? 0;
         const totalDevs = imp.devicesTotal ?? imp.devices ?? 0;
         const totalCables = imp.connectionsTotal ?? imp.connections ?? 0;
         const cableMsg = [
-          adminShellText(zh, 'backup.totals', { mode: imp.mode || (replace ? 'replace' : 'merge'), totalRooms, totalRacks, totalDevs, totalCables }),
-          imp.notesUpdated != null && adminShellText(zh, 'backup.notes', { notes: imp.notesUpdated }),
-          skip > 0 && adminShellText(zh, 'backup.skippedCables', { skip, inputN }),
-          skipDev > 0 && adminShellText(zh, 'backup.skippedDevices', { skipDev }) + example(imp.skipDeviceSamples, 'backup.deviceExample'),
-          inputN > 0 && (imp.connections ?? 0) === 0 && '\n' + adminShellText(zh, 'backup.noCables', { inputN }) + example(imp.skipSamples, 'backup.example'),
+          adminShellText(lang, 'backup.totals', { mode: imp.mode || (replace ? 'replace' : 'merge'), totalRooms, totalRacks, totalDevs, totalCables }),
+          imp.notesUpdated != null && adminShellText(lang, 'backup.notes', { notes: imp.notesUpdated }),
+          skip > 0 && adminShellText(lang, 'backup.skippedCables', { skip, inputN }),
+          skipDev > 0 && adminShellText(lang, 'backup.skippedDevices', { skipDev }) + example(imp.skipDeviceSamples, 'backup.deviceExample'),
+          inputN > 0 && (imp.connections ?? 0) === 0 && '\n' + adminShellText(lang, 'backup.noCables', { inputN }) + example(imp.skipSamples, 'backup.example'),
         ].filter(Boolean).join('\n');
         if (imp.verified) {
-          await confirmAction(adminShellText(zh, 'importExport.inventoryAndSettingsVerified'),
-            cableMsg, commonText(zh, 'app.reload'), false);
+          await confirmAction(adminShellText(lang, 'importExport.inventoryAndSettingsVerified'),
+            cableMsg, commonText(lang, 'app.reload'), false);
           window.location.reload();
           return;
         }
         if (skip || skipDev || (inputN > 0 && !imp.connections)) {
-          await confirmAction(adminShellText(zh, 'importExport.reviewImportResults'), cableMsg, adminShellText(zh, 'importExport.close'), false);
+          await confirmAction(adminShellText(lang, 'importExport.reviewImportResults'), cableMsg, adminShellText(lang, 'importExport.close'), false);
         } else {
-          notify(adminShellText(zh, 'importExport.importComplete'), cableMsg);
+          notify(adminShellText(lang, 'importExport.importComplete'), cableMsg);
         }
         onSuccess();
         onRefreshModels();
       } else {
         if (res.status===409 && expectedChecksum) {
-          onError(adminShellText(zh, 'importExport.inventoryChangedPreviewTheRestoreAgain')); return;
+          onError(adminShellText(lang, 'importExport.inventoryChangedPreviewTheRestoreAgain')); return;
         }
         const err = await res.json().catch(() => ({}));
         onError(err.error || (adminShellText(language, 'importExport.importFailed')));
       }
     } catch {
-      onError(adminShellText(zh, 'importExport.couldNotConfirmTheResultRefreshAnd'));
+      onError(adminShellText(lang, 'importExport.couldNotConfirmTheResultRefreshAnd'));
     }
   };
   input.click();

@@ -9,7 +9,7 @@ import { WireMap } from './WireMap';
 import type { Filter, MapView } from './wireLayout';
 
 type Props = {
-  zh: boolean; id: string; index: Map<string, { name: string; type?: string }>;
+  lang: string; id: string; index: Map<string, { name: string; type?: string }>;
   cables: Parameters<typeof buildGraph>[0]; connectionIndex?: ConnectionIndex;
   close: () => void; locate?: (id: string) => void;
 };
@@ -25,7 +25,7 @@ type Frame = {
 };
 const firstFrame = (id: string): Frame => ({ id, filter: 'all', simulate: false, groups: {} });
 const PAGE_SIZE = 12;
-type Translate = (zh: string, en: string) => string;
+type Translate = (key: Parameters<typeof cablingText>[1]) => string;
 
 function Pagination({ page, pages, go, t }: { page: number; pages: number; go: (page: number) => void; t: Translate }) {
   const counter = useRef<HTMLOutputElement>(null);
@@ -36,9 +36,9 @@ function Pagination({ page, pages, go, t }: { page: number; pages: number; go: (
   };
   if (pages <= 1) return null;
   return <div className={css.pager}>
-    <button type="button" disabled={page === 0} onClick={() => navigate(page - 1)}>{t(...cablingText.tuple('connectionMap.previous'))}</button>
-    <output ref={counter} tabIndex={-1}>{t(...cablingText.tuple('connectionMap.page'))} {page + 1} / {pages}</output>
-    <button type="button" disabled={page === pages - 1} onClick={() => navigate(page + 1)}>{t(...cablingText.tuple('connectionMap.next'))}</button>
+    <button type="button" disabled={page === 0} onClick={() => navigate(page - 1)}>{t('connectionMap.previous')}</button>
+    <output ref={counter} tabIndex={-1}>{t('connectionMap.page')} {page + 1} / {pages}</output>
+    <button type="button" disabled={page === pages - 1} onClick={() => navigate(page + 1)}>{t('connectionMap.next')}</button>
   </div>;
 }
 
@@ -90,29 +90,29 @@ function MapImpact({ result, common, t, name, frame, group, visit, title }: {
   const list = (items: string[], key: string) => <PageItems items={items} itemKey={id => id} t={t} {...bind(key)}
     render={id => button(id, JSON.stringify([key, id]))} />;
   return <section className={css.result} data-tour="impact-results" aria-labelledby={heading}>
-    <h4 id={heading}>{t(...cablingText.tuple('connectionMap.ifThisDeviceGoesOffline'))} · {title}</h4>
-    <p>{t(...cablingText.tuple('connectionMap.basedOnAllRecordedCablesRedundancyRouting'))}</p>
+    <h4 id={heading}>{t('connectionMap.ifThisDeviceGoesOffline')} · {title}</h4>
+    <p>{t('connectionMap.basedOnAllRecordedCablesRedundancyRouting')}</p>
 
-    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.noRemainingRecordedSupply'))} · {result.lost.length}</>}
-      {...bind('lost')}>{result.lost.length ? list(result.lost, 'lost') : <p>{t(...cablingText.tuple('connectionMap.noDevices'))}</p>}</Disclosure>
-    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.alternateSupplyPath'))} · {result.alternate.length}</>}
-      {...bind('alternate')}>{result.alternate.length ? list(result.alternate, 'alternate') : <p>{t(...cablingText.tuple('connectionMap.noDevices'))}</p>}</Disclosure>
-    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.remainingNetworkComponents'))} · {result.segments.length}</>}
+    <Disclosure title={<>{t('connectionMap.noRemainingRecordedSupply')} · {result.lost.length}</>}
+      {...bind('lost')}>{result.lost.length ? list(result.lost, 'lost') : <p>{t('connectionMap.noDevices')}</p>}</Disclosure>
+    <Disclosure title={<>{t('connectionMap.alternateSupplyPath')} · {result.alternate.length}</>}
+      {...bind('alternate')}>{result.alternate.length ? list(result.alternate, 'alternate') : <p>{t('connectionMap.noDevices')}</p>}</Disclosure>
+    <Disclosure title={<>{t('connectionMap.remainingNetworkComponents')} · {result.segments.length}</>}
       {...bind('segments')}>
       {result.segments.length ? <PageItems items={result.segments} itemKey={componentKey} t={t} {...bind('segments')}
         render={(items, i) => {
           const key = 'segment:' + componentKey(items);
           return <Disclosure {...bind(key)}
-            title={<>{t(...cablingText.tuple('connectionMap.group'))} {i + 1} · {items.length} {t(...cablingText.tuple('connectionMap.devices'))}</>}>
+            title={<>{t('connectionMap.group')} {i + 1} · {items.length} {t('connectionMap.devices')}</>}>
             {list(items, key)}
           </Disclosure>;
-        }} /> : <p>{t(...cablingText.tuple('connectionMap.noNetworkComponents'))}</p>}
+        }} /> : <p>{t('connectionMap.noNetworkComponents')}</p>}
     </Disclosure>
-    {!!common.length && <Disclosure title={<>{t(...cablingText.tuple('connectionMap.peersSharedByAlertingDevicesVerifyFirst'))} · {common.length}</>}
+    {!!common.length && <Disclosure title={<>{t('connectionMap.peersSharedByAlertingDevicesVerifyFirst')} · {common.length}</>}
       {...bind('shared')}>
       <PageItems items={common} itemKey={sharedKey} t={t} {...bind('shared')}
         render={g => <Disclosure {...bind('shared:' + sharedKey(g))}
-          title={<>{g.kind === 'feed' ? t(...cablingText.tuple('connectionMap.supply')) : t(...cablingText.tuple('connectionMap.network'))} · {name(g.id)} · {g.devices.size}</>}>
+          title={<>{g.kind === 'feed' ? t('connectionMap.supply') : t('connectionMap.network')} · {name(g.id)} · {g.devices.size}</>}>
           {() => <>
             <div className={css.tools}>{button(g.id, JSON.stringify(['shared-root', g.kind, g.id]))}</div>
             {list([...g.devices], 'shared:' + sharedKey(g))}
@@ -158,14 +158,14 @@ function useMapHistory(id: string) {
 }
 
 const noLinks: Edge[] = [];
-export default function ConnectionMap({ zh, id, index, cables, connectionIndex, close, locate }: Props) {
+export default function ConnectionMap({ lang, id, index, cables, connectionIndex, close, locate }: Props) {
   const directory = useMemo(() => connectionIndex ?? indexDeviceConnections(cables), [connectionIndex, cables]);
   const graph = directory.getGraph();
   const { frame, content, caption, visit, back, update, canGoBack } = useMapHistory(id);
   const current = frame.id;
   const [list, setList] = useState(false);
-  const t: Translate = (a,b) => zh ? a : b;
-  const name = useCallback((key: string) => index.get(key)?.name ?? (cablingText(zh, 'connectionMap.unknownDevice')), [index,zh]);
+  const t: Translate = key => cablingText(lang, key);
+  const name = useCallback((key: string) => index.get(key)?.name ?? (cablingText(lang, 'connectionMap.unknownDevice')), [index,lang]);
   const result = useMemo(() => frame.simulate ? impact(graph, current) : null, [graph, current, frame.simulate]);
   const inventory = useContext(ActiveAlerts)?.inventory;
   const common = useMemo(() => frame.simulate && inventory ? sharedPeers(graph,new Set(inventory
@@ -176,35 +176,35 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
   const visible = useMemo(() => frame.filter === 'all' ? known.length : known.reduce((count, edge) =>
     count + Number((edge.kind === 'network') === (frame.filter === 'network')), 0), [known, frame.filter]);
   const toolbar = useId();
-  return <OrderDialog wide title={t(...cablingText.tuple('connectionMap.2dConnections'))} close={close}>
+  return <OrderDialog wide title={t('connectionMap.2dConnections')} close={close}>
     <div className={css.tools} data-tour="map-tools">
-      <button type="button" disabled={!canGoBack} onClick={back}>← {t(...cablingText.tuple('connectionMap.back'))}</button>
-      <div className={css.tools} role="group" aria-label={t(...cablingText.tuple('connectionMap.linkType'))}>
+      <button type="button" disabled={!canGoBack} onClick={back}>← {t('connectionMap.back')}</button>
+      <div className={css.tools} role="group" aria-label={t('connectionMap.linkType')}>
         {(['all','network','power'] as const).map((key,i) =>
           <button type="button" key={key} aria-pressed={frame.filter === key} onClick={() => update({ filter: key, view: undefined })}>
-            {([cablingText(zh, 'connectionMap.all'), cablingText(zh, 'connectionMap.network'), cablingText(zh, 'connectionMap.power')])[i]}
+            {([cablingText(lang, 'connectionMap.all'), cablingText(lang, 'connectionMap.network'), cablingText(lang, 'connectionMap.power')])[i]}
           </button>)}
       </div>
       <button type="button" className={css.listMode} aria-pressed={list} onClick={() => setList(!list)}>
-        {t(...cablingText.tuple('connectionMap.listView'))}
+        {t('connectionMap.listView')}
       </button>
       <button type="button" data-tour="impact" aria-pressed={frame.simulate} onClick={() => update({ simulate: !frame.simulate })}>
-        {t(...cablingText.tuple('connectionMap.impactPreview'))}
+        {t('connectionMap.impactPreview')}
       </button>
     </div>
     <div className={css.content} ref={content}>
       <div className={css.caption}>
         <h3 ref={caption} tabIndex={-1} aria-describedby={toolbar} data-map-current>{name(current)}</h3>
-        <span id={toolbar} aria-live="polite">{t(...cablingText.tuple('connectionMap.direct'))}{visible} {t(...cablingText.tuple('connectionMap.links'))}</span>
-        {locate && index.has(current) && <button type="button" onClick={() => { close(); locate(current); }}>{t(...cablingText.tuple('connectionMap.locateIn3d'))}</button>}
+        <span id={toolbar} aria-live="polite">{t('connectionMap.direct')}{visible} {t('connectionMap.links')}</span>
+        {locate && index.has(current) && <button type="button" onClick={() => { close(); locate(current); }}>{t('connectionMap.locateIn3d')}</button>}
       </div>
       {result && <MapImpact result={result} common={common} t={t} name={name} frame={frame} visit={visit} title={name(current)}
         group={(key, state) => update({ groups: { ...frame.groups, [key]: state } })} />}
       <div className={css.legend}>
-        <span>→ {t(...cablingText.tuple('connectionMap.powerOutToIn'))}</span>
-        <span>↔ {t(...cablingText.tuple('connectionMap.networkLinkNotTrafficDirection'))}</span>
+        <span>→ {t('connectionMap.powerOutToIn')}</span>
+        <span>↔ {t('connectionMap.networkLinkNotTrafficDirection')}</span>
       </div>
-      {unknown > 0 && <p role="status">{t(...cablingText.tuple('connectionMap.unclassifiedPortsLinksOmitted'))} · {unknown}</p>}
+      {unknown > 0 && <p role="status">{t('connectionMap.unclassifiedPortsLinksOmitted')} · {unknown}</p>}
       <WireMap key={JSON.stringify([current, frame.filter])} graph={graph} current={current}
         t={t} name={name} filter={frame.filter} view={frame.view} change={view => update({view})}
         visit={visit} list={list} inventory={inventory} />

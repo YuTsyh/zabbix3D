@@ -11,7 +11,7 @@ test('probe sends only the timeout, invalid settings cannot be saved, success cl
     .mockResolvedValueOnce(Response.json({ visible: true, durationMs: 22 }))
     .mockResolvedValueOnce(Response.json({ ...settings, options: { ...options, intervalSec: 60 } }));
   vi.stubGlobal('fetch', request);
-  render(<ZabbixSettings zh={false} />);
+  render(<ZabbixSettings lang="en" />);
   fireEvent.click(screen.getByText('Zabbix API'));
   fireEvent.click(await screen.findByText('Test connection'));
   await screen.findByText('Connected · 22 ms');
@@ -27,7 +27,7 @@ test('probe sends only the timeout, invalid settings cannot be saved, success cl
 });
 test('unconfigured server never offers a connection test', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...settings, origin: '', hasToken: false, configured: false })));
-  render(<ZabbixSettings zh />);
+  render(<ZabbixSettings lang="zh" />);
   fireEvent.click(screen.getByText('Zabbix API'));
   expect(await screen.findByText('測試連線')).toBeDisabled();
 });
@@ -41,7 +41,7 @@ test('web setup tests a draft, refreshes on save, clears the token and confirms 
     .mockResolvedValueOnce(Response.json(empty));
   vi.stubGlobal('fetch', request);
   const changed = vi.fn();
-  render(<ZabbixSettings zh={false} onConnection={changed} />);
+  render(<ZabbixSettings lang="en" onConnection={changed} />);
   fireEvent.click(screen.getByText('Zabbix API'));
   const address = await screen.findByLabelText(/Zabbix URL/);
   const field = screen.getByLabelText(/Read-only API token/);
@@ -68,7 +68,7 @@ test('web setup tests a draft, refreshes on save, clears the token and confirms 
 });
 test('environment-controlled connections never show a token field', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...settings, source: 'environment' })));
-  render(<ZabbixSettings zh={false} />);
+  render(<ZabbixSettings lang="en" />);
   fireEvent.click(screen.getByText('Zabbix API'));
   await screen.findByText(/Server managed/);
   expect(screen.queryByLabelText(/Read-only API token/)).toBeNull();

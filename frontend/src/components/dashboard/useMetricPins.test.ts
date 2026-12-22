@@ -14,7 +14,7 @@ function device(id = 'demo', pinnedMetricKeys: string[] | null = []) {
 }
 const receipt = (keys: string[], id = 'demo') => Response.json({ id, pinnedMetricKeys: keys });
 const setup = (initial = device()) => renderHook(
-  ({ selected, disabled }) => useMetricPins(selected, disabled, refresh, false),
+  ({ selected, disabled }) => useMetricPins(selected, disabled, refresh, 'en'),
   { initialProps: { selected: initial, disabled: false } },
 );
 

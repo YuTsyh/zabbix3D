@@ -9,22 +9,22 @@ import css from './Telemetry.module.css';
 export type Metrics = Partial<NonNullable<DeviceData['metrics']>>;
 type Alarm = NonNullable<Metrics['problems']>[number];
 const severityNames = [
-  monitoringText.tuple('telemetry.unclassified'), monitoringText.tuple('telemetry.info'), monitoringText.tuple('telemetry.warning'),
-  monitoringText.tuple('telemetry.average'), monitoringText.tuple('telemetry.high'), monitoringText.tuple('telemetry.disaster'),
+  monitoringText.message('telemetry.unclassified'), monitoringText.message('telemetry.info'), monitoringText.message('telemetry.warning'),
+  monitoringText.message('telemetry.average'), monitoringText.message('telemetry.high'), monitoringText.message('telemetry.disaster'),
 ];
 
 export { Usage } from './Usage';
 
-function elapsed(clock: number, zh: boolean) {
+function elapsed(clock: number, lang: string) {
   const minutes = Math.max(0, Math.floor((Date.now() / 1000 - clock) / 60));
-  if (minutes < 60) return minutes + (monitoringText(zh, 'telemetry.m'));
-  if (minutes < 1440) return Math.floor(minutes / 60) + (monitoringText(zh, 'telemetry.h'));
-  return Math.floor(minutes / 1440) + (monitoringText(zh, 'telemetry.d'));
+  if (minutes < 60) return minutes + (monitoringText(lang, 'telemetry.m'));
+  if (minutes < 1440) return Math.floor(minutes / 60) + (monitoringText(lang, 'telemetry.h'));
+  return Math.floor(minutes / 1440) + (monitoringText(lang, 'telemetry.d'));
 }
 
-export function AlarmList({ problems, zh, vms, onOpen, preview }: {
+export function AlarmList({ problems, lang, vms, onOpen, preview }: {
   preview?: boolean;
-  problems: Alarm[]; zh: boolean; vms?: Set<string>; onOpen?: (id: string) => void;
+  problems: Alarm[]; lang: string; vms?: Set<string>; onOpen?: (id: string) => void;
 }) {
   const web = useContext(ZabbixWeb);
   const [filter, setFilter] = useState<'alerts' | 'critical' | 'warning' | 'info' | 'pending' | 'ack' | 'muted' | 'maintenance'>('alerts');
@@ -44,14 +44,14 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
     : groups[filter].length ? filter : 'alerts';
   const entries = groups[active].sort((a, b) => b.severity - a.severity || b.clock - a.clock);
   const labels = {
-    critical: monitoringText(zh, 'telemetry.critical'),
-    warning: monitoringText(zh, 'telemetry.warning'),
-    info: monitoringText(zh, 'telemetry.info'),
+    critical: monitoringText(lang, 'telemetry.critical'),
+    warning: monitoringText(lang, 'telemetry.warning'),
+    info: monitoringText(lang, 'telemetry.info'),
   };
   return <section className={css.alarms}>
     {(problems.length > 1 || groups.info.length > 0 || preview) && <>
     <div className={css.line}>
-      <strong>{monitoringText(zh, 'telemetry.alerts')} · {groups.alerts.length}</strong>
+      <strong>{monitoringText(lang, 'telemetry.alerts')} · {groups.alerts.length}</strong>
       {(['critical', 'warning', 'info'] as const).map(key => !!groups[key].length &&
         <button key={key} type="button" data-level={key} aria-pressed={active === key}
           onClick={() => { setFilter(active === key ? 'alerts' : key); setLimit(2); }}>
@@ -62,7 +62,7 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
       {(['pending', 'ack', 'muted', 'maintenance'] as const).map((key,i) => !!groups[key].length &&
         <button key={key} type="button" aria-pressed={active === key}
           onClick={() => { setFilter(active === key ? 'alerts' : key); setLimit(2); }}>
-          {([monitoringText(zh, 'telemetry.pending'), monitoringText(zh, 'telemetry.acknowledged'), monitoringText(zh, 'telemetry.suppressed'), monitoringText(zh, 'telemetry.maintenance')])[i]} {groups[key].length}
+          {([monitoringText(lang, 'telemetry.pending'), monitoringText(lang, 'telemetry.acknowledged'), monitoringText(lang, 'telemetry.suppressed'), monitoringText(lang, 'telemetry.maintenance')])[i]} {groups[key].length}
         </button>)}
     </div>}
     </>}
@@ -73,15 +73,15 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
       return <article key={[p._hostId, p.eventid, p.clock, p.name].join('|')}
         data-level={p.severity >= 4 ? 'critical' : p.severity >= 2 ? 'warning' : 'info'}>
         <div className={css.line}>
-          <b>{severityNames[p.severity]?.[zh ? 0 : 1] || labels.info}</b>
+          <b>{severityNames[p.severity]?.(lang) || labels.info}</b>
           {p.clock > 0 && <time title={taipeiTime(p.clock * 1000, true) + ' '+zoneLabel}>
-            {taipeiTime(p.clock * 1000, true).slice(5)} · {elapsed(p.clock, zh)}
+            {taipeiTime(p.clock * 1000, true).slice(5)} · {elapsed(p.clock, lang)}
           </time>}
         </div>
         <div>{p.name} {href && <a className={css.link} href={href} rel="noreferrer" target="_blank">Zabbix ↗</a>}</div>
-        {p.acknowledged && <small>{monitoringText(zh, 'telemetry.acknowledged2')}</small>}
-        {p.maintenance && <small>{monitoringText(zh, 'telemetry.hostInMaintenance')}</small>}
-        {p.suppressed && <small>{monitoringText(zh, 'telemetry.suppressed')}</small>}
+        {p.acknowledged && <small>{monitoringText(lang, 'telemetry.acknowledged2')}</small>}
+        {p.maintenance && <small>{monitoringText(lang, 'telemetry.hostInMaintenance')}</small>}
+        {p.suppressed && <small>{monitoringText(lang, 'telemetry.suppressed')}</small>}
         {jump ? <button className={css.link} type="button" onClick={() => onOpen(p._hostId!)}>
           {host} ↘
         </button> : host && <small>{host}</small>}
@@ -89,8 +89,8 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
     })}
     {entries.length > 2 && <button type="button" className={css.link}
       onClick={() => setLimit(limit < entries.length ? limit + 10 : 2)}>
-      {limit < entries.length ? (monitoringText(zh, 'keysSearchModal.showMore')) + ' · +' + (entries.length - limit)
-        : monitoringText(zh, 'telemetry.showLess')}
+      {limit < entries.length ? (monitoringText(lang, 'keysSearchModal.showMore')) + ' · +' + (entries.length - limit)
+        : monitoringText(lang, 'telemetry.showLess')}
     </button>}
   </section>;
 }

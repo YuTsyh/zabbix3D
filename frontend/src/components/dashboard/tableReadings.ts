@@ -83,18 +83,18 @@ export function formatReading(item: Reading, digits: number) {
   return Number(n.toFixed(digits)).toString() + (suffix ? ' ' + suffix : '');
 }
 
-export function itemLabel(item: Item, zh: boolean) {
+export function itemLabel(item: Item, lang: string) {
   if (!item.datastore) return item.name;
   const mode = item.key.match(/,(p?used|p?free)\]$/i)?.[1]?.toLowerCase();
-  const suffix = mode === 'pfree' ? (monitoringText(zh, 'tableReadings.free'))
-    : mode === 'pused' ? (monitoringText(zh, 'tableReadings.used'))
-    : mode === 'free' ? (monitoringText(zh, 'tableReadings.freeSpace'))
-    : mode === 'used' ? (monitoringText(zh, 'tableReadings.usedSpace'))
-    : monitoringText(zh, 'tableReadings.capacity');
+  const suffix = mode === 'pfree' ? (monitoringText(lang, 'tableReadings.free'))
+    : mode === 'pused' ? (monitoringText(lang, 'tableReadings.used'))
+    : mode === 'free' ? (monitoringText(lang, 'tableReadings.freeSpace'))
+    : mode === 'used' ? (monitoringText(lang, 'tableReadings.usedSpace'))
+    : monitoringText(lang, 'tableReadings.capacity');
   return item.datastore + ' · ' + suffix;
 }
 
-export function presets(items: Item[], zh: boolean): Draft[] {
+export function presets(items: Item[], lang: string): Draft[] {
   const byKey = new Map(items.map(i => [i.key, i]));
   const pools: string[][] = [], mounts: string[] = [], values: string[] = [];
   for (const item of items) {
@@ -115,11 +115,11 @@ export function presets(items: Item[], zh: boolean): Draft[] {
   }
   const result: Draft[] = [];
   for (let i = 0; i < pools.length; i += 64) {
-    result.push({ title: (monitoringText(zh, 'tableReadings.datastores')) + (i ? ' ' + (i / 64 + 1) : ''), digits: 4,
-      headers: [monitoringText(zh, 'tableReadings.datastore'), monitoringText(zh, 'tableReadings.capacity'), monitoringText(zh, 'tableReadings.free2')], rows: pools.slice(i, i + 64) });
+    result.push({ title: (monitoringText(lang, 'tableReadings.datastores')) + (i ? ' ' + (i / 64 + 1) : ''), digits: 4,
+      headers: [monitoringText(lang, 'tableReadings.datastore'), monitoringText(lang, 'tableReadings.capacity'), monitoringText(lang, 'tableReadings.free2')], rows: pools.slice(i, i + 64) });
   }
   for (let i = 0; i < mounts.length; i += 16) {
-    result.push({ title: (monitoringText(zh, 'tableReadings.partitionUsage')) + (i ? ' ' + (i / 16 + 1) : ''), digits: 4,
+    result.push({ title: (monitoringText(lang, 'tableReadings.partitionUsage')) + (i ? ' ' + (i / 16 + 1) : ''), digits: 4,
       headers: mounts.slice(i, i + 16), rows: [values.slice(i, i + 16)] });
   }
   return result;

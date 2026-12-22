@@ -19,7 +19,7 @@ type Failure = { kind: 'limit' | 'save' | 'refresh'; name: string };
 
 // A primary pin belongs to a device. VM pins belong to a host, which may be
 // linked to multiple devices. Never promote a legacy browser pin just by looking.
-export function useMetricPins(device: DeviceData | null, disabled: boolean, refresh: Refresh, zh: boolean) {
+export function useMetricPins(device: DeviceData | null, disabled: boolean, refresh: Refresh, lang: string) {
   const queue = useRef(new Map<string, Edit>());
   const active = useRef(new Set<AbortController>());
   const [pending, setPending] = useState(new Map<string, string[]>());
@@ -107,9 +107,9 @@ export function useMetricPins(device: DeviceData | null, disabled: boolean, refr
   }
 
   const messages = {
-    limit: monitoringText(zh, 'useMetricPins.upTo40PinsWithKeysOf'),
-    save: monitoringText(zh, 'useMetricPins.pinChangesNotConfirmedCheckTheCurrent'),
-    refresh: monitoringText(zh, 'useMetricPins.couldNotRefreshPinsPleaseReload'),
+    limit: monitoringText(lang, 'useMetricPins.upTo40PinsWithKeysOf'),
+    save: monitoringText(lang, 'useMetricPins.pinChangesNotConfirmedCheckTheCurrent'),
+    refresh: monitoringText(lang, 'useMetricPins.couldNotRefreshPinsPleaseReload'),
   };
   return {
     pinnedKeys, vmPinnedKeys,

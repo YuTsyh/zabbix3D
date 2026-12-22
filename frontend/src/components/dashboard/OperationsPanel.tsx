@@ -11,7 +11,7 @@ import {
 import styles from './OperationsPanel.module.css';
 
 type Props = {
-  zh: boolean;
+  lang: string;
   data: Operations;
   filter: QueueFilter;
   onFilter: (filter: QueueFilter) => void;
@@ -25,12 +25,12 @@ type Props = {
 };
 
 const categories = ['priority', 'contracts', 'gaps', 'all'] as const;
-const statusNames: Record<Health, [string, string]> = {
-  CRITICAL: dashboardText.tuple('mobileRoom.critical'), WARNING: dashboardText.tuple('operationsPanel.warning'),
-  OK: commonText.tuple('ok'), UNKNOWN: commonText.tuple('unkn'),
+const statusNames: Record<Health, (language: string) => string> = {
+  CRITICAL: dashboardText.message('mobileRoom.critical'), WARNING: dashboardText.message('operationsPanel.warning'),
+  OK: commonText.message('ok'), UNKNOWN: commonText.message('unkn'),
 };
 
-function Handover({ text, zh, close }: { text: string; zh: boolean; close: () => void }) {
+function Handover({ text, lang, close }: { text: string; lang: string; close: () => void }) {
   const { dialog, dismiss, onCancel } = usePanelDialog(close);
   const output = useRef<HTMLTextAreaElement>(null);
   const [result, setResult] = useState<'copied' | 'manual'>();
@@ -48,56 +48,56 @@ function Handover({ text, zh, close }: { text: string; zh: boolean; close: () =>
   };
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby="handover-title" onCancel={onCancel}>
     <div className={styles.heading}>
-      <h2 id="handover-title">{dashboardText(zh, 'operationsPanel.handover')}</h2>
-      <button type="button" onClick={dismiss}>{dashboardText(zh, 'orderDialog.close')} · Esc</button>
+      <h2 id="handover-title">{dashboardText(lang, 'operationsPanel.handover')}</h2>
+      <button type="button" onClick={dismiss}>{dashboardText(lang, 'orderDialog.close')} · Esc</button>
     </div>
-    <p>{dashboardText(zh, 'operationsPanel.snapshotAcrossAllRoomsIncludesDeviceAnd')}</p>
+    <p>{dashboardText(lang, 'operationsPanel.snapshotAcrossAllRoomsIncludesDeviceAnd')}</p>
     <textarea readOnly ref={output} value={text} aria-labelledby="handover-title" />
     <div className={styles.heading}>
-      <span role="status">{result === 'copied' ? (commonText(zh, 'quickMenu.copied'))
-        : result === 'manual' ? (dashboardText(zh, 'operationsPanel.textSelectedCopyManually')) : ''}</span>
-      <button className={styles.primary} onClick={copy} type="button">{dashboardText(zh, 'operationsPanel.copySummary')}</button>
+      <span role="status">{result === 'copied' ? (commonText(lang, 'quickMenu.copied'))
+        : result === 'manual' ? (dashboardText(lang, 'operationsPanel.textSelectedCopyManually')) : ''}</span>
+      <button className={styles.primary} onClick={copy} type="button">{dashboardText(lang, 'operationsPanel.copySummary')}</button>
     </div>
   </dialog>;
 }
 
-export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder }: Props) {
+export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder }: Props) {
   const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
   const rows = lists[filter];
   const labels = {
-    priority: dashboardText(zh, 'operationsPanel.priority'),
-    contracts: dashboardText(zh, 'operationsPanel.due'),
-    gaps: dashboardText(zh, 'operationsPanel.gaps'),
-    all: dashboardText(zh, 'operationsPanel.inspect'),
+    priority: dashboardText(lang, 'operationsPanel.priority'),
+    contracts: dashboardText(lang, 'operationsPanel.due'),
+    gaps: dashboardText(lang, 'operationsPanel.gaps'),
+    all: dashboardText(lang, 'operationsPanel.inspect'),
   };
-  const status = statusNames[filter as Health]?.[zh ? 0 : 1];
+  const status = statusNames[filter as Health]?.(lang);
   const hints = {
-    priority: dashboardText(zh, 'operationsPanel.highestSeverityFirstThenContractsDue'),
-    contracts: dashboardText(zh, 'operationsPanel.dueWindow', { count: days }),
-    gaps: dashboardText(zh, 'operationsPanel.linkedDevicesWithMissingData'),
-    all: dashboardText(zh, 'operationsPanel.monitoredDevicesInInspectionOrder'),
+    priority: dashboardText(lang, 'operationsPanel.highestSeverityFirstThenContractsDue'),
+    contracts: dashboardText(lang, 'operationsPanel.dueWindow', { count: days }),
+    gaps: dashboardText(lang, 'operationsPanel.linkedDevicesWithMissingData'),
+    all: dashboardText(lang, 'operationsPanel.monitoredDevicesInInspectionOrder'),
   };
   return <div className={styles.panel} data-tour="operations">
     <div className={styles.heading}>
-      <h3>{dashboardText(zh, 'mobileRoom.operations')}</h3>
+      <h3>{dashboardText(lang, 'mobileRoom.operations')}</h3>
       {onReorder && lists.all.length > 1 && <button type="button" onClick={() => setEditing(true)}>
-        {dashboardText(zh, 'operationsPanel.order')}
+        {dashboardText(lang, 'operationsPanel.order')}
       </button>}
       {!demo && <button type="button" data-tour="handover" onClick={() =>
-        setReport(handoverText(data, zh, snapshot, days, Date.now()))}>
-        {dashboardText(zh, 'operationsPanel.handover')}
+        setReport(handoverText(data, lang, snapshot, days, Date.now()))}>
+        {dashboardText(lang, 'operationsPanel.handover')}
       </button>}
     </div>
     <div className={styles.scope}>
-      <span>{dashboardText(zh, 'operationsPanel.allRooms')}</span>
+      <span>{dashboardText(lang, 'operationsPanel.allRooms')}</span>
       <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
       {!demo && clock?.warning && <small className={styles.clockWarning} title={clock.title}>
-        {clock.warning}{dashboardText(zh, 'operationsPanel.adjusted')}
+        {clock.warning}{dashboardText(lang, 'operationsPanel.adjusted')}
       </small>}
     </div>
-    <div className={styles.tabs} role="group" aria-label={dashboardText(zh, 'operationsPanel.queueFilters')} data-tour="ops-filters">
+    <div className={styles.tabs} role="group" aria-label={dashboardText(lang, 'operationsPanel.queueFilters')} data-tour="ops-filters">
       {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}
         onClick={() => onFilter(key)}>
         <span>{labels[key]}</span><strong>{lists[key].length}</strong>
@@ -105,17 +105,17 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
     </div>
     <div className={styles.hint} data-active={!!status} role="status">
       {status ? <><strong>{status} · {rows.length}</strong>
-        <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(zh, 'operationsPanel.clearFilter')}</button></>
+        <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(lang, 'operationsPanel.clearFilter')}</button></>
         : hints[filter as keyof typeof hints]}
     </div>
     {!rows.length && <div className={styles.empty}>
       {filter === 'priority'
-        ? (dashboardText(zh, 'operationsPanel.noWarningsCriticalAlertsOrDueContracts'))
+        ? (dashboardText(lang, 'operationsPanel.noWarningsCriticalAlertsOrDueContracts'))
         : filter === 'contracts'
-          ? (dashboardText(zh, 'operationsPanel.noRecordedContractsWithinTheReminderWindow'))
-          : (dashboardText(zh, 'operationsPanel.noDevicesInThisCategory'))}
+          ? (dashboardText(lang, 'operationsPanel.noRecordedContractsWithinTheReminderWindow'))
+          : (dashboardText(lang, 'operationsPanel.noDevicesInThisCategory'))}
       {filter !== 'gaps' && lists.gaps.length > 0 && <button type="button" onClick={() => onFilter('gaps')}>
-        {dashboardText(zh, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
+        {dashboardText(lang, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
       </button>}
     </div>}
     <ul className={styles.list}>
@@ -126,16 +126,16 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
         return <li key={row.id}>
           <button type="button" className={styles.row} data-status={row.status} data-device={row.id}
             onContextMenu={event => quickMenu(event, row.name, [
-              { label: dashboardText(zh, 'operationsPanel.openDevice'), run: () => onOpen(row) },
-              copyAction(zh, dashboardText(zh, 'operationsPanel.copyDeviceName'), row.name),
-              copyAction(zh, dashboardText(zh, 'operationsPanel.copyDeviceAndLocation'), row.name + ' · ' + locationLabel(row, zh)),
-              ...(row.alarm ? [copyAction(zh, dashboardText(zh, 'operationsPanel.copyAlert'), row.name + ' · ' + row.alarm.name)] : []),
+              { label: dashboardText(lang, 'operationsPanel.openDevice'), run: () => onOpen(row) },
+              copyAction(lang, dashboardText(lang, 'operationsPanel.copyDeviceName'), row.name),
+              copyAction(lang, dashboardText(lang, 'operationsPanel.copyDeviceAndLocation'), row.name + ' · ' + locationLabel(row, lang)),
+              ...(row.alarm ? [copyAction(lang, dashboardText(lang, 'operationsPanel.copyAlert'), row.name + ' · ' + row.alarm.name)] : []),
             ])}
             onClick={() => onOpen(row)}>
             <span className={styles.rowHeading}>
-              <strong>{row.name}</strong>{row.monitored && <span className={styles.badge}>{statusNames[row.status][zh ? 0 : 1]}</span>}
+              <strong>{row.name}</strong>{row.monitored && <span className={styles.badge}>{statusNames[row.status](lang)}</span>}
             </span>
-            <span data-tour="ops-location" className={styles.location}>{locationLabel(row, zh)}</span>
+            <span data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</span>
             {row.alarm && !contractFirst && filter !== 'gaps' && <>
               <span className={styles.alarm} title={row.alarm.name}>{row.alarm.name}</span>
               <span className={styles.context}>
@@ -146,39 +146,39 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
                 {row.alarmCount > 1 && <b>+{row.alarmCount - 1}</b>}
               </span>
             </>}
-            {due && <span className={styles.due}>{row.device.contractEndDate} · {contractLabel(row.remaining!, zh)}</span>}
+            {due && <span className={styles.due}>{row.device.contractEndDate} · {contractLabel(row.remaining!, lang)}</span>}
             {gap && (filter === 'gaps' || row.status === 'UNKNOWN') && <span className={styles.gap}>
-              {gapLabel(gap, zh)}{row.gaps.length > 1 ? ` +${row.gaps.length - 1}` : ''}
+              {gapLabel(gap, lang)}{row.gaps.length > 1 ? ` +${row.gaps.length - 1}` : ''}
             </span>}
           </button>
         </li>;
       })}
     </ul>
-    {editing && onReorder && <InspectionOrder devices={lists.all} zh={zh} close={() => setEditing(false)} refresh={onReorder} />}
-    {report && <Handover text={report} zh={zh} close={() => setReport('')} />}
+    {editing && onReorder && <InspectionOrder devices={lists.all} lang={lang} close={() => setEditing(false)} refresh={onReorder} />}
+    {report && <Handover text={report} lang={lang} close={() => setReport('')} />}
   </div>;
 }
 
-export function DeviceNavigation({ row, zh, backToRack, onBack, onLocate, onHome, cycle }: {
-  row: OperationRow; zh: boolean; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
+export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle }: {
+  row: OperationRow; lang: string; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
   cycle?: { index: number; total: number; move: (step: number) => void };
 }) {
   return <div className={styles.navigation}>
     <div className={styles.actions}>
-      <button type="button" onClick={onBack} data-tour="ops-back">{backToRack ? (dashboardText(zh, 'operationsPanel.rack')) : (dashboardText(zh, 'operationsPanel.list'))}</button>
-      <button type="button" data-tour="ops-locate" onClick={onLocate}>{dashboardText(zh, 'operationsPanel.locate')}</button>
-      <button type="button" data-tour="ops-fit" onClick={onHome}>{dashboardText(zh, 'operationsPanel.fit')}</button>
+      <button type="button" onClick={onBack} data-tour="ops-back">{backToRack ? (dashboardText(lang, 'operationsPanel.rack')) : (dashboardText(lang, 'operationsPanel.list'))}</button>
+      <button type="button" data-tour="ops-locate" onClick={onLocate}>{dashboardText(lang, 'operationsPanel.locate')}</button>
+      <button type="button" data-tour="ops-fit" onClick={onHome}>{dashboardText(lang, 'operationsPanel.fit')}</button>
       {cycle && <>
-        <button type="button" title={dashboardText(zh, 'operationsPanel.previous')} aria-label={dashboardText(zh, 'operationsPanel.previous')} onClick={() => cycle.move(-1)}>‹</button>
+        <button type="button" title={dashboardText(lang, 'operationsPanel.previous')} aria-label={dashboardText(lang, 'operationsPanel.previous')} onClick={() => cycle.move(-1)}>‹</button>
         <span aria-live="polite">{cycle.index + 1}/{cycle.total}</span>
-        <button type="button" title={dashboardText(zh, 'operationsPanel.next')} aria-label={dashboardText(zh, 'operationsPanel.next')} onClick={() => cycle.move(1)}>›</button>
+        <button type="button" title={dashboardText(lang, 'operationsPanel.next')} aria-label={dashboardText(lang, 'operationsPanel.next')} onClick={() => cycle.move(1)}>›</button>
       </>}
     </div>
-    <div data-tour="ops-location" className={styles.location}>{locationLabel(row, zh)}</div>
-    {row.gaps.length === 1 && <div className={styles.gap}>{gapLabel(row.gaps[0], zh)}</div>}
+    <div data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</div>
+    {row.gaps.length === 1 && <div className={styles.gap}>{gapLabel(row.gaps[0], lang)}</div>}
     {row.gaps.length > 1 && <details className={styles.gap}>
-      <summary>{dashboardText(zh, 'operationsPanel.monitoringGaps')} · {row.gaps.length}</summary>
-      {row.gaps.map((gap, i) => <div key={i}>{gapLabel(gap, zh)}</div>)}
+      <summary>{dashboardText(lang, 'operationsPanel.monitoringGaps')} · {row.gaps.length}</summary>
+      {row.gaps.map((gap, i) => <div key={i}>{gapLabel(gap, lang)}</div>)}
     </details>}
   </div>;
 }

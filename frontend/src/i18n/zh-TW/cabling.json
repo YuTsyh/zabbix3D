@@ -62,6 +62,7 @@
   "wireMap.connectionsDragOrUseArrowKeysTo": "線路圖，可拖曳或用方向鍵平移",
   "wireMap.devices": " 台",
   "wireMap.fitAll": "全圖",
+  "wireMap.listSeparator": "、",
   "wireMap.local": "本機 ",
   "wireMap.map": "圖中 ",
   "wireMap.networkPeer": "網路互連",

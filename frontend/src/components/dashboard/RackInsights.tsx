@@ -11,9 +11,9 @@ import {taipeiTime} from '../../lib/operations';
 import css from './ViewTools.module.css';
 
 type Entry={id:number;username:string;occurredAt:string;action:string;detail:string};
-const events:Record<string,string[]>={'device.create':dashboardText.tuple('rackInsights.added'),'device.update':dashboardText.tuple('rackInsights.updated'),
-  'device.contract':dashboardText.tuple('rackInsights.contract'),'device.connect':dashboardText.tuple('rackInsights.connected'),'device.disconnect':dashboardText.tuple('rackInsights.disconnected')};
-function History({id,zh}:{id:string;zh:boolean}){
+const events:Record<string,(language: string) => string>={'device.create':dashboardText.message('rackInsights.added'),'device.update':dashboardText.message('rackInsights.updated'),
+  'device.contract':dashboardText.message('rackInsights.contract'),'device.connect':dashboardText.message('rackInsights.connected'),'device.disconnect':dashboardText.message('rackInsights.disconnected')};
+function History({id,lang}:{id:string;lang: string}){
   const [data,set]=useState<Entry[]>();
   const [error,fail]=useState(false);
   const [retry,refresh]=useState(0);
@@ -25,29 +25,29 @@ function History({id,zh}:{id:string;zh:boolean}){
       .catch(()=>{if(!controller.signal.aborted)fail(true)});
     return ()=>controller.abort();
   },[id,retry]);
-  if(error)return <button onClick={()=>{fail(false);refresh(retry+1)}}>{dashboardText(zh, 'rackInsights.unavailableRetry')}</button>;
-  if(!data)return <small role="status">{dashboardText(zh, 'rackInsights.loading')}</small>;
+  if(error)return <button onClick={()=>{fail(false);refresh(retry+1)}}>{dashboardText(lang, 'rackInsights.unavailableRetry')}</button>;
+  if(!data)return <small role="status">{dashboardText(lang, 'rackInsights.loading')}</small>;
   return data.length ? <ol>{data.map(r=><li key={r.id}>
     <small>{taipeiTime(r.occurredAt,true)} · {r.username}</small><br/>
-    {events[r.action]?.[zh?0:1]} · {r.detail}
-  </li>)}</ol>:<small>{dashboardText(zh, 'rackInsights.noRecordedChanges')}</small>;
+    {events[r.action]?.(lang)} · {r.detail}
+  </li>)}</ol>:<small>{dashboardText(lang, 'rackInsights.noRecordedChanges')}</small>;
 }
-export function DeviceHistory({id,zh}:{id:string;zh:boolean}) {
+export function DeviceHistory({id,lang}:{id:string;lang: string}) {
   const [history,show]=useState(false);
   return <details className={css.insight} onToggle={e=>show(e.currentTarget.open)}>
-    <summary>{dashboardText(zh, 'rackInsights.deviceHistoryLast50')}</summary>
-    {history && <History key={id} id={id} zh={zh}/>}
+    <summary>{dashboardText(lang, 'rackInsights.deviceHistoryLast50')}</summary>
+    {history && <History key={id} id={id} lang={lang}/>}
   </details>;
 }
 
 type Props = {
-  rack: RackData; racks: RackData[]; operations: Operations; wires?: Wire[]; days: number; zh: boolean;
+  rack: RackData; racks: RackData[]; operations: Operations; wires?: Wire[]; days: number; lang: string;
   onBack: () => void; onRack: (id: string) => void; onLocate: () => void;
   onOpen: (row: OperationRow, ids: string[]) => void;
 };
 const range = (start: number, end: number) => start === end ? 'U' + start : 'U' + start + '–' + end;
 
-export function RackInsights({ rack, racks, operations, wires, days, zh, onBack, onRack, onLocate, onOpen }: Props) {
+export function RackInsights({ rack, racks, operations, wires, days, lang, onBack, onRack, onLocate, onOpen }: Props) {
   const [filter, setFilter] = useState<'all' | 'free' | 'alerts' | 'due'>('all');
   const ports = useMemo(() => occupiedPorts(wires ?? []), [wires]);
   const c = useMemo(() => capacity(rack, ports, operations, days), [rack, ports, operations, days]);
@@ -64,33 +64,33 @@ export function RackInsights({ rack, racks, operations, wires, days, zh, onBack,
     ...(filter === 'free' || filter === 'all' ? c.gaps : []),
   ].sort((a, b) => b.start - a.start);
   const tabs = [
-    ['all', commonText(zh, 'tabDevices'), rows.length],
-    ['free', dashboardText(zh, 'rackInsights.free'), c.free + 'U'],
-    ['alerts', dashboardText(zh, 'rackInsights.alerts'), c.alerts],
-    ['due', dashboardText(zh, 'rackInsights.due'), c.due],
+    ['all', commonText(lang, 'tabDevices'), rows.length],
+    ['free', dashboardText(lang, 'rackInsights.free'), c.free + 'U'],
+    ['alerts', dashboardText(lang, 'rackInsights.alerts'), c.alerts],
+    ['due', dashboardText(lang, 'rackInsights.due'), c.due],
   ] as const;
   const portCount = (used: number, total: number) => total
-    ? (dashboardText(zh, 'rackInsights.free2')) + Math.max(0, total - used) + ' / ' + total : '—';
-  return <section className={ops.panel} data-tour="rack-panel" aria-label={dashboardText(zh, 'rackInsights.rackDetails')}>
+    ? (dashboardText(lang, 'rackInsights.free2')) + Math.max(0, total - used) + ' / ' + total : '—';
+  return <section className={ops.panel} data-tour="rack-panel" aria-label={dashboardText(lang, 'rackInsights.rackDetails')}>
     <div className={ops.actions}>
-      <button type="button" onClick={onBack} data-tour="ops-back">{dashboardText(zh, 'operationsPanel.list')}</button>
-      <button type="button" onClick={onLocate}>{dashboardText(zh, 'rackInsights.locateRack')}</button>
+      <button type="button" onClick={onBack} data-tour="ops-back">{dashboardText(lang, 'operationsPanel.list')}</button>
+      <button type="button" onClick={onLocate}>{dashboardText(lang, 'rackInsights.locateRack')}</button>
     </div>
     <div className={css.rackTitle}>
-      <select value={rack.id} aria-label={dashboardText(zh, 'rackInsights.rack')} onChange={e => onRack(e.target.value)}>
+      <select value={rack.id} aria-label={dashboardText(lang, 'rackInsights.rack')} onChange={e => onRack(e.target.value)}>
         {racks.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
       </select>
-      <span>{dashboardText(zh, 'rackInsights.used')} {c.used}/{rack.heightU}U</span>
+      <span>{dashboardText(lang, 'rackInsights.used')} {c.used}/{rack.heightU}U</span>
     </div>
-    <meter className={css.usage} min={0} max={rack.heightU} value={c.used} aria-label={dashboardText(zh, 'rackInsights.occupiedUnits')} />
+    <meter className={css.usage} min={0} max={rack.heightU} value={c.used} aria-label={dashboardText(lang, 'rackInsights.occupiedUnits')} />
     <div className={css.space}>{c.free ? <>
-      {dashboardText(zh, 'rackInsights.largestGap')} <b>{c.largest}U</b> · {range(c.start, c.start + c.largest - 1)}
-    </> : dashboardText(zh, 'rackInsights.rackFull')}</div>
+      {dashboardText(lang, 'rackInsights.largestGap')} <b>{c.largest}U</b> · {range(c.start, c.start + c.largest - 1)}
+    </> : dashboardText(lang, 'rackInsights.rackFull')}</div>
     <div className={css.ports}>{wires ? <>
-      <span>{dashboardText(zh, 'rackInsights.network')} <b>{portCount(c.connected, c.network)}</b></span>
-      <span>{dashboardText(zh, 'rackInsights.outlets')} <b>{portCount(c.powered, c.outlets)}</b></span>
-    </> : <span role="status">{dashboardText(zh, 'rackInsights.cablingUnavailable')}</span>}</div>
-    <div className={ops.tabs} role="group" aria-label={dashboardText(zh, 'rackInsights.rackFilters')}>
+      <span>{dashboardText(lang, 'rackInsights.network')} <b>{portCount(c.connected, c.network)}</b></span>
+      <span>{dashboardText(lang, 'rackInsights.outlets')} <b>{portCount(c.powered, c.outlets)}</b></span>
+    </> : <span role="status">{dashboardText(lang, 'rackInsights.cablingUnavailable')}</span>}</div>
+    <div className={ops.tabs} role="group" aria-label={dashboardText(lang, 'rackInsights.rackFilters')}>
       {tabs.map(([id, label, count]) => <button type="button" key={id} aria-pressed={filter === id}
         onClick={() => setFilter(id)}>{label}<strong>{count}</strong></button>)}
     </div>
@@ -98,7 +98,7 @@ export function RackInsights({ rack, racks, operations, wires, days, zh, onBack,
       {list.map(entry => {
         if (!('row' in entry)) return <li key={'gap-' + entry.start} className={css.vacant}>
           <span>{range(entry.start, entry.end)}</span>
-          {dashboardText(zh, 'rackInsights.free')} {entry.size}U
+          {dashboardText(lang, 'rackInsights.free')} {entry.size}U
         </li>;
         const { row, start } = entry;
         return <li key={row.id}>
@@ -108,16 +108,16 @@ export function RackInsights({ rack, racks, operations, wires, days, zh, onBack,
               <span>{start ? range(start, start + (row.device.assetModel.heightU || 1) - 1) : '—'}</span>
               <strong>{row.name}</strong>
               {isAlert(row) && <span className={ops.badge}>{row.status === 'CRITICAL'
-                ? (dashboardText(zh, 'mobileRoom.critical')) : (dashboardText(zh, 'operationsPanel.warning'))}</span>}
+                ? (dashboardText(lang, 'mobileRoom.critical')) : (dashboardText(lang, 'operationsPanel.warning'))}</span>}
             </span>
             {isAlert(row) && row.alarm && <span className={ops.alarm}>{row.alarm.name}</span>}
-            {due(row) && <span className={ops.due}>{contractLabel(row.remaining!, zh)}</span>}
+            {due(row) && <span className={ops.due}>{contractLabel(row.remaining!, lang)}</span>}
           </button>
         </li>;
       })}
     </ul>
-    {!list.length && <p role="status">{filter === 'free' ? (dashboardText(zh, 'rackInsights.noFreeUnits'))
-      : filter === 'alerts' ? (dashboardText(zh, 'rackInsights.noAlertingDevices'))
-      : (dashboardText(zh, 'rackInsights.noContractsDue'))}</p>}
+    {!list.length && <p role="status">{filter === 'free' ? (dashboardText(lang, 'rackInsights.noFreeUnits'))
+      : filter === 'alerts' ? (dashboardText(lang, 'rackInsights.noAlertingDevices'))
+      : (dashboardText(lang, 'rackInsights.noContractsDue'))}</p>}
   </section>;
 }

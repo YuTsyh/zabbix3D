@@ -10,7 +10,7 @@ const items = [
 ];
 
 test('search presets match the complete datastore key and preserve free percentages', () => {
-  const [pools, mounts] = presets(items, true);
+  const [pools, mounts] = presets(items, 'zh');
   expect(pools.rows[0][0]).toEqual('Store A');
   expect(mounts.headers).toEqual(['/data', 'root']);
   const result = compile([pools,mounts], ['demo'], items, []);
@@ -34,9 +34,9 @@ test('scopes pasted last expressions to this host and supports composite cells',
 
 test('the picker and table share the datastore label, but formulas keep the original key', () => {
   const catalog = items.slice(0,2).map(i => ({ ...i, datastore: 'Archive · 3f5a10' }));
-  expect(itemLabel(catalog[1],true)).toBe('Archive · 3f5a10 · 剩餘率');
-  expect(itemLabel(catalog[0],false)).toBe('Archive · 3f5a10 · Capacity');
-  const [table] = presets(catalog,true);
+  expect(itemLabel(catalog[1],'zh')).toBe('Archive · 3f5a10 · 剩餘率');
+  expect(itemLabel(catalog[0],'en')).toBe('Archive · 3f5a10 · Capacity');
+  const [table] = presets(catalog,'zh');
   expect(table.rows[0][0]).toBe('Archive · 3f5a10');
   expect(table.rows[0][2]).toContain(items[1].key);
 });

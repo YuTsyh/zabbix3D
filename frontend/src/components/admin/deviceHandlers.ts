@@ -6,7 +6,7 @@ import type { AdminTab, DeviceFormState } from './adminTypes';
 import { buildDeviceUndoBody } from './adminHandlerUtils';
 
 export type DeviceHandlerDeps = {
-  language: 'en' | 'zh';
+  language: string;
   rooms: any[];
   assetModels: any[];
   deviceForm: DeviceFormState;
@@ -359,10 +359,10 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
     const device = rooms.flatMap(room => [
       ...(room.devices ?? []), ...(room.racks ?? []).flatMap((rack: any) => rack.devices ?? []),
     ]).find(d => d.id === id);
-    const zh = language === 'zh';
-    if (!await confirmAction(adminShellText(zh, 'deviceHandlers.deleteDevice'),
-      [device?.name, adminShellText(zh, 'deviceHandlers.relatedCablesWillAlsoBeRemoved')].filter(Boolean).join('\n'),
-      adminShellText(zh, 'deviceHandlers.deleteDevice2'))) return;
+
+    if (!await confirmAction(adminShellText(language, 'deviceHandlers.deleteDevice'),
+      [device?.name, adminShellText(language, 'deviceHandlers.relatedCablesWillAlsoBeRemoved')].filter(Boolean).join('\n'),
+      adminShellText(language, 'deviceHandlers.deleteDevice2'))) return;
     try {
       const res = await fetch(`/api/devices/${id}`, { method: 'DELETE' });
       if (res.ok) {

@@ -11,7 +11,7 @@ import { exportLayoutJson, importLayoutJson } from './importExport';
 
 export type ModelHandlerDeps = {
   assetModels: {id: string; name: string}[];
-  language: 'en' | 'zh';
+  language: string;
   rooms: any[];
   modelForm: ModelFormState;
   setModelForm: Dispatch<SetStateAction<ModelFormState>>;
@@ -131,9 +131,9 @@ export function createModelHandlers(deps: ModelHandlerDeps) {
   };
 
   const handleDeleteModel = async (id: string) => {
-    const zh = language === 'zh';
-    if (!await confirmAction(adminShellText(zh, 'modelHandlers.deleteModel'),
-      assetModels.find(model => model.id === id)?.name ?? '', adminShellText(zh, 'modelHandlers.deleteModel2'))) return;
+
+    if (!await confirmAction(adminShellText(language, 'modelHandlers.deleteModel'),
+      assetModels.find(model => model.id === id)?.name ?? '', adminShellText(language, 'modelHandlers.deleteModel2'))) return;
     try {
       const res = await fetch(`/api/asset-models/${id}`, { method: 'DELETE' });
       if (res.ok) {

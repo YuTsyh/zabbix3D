@@ -170,7 +170,7 @@
   "steps.importExport.adminExportJson": "備份 v3.0，含設備、線路與非機密設定。",
   "steps.importExport.adminImportJson": "覆蓋前先核對 v3.0 增刪與修改筆數。合併只更新資產。",
   "steps.labels.toolbarLabelsLabel": "勾選後顯示設備名牌。",
-  "steps.lang.headerLang": "中／英介面切換。",
+  "steps.lang.headerLang": "在這裡切換語言。安裝三種以上語言時，從選單挑選即可。",
   "steps.models.adminModelsFormSelect": "填入名稱並選擇設備類型，再確認尺寸或 U 數。",
   "steps.models.adminModelsListButton": "按新增定義一種設備規格。",
   "steps.models.adminModelsPortsInput": "依面板調整排列，這會影響 3D 孔位和接線位置。",

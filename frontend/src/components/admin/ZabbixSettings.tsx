@@ -13,7 +13,7 @@ type Settings = {
 const fields = ['intervalSec', 'timeoutMs', 'batchSize'] as const;
 const url = '/api/admin/zabbix';
 
-export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onConnection?: (enabled: boolean) => void }) {
+export default function ZabbixSettings({ lang, onConnection }: { lang: string; onConnection?: (enabled: boolean) => void }) {
   const [data, setData] = useState<Settings>();
   const [draft, setDraft] = useState<Options>();
   const [address, setAddress] = useState('');
@@ -33,10 +33,10 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
       if (!body?.limits || !body?.options) throw Error();
       if (!controller.signal.aborted) { setData(body); setDraft(body.options); setAddress(body.endpoint || ''); setToken(''); setConfirm(false); }
     }).catch(() => {
-      if (!controller.signal.aborted) setFeedback({ error: true, text: zabbixText(zh, 'zabbixSettings.couldNotLoadSettings') });
+      if (!controller.signal.aborted) setFeedback({ error: true, text: zabbixText(lang, 'zabbixSettings.couldNotLoadSettings') });
     }).finally(() => { if (!controller.signal.aborted) setBusy(null); });
     return () => controller.abort();
-  }, [reload, zh]);
+  }, [reload, lang]);
 
   const valid = (k: keyof Options) => !!data && !!draft && Number.isInteger(draft[k])
     && draft[k] >= data.limits[k][0] && draft[k] <= data.limits[k][1];
@@ -64,53 +64,53 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
         : { method: test ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const result = await res.json();
       if (!res.ok) {
-        const text = result.error === 'timeout' ? zabbixText(zh, 'zabbixSettings.timedOutCheckTheNetworkOrTimeout')
-          : result.error === 'denied' ? zabbixText(zh, 'zabbixSettings.checkTheTokenAndHostReadAccess')
-          : result.error === 'busy' ? zabbixText(zh, 'zabbixSettings.syncInProgressRetryShortly')
-          : result.error === 'invalid' ? zabbixText(zh, 'zabbixSettings.checkTheHttpsUrlAllowedOriginsAnd')
-          : result.error === 'unreachable' ? zabbixText(zh, 'zabbixSettings.checkTheApiPathTlsCertificateAnd')
-          : zabbixText(zh, 'zabbixSettings.notSavedCheckSettingsAndPermissions');
+        const text = result.error === 'timeout' ? zabbixText(lang, 'zabbixSettings.timedOutCheckTheNetworkOrTimeout')
+          : result.error === 'denied' ? zabbixText(lang, 'zabbixSettings.checkTheTokenAndHostReadAccess')
+          : result.error === 'busy' ? zabbixText(lang, 'zabbixSettings.syncInProgressRetryShortly')
+          : result.error === 'invalid' ? zabbixText(lang, 'zabbixSettings.checkTheHttpsUrlAllowedOriginsAnd')
+          : result.error === 'unreachable' ? zabbixText(lang, 'zabbixSettings.checkTheApiPathTlsCertificateAnd')
+          : zabbixText(lang, 'zabbixSettings.notSavedCheckSettingsAndPermissions');
         setFeedback({ error: true, text });
       } else if (test) {
-        setFeedback({ text: zabbixText(zh, 'zabbixSettings.connected') + ' · ' + result.durationMs + ' ms'
-          + (result.visible ? '' : zabbixText(zh, 'zabbixSettings.noVisibleHosts')) });
+        setFeedback({ text: zabbixText(lang, 'zabbixSettings.connected') + ' · ' + result.durationMs + ' ms'
+          + (result.visible ? '' : zabbixText(lang, 'zabbixSettings.noVisibleHosts')) });
       } else {
         setData(result); setDraft(result.options); setAddress(result.endpoint || ''); setToken('');
         if (connection) onConnection?.(result.configured);
-        setFeedback({ text: remove ? zabbixText(zh, 'zabbixSettings.disconnectedDeviceLinksRetained')
-          : connecting ? zabbixText(zh, 'zabbixSettings.connectedAndSaved') + (result.visible ? '' : zabbixText(zh, 'zabbixSettings.noVisibleHosts'))
-          : zabbixText(zh, 'zabbixSettings.savedForTheNextSync') });
+        setFeedback({ text: remove ? zabbixText(lang, 'zabbixSettings.disconnectedDeviceLinksRetained')
+          : connecting ? zabbixText(lang, 'zabbixSettings.connectedAndSaved') + (result.visible ? '' : zabbixText(lang, 'zabbixSettings.noVisibleHosts'))
+          : zabbixText(lang, 'zabbixSettings.savedForTheNextSync') });
       }
     } catch {
-      setFeedback({ error: true, text: zabbixText(zh, 'zabbixSettings.noResponseReloadToCheck') });
+      setFeedback({ error: true, text: zabbixText(lang, 'zabbixSettings.noResponseReloadToCheck') });
     } finally { setBusy(null); }
   };
-  const names = [zabbixText(zh, 'zabbixSettings.syncIntervalS'), zabbixText(zh, 'zabbixSettings.timeoutMs'), zabbixText(zh, 'zabbixSettings.hostsPerBatch')];
+  const names = [zabbixText(lang, 'zabbixSettings.syncIntervalS'), zabbixText(lang, 'zabbixSettings.timeoutMs'), zabbixText(lang, 'zabbixSettings.hostsPerBatch')];
   return <details className={css.box}>
     <summary data-tour="api-settings">Zabbix API
-      <span>{data ? (data.configured ? zabbixText(zh, 'zabbixSettings.configured') : zabbixText(zh, 'zabbixSettings.setupNeeded')) : '…'}</span>
+      <span>{data ? (data.configured ? zabbixText(lang, 'zabbixSettings.configured') : zabbixText(lang, 'zabbixSettings.setupNeeded')) : '…'}</span>
     </summary>
     {data && draft && <>
-      {managed ? <p>{data.origin || zabbixText(zh, 'zabbixSettings.noUrl')} · {zabbixText(zh, 'zabbixSettings.serverManagedUpdateTheUrlAndToken')}</p>
+      {managed ? <p>{data.origin || zabbixText(lang, 'zabbixSettings.noUrl')} · {zabbixText(lang, 'zabbixSettings.serverManagedUpdateTheUrlAndToken')}</p>
         : <>
-          {data.unreadable && <p role="alert">{zabbixText(zh, 'zabbixSettings.cannotLoadTheSavedConnectionCheckThe')}</p>}
-          {!secure && <p role="alert">{zabbixText(zh, 'zabbixSettings.openAdminOverHttpsOrOnLocalhost')}</p>}
+          {data.unreadable && <p role="alert">{zabbixText(lang, 'zabbixSettings.cannotLoadTheSavedConnectionCheckThe')}</p>}
+          {!secure && <p role="alert">{zabbixText(lang, 'zabbixSettings.openAdminOverHttpsOrOnLocalhost')}</p>}
           <label className={css.credential}>
-            <span>{zabbixText(zh, 'zabbixSettings.zabbixUrl')}</span>
+            <span>{zabbixText(lang, 'zabbixSettings.zabbixUrl')}</span>
             <input type="url" data-tour="api-url" value={address} placeholder="https://monitor.example.org/zabbix"
               autoComplete="off" spellCheck={false} disabled={!!busy || !secure} className={styles.formInput}
               onChange={e => { setAddress(e.target.value); setFeedback(undefined); setConfirm(false); }} />
-            <small>{address.trim() ? endpoint : zabbixText(zh, 'zabbixSettings.enterTheHttpsBaseUrlWeAppend')}</small>
+            <small>{address.trim() ? endpoint : zabbixText(lang, 'zabbixSettings.enterTheHttpsBaseUrlWeAppend')}</small>
           </label>
           <label className={css.credential}>
-            <span>{zabbixText(zh, 'zabbixSettings.readOnlyApiToken')}</span>
+            <span>{zabbixText(lang, 'zabbixSettings.readOnlyApiToken')}</span>
             <input type="password" autoComplete="new-password" data-tour="api-token" value={token}
-              placeholder={data.hasToken && !changedUrl ? zabbixText(zh, 'zabbixSettings.savedEnterANewTokenToReplace') : zabbixText(zh, 'zabbixSettings.pasteApiToken')}
+              placeholder={data.hasToken && !changedUrl ? zabbixText(lang, 'zabbixSettings.savedEnterANewTokenToReplace') : zabbixText(lang, 'zabbixSettings.pasteApiToken')}
               disabled={!!busy || !secure} className={styles.formInput}
               onChange={e => { setToken(e.target.value); setFeedback(undefined); setConfirm(false); }} />
           </label>
-          {changedUrl && data.hasToken && <p>{zabbixText(zh, 'zabbixSettings.reEnterTheTokenForANew')}</p>}
-          <p>{zabbixText(zh, 'zabbixSettings.testChecksHostAccessOnlyNewCredentials')}</p>
+          {changedUrl && data.hasToken && <p>{zabbixText(lang, 'zabbixSettings.reEnterTheTokenForANew')}</p>}
+          <p>{zabbixText(lang, 'zabbixSettings.testChecksHostAccessOnlyNewCredentials')}</p>
         </>}
       {fields.map((k, i) => <label key={k}>
         <span>{names[i]}<small>{data.limits[k].join(' – ')}</small></span>
@@ -121,25 +121,25 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
       <div className={css.actions}>
         <button type="button" className={styles.btnSmall} data-tour="api-test"
           disabled={!!busy || (connecting ? !canConnect || !fields.every(valid) : !data.configured || !valid('timeoutMs'))} onClick={() => submit('test')}>
-          {busy === 'test' ? zabbixText(zh, 'zabbixSettings.testing') : zabbixText(zh, 'zabbixSettings.testConnection')}
+          {busy === 'test' ? zabbixText(lang, 'zabbixSettings.testing') : zabbixText(lang, 'zabbixSettings.testConnection')}
         </button>
         <button type="button" className={styles.btnSmall} disabled={!!busy}
-          onClick={() => { setDraft(data.defaults); setFeedback(undefined); }}>{zabbixText(zh, 'zabbixSettings.defaults')}</button>
+          onClick={() => { setDraft(data.defaults); setFeedback(undefined); }}>{zabbixText(lang, 'zabbixSettings.defaults')}</button>
         <button type="button" className={styles.btnSmall + ' ' + styles.btnPrimary}
           disabled={!!busy || !dirty || !fields.every(valid) || (connecting && !canConnect)} onClick={() => submit('save')}>
-          {busy === 'save' ? zabbixText(zh, 'zabbixSettings.saving') : connecting ? zabbixText(zh, 'zabbixSettings.verifyAndSave') : commonText(zh, 'saveChanges')}
+          {busy === 'save' ? zabbixText(lang, 'zabbixSettings.saving') : connecting ? zabbixText(lang, 'zabbixSettings.verifyAndSave') : commonText(lang, 'saveChanges')}
         </button>
       </div>
       {data.source === 'web' && <div className={css.actions}>
         {confirm ? <>
-          <p>{zabbixText(zh, 'zabbixSettings.removeCredentialsAndStopSyncDevicesAnd')}</p>
-          <button type="button" className={styles.btnSmall} onClick={() => setConfirm(false)}>{commonText(zh, 'cancel')}</button>
-          <button type="button" className={styles.btnSmall} onClick={() => submit('disconnect')}>{zabbixText(zh, 'zabbixSettings.confirmDisconnect')}</button>
-        </> : <button type="button" className={styles.btnSmall} disabled={!!busy} onClick={() => setConfirm(true)}>{zabbixText(zh, 'zabbixSettings.disconnect')}</button>}
+          <p>{zabbixText(lang, 'zabbixSettings.removeCredentialsAndStopSyncDevicesAnd')}</p>
+          <button type="button" className={styles.btnSmall} onClick={() => setConfirm(false)}>{commonText(lang, 'cancel')}</button>
+          <button type="button" className={styles.btnSmall} onClick={() => submit('disconnect')}>{zabbixText(lang, 'zabbixSettings.confirmDisconnect')}</button>
+        </> : <button type="button" className={styles.btnSmall} disabled={!!busy} onClick={() => setConfirm(true)}>{zabbixText(lang, 'zabbixSettings.disconnect')}</button>}
       </div>}
-      {dirty && <p>{fields.every(valid) ? zabbixText(zh, 'zabbixSettings.unsavedChanges') : zabbixText(zh, 'zabbixSettings.enterWholeNumbersInRange')}</p>}
+      {dirty && <p>{fields.every(valid) ? zabbixText(lang, 'zabbixSettings.unsavedChanges') : zabbixText(lang, 'zabbixSettings.enterWholeNumbersInRange')}</p>}
     </>}
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-    {!data && !busy && <button type="button" className={styles.btnSmall} onClick={() => setReload(n => n + 1)}>{zabbixText(zh, 'bindHostModal.retry')}</button>}
+    {!data && !busy && <button type="button" className={styles.btnSmall} onClick={() => setReload(n => n + 1)}>{zabbixText(lang, 'bindHostModal.retry')}</button>}
   </details>;
 }

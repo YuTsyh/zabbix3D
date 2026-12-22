@@ -31,42 +31,42 @@ export function useMobileRoom() {
 }
 
 type Mobile = ReturnType<typeof useMobileRoom>;
-type Base = { mobile: Mobile; zh: boolean };
+type Base = { mobile: Mobile; lang: string };
 
 function Icon({ path }: { path: string }) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg>;
 }
 
-export function RoomTools({ mobile, zh }: Base) {
+export function RoomTools({ mobile, lang }: Base) {
   return <>
     <button type="button" className={css.menu} aria-expanded={mobile.menu}
-      aria-label={dashboardText(zh, 'mobileRoom.roomsAndTools')} onClick={() => mobile.setMenu(!mobile.menu)}>
+      aria-label={dashboardText(lang, 'mobileRoom.roomsAndTools')} onClick={() => mobile.setMenu(!mobile.menu)}>
       <Icon path={mobile.menu ? 'M6 6L18 18M18 6L6 18' : 'M3 5H21M3 12H21M3 19H21'} />
     </button>
-    <button type="button" className={css.hide} aria-label={dashboardText(zh, 'mobileRoom.hideAllPanels')}
+    <button type="button" className={css.hide} aria-label={dashboardText(lang, 'mobileRoom.hideAllPanels')}
       onClick={() => { mobile.setMenu(false); mobile.setFocus(true); }}>
       <Icon path="M9 4H4V9M15 4H20V9M4 15V20H9M20 15V20H15"/>
     </button>
   </>;
 }
 
-export function CameraPad({ mobile, zh, zoom, fit }: Base & {zoom: (scale: number) => void; fit: () => void}) {
+export function CameraPad({ mobile, lang, zoom, fit }: Base & {zoom: (scale: number) => void; fit: () => void}) {
   if (mobile.focus) return <button type="button" className={css.restore} onClick={() => mobile.setFocus(false)}
-    aria-label={dashboardText(zh, 'mobileRoom.restorePanels')}><Icon path="M4 9H9V4M15 4V9H20M4 15H9V20M15 20V15H20"/></button>;
-  return <div className={css.pad} role="group" data-camera-pad="" aria-label={dashboardText(zh, 'mobileRoom.oneFingerControls')}>
-    <button type="button" aria-pressed={!mobile.pan} onClick={() => mobile.setPan(false)}>{dashboardText(zh, 'mobileRoom.orbit')}</button>
-    <button type="button" aria-pressed={mobile.pan} onClick={() => mobile.setPan(true)}>{dashboardText(zh, 'mobileRoom.pan')}</button>
-    <button type="button" data-zoom="" aria-label={dashboardText(zh, 'mobileRoom.zoomOut')} onClick={() => zoom(1.32)}>
+    aria-label={dashboardText(lang, 'mobileRoom.restorePanels')}><Icon path="M4 9H9V4M15 4V9H20M4 15H9V20M15 20V15H20"/></button>;
+  return <div className={css.pad} role="group" data-camera-pad="" aria-label={dashboardText(lang, 'mobileRoom.oneFingerControls')}>
+    <button type="button" aria-pressed={!mobile.pan} onClick={() => mobile.setPan(false)}>{dashboardText(lang, 'mobileRoom.orbit')}</button>
+    <button type="button" aria-pressed={mobile.pan} onClick={() => mobile.setPan(true)}>{dashboardText(lang, 'mobileRoom.pan')}</button>
+    <button type="button" data-zoom="" aria-label={dashboardText(lang, 'mobileRoom.zoomOut')} onClick={() => zoom(1.32)}>
       <Icon path="M5 12H19"/></button>
-    <button type="button" data-zoom="" aria-label={dashboardText(zh, 'mobileRoom.zoomIn')} onClick={() => zoom(1 / 1.32)}>
+    <button type="button" data-zoom="" aria-label={dashboardText(lang, 'mobileRoom.zoomIn')} onClick={() => zoom(1 / 1.32)}>
       <Icon path="M5 12H19M12 5V19"/></button>
-    <button type="button" aria-label={dashboardText(zh, 'mobileRoom.fitRoom')} onClick={fit}>
+    <button type="button" aria-label={dashboardText(lang, 'mobileRoom.fitRoom')} onClick={fit}>
       <Icon path="M3 11L12 3L21 11M5 10V21H19V10M10 21V14H14V21"/></button>
   </div>;
 }
 
-export function SheetHandle({ mobile, zh, name, context, counts }: Base & {
+export function SheetHandle({ mobile, lang, name, context, counts }: Base & {
   name?: string; context?: string; counts: { critical: number; warning: number };
 }) {
   const { sheet, setSheet } = mobile;
@@ -158,7 +158,7 @@ export function SheetHandle({ mobile, zh, name, context, counts }: Base & {
   }
   const peek = sheet === 'peek';
   const full = sheet === 'full';
-  const label = peek ? (dashboardText(zh, 'mobileRoom.openDetails')) : (dashboardText(zh, 'mobileRoom.collapseDetails'));
+  const label = peek ? (dashboardText(lang, 'mobileRoom.openDetails')) : (dashboardText(lang, 'mobileRoom.collapseDetails'));
   return <div ref={handleRef} className={css.handle} data-sheet-handle=""
     onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
@@ -166,14 +166,14 @@ export function SheetHandle({ mobile, zh, name, context, counts }: Base & {
       if (e.detail && swiped.current) { e.stopPropagation(); e.preventDefault(); }
     }}>
     <button type="button" aria-expanded={!peek} aria-controls="room-details"
-      aria-label={label + ' · ' + (name || (dashboardText(zh, 'mobileRoom.alertSummary', { critical: counts.critical, warning: counts.warning })))}
+      aria-label={label + ' · ' + (name || (dashboardText(lang, 'mobileRoom.alertSummary', { critical: counts.critical, warning: counts.warning })))}
       onClick={() => setSheet(peek ? 'half' : 'peek')}>
       <Icon path={peek ? 'M6 15L12 9L18 15' : 'M6 9L12 15L18 9'}/>
-      <strong>{(!peek && context) || name || (dashboardText(zh, 'mobileRoom.operations'))}</strong>
-      {!name && <><span>{dashboardText(zh, 'mobileRoom.critical')} {counts.critical}</span><span>{commonText(zh, 'warn')} {counts.warning}</span></>}
+      <strong>{(!peek && context) || name || (dashboardText(lang, 'mobileRoom.operations'))}</strong>
+      {!name && <><span>{dashboardText(lang, 'mobileRoom.critical')} {counts.critical}</span><span>{commonText(lang, 'warn')} {counts.warning}</span></>}
     </button>
     {!peek && <button type="button" onClick={() => setSheet(full ? 'half' : 'full')}
-      aria-label={full ? (dashboardText(zh, 'mobileRoom.halfHeight')) : (dashboardText(zh, 'mobileRoom.expandDetails'))}>
+      aria-label={full ? (dashboardText(lang, 'mobileRoom.halfHeight')) : (dashboardText(lang, 'mobileRoom.expandDetails'))}>
       <Icon path={full ? 'M6 5L12 11L18 5M6 13L12 19L18 13' : 'M6 11L12 5L18 11M6 19L12 13L18 19'}/>
     </button>}
   </div>;

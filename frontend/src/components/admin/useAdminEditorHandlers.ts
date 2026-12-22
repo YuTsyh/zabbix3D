@@ -19,7 +19,7 @@ import { createModelHandlers } from './modelHandlers';
 import { createRoomRackHandlers } from './roomRackHandlers';
 
 export type AdminEditorHandlerDeps = {
-  language: 'en' | 'zh';
+  language: string;
   rooms: any[];
   assetModels: any[];
   setAssetModels: Dispatch<SetStateAction<any[]>>;

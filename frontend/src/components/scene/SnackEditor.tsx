@@ -18,7 +18,7 @@ type EditorProps = {
 type Hand = { id:number; x:number; y:number; time:number; since:number; twist:number; lean:number;velocity:number;pitch:number; bag?:Snack; moved:boolean; revision:string };
 
 export function SnackEditor({room,scene,preview,project,refresh,editing,setEditing}:EditorProps) {
-  const zh=useLanguage().language==='zh';
+  const lang=useLanguage().language;
   const [recycle,setRecycle]=useState(false);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
@@ -57,14 +57,14 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
         body:JSON.stringify({id,revision:version,pose}),
       });
       if(response.status===409){
-        await refresh();reset(adminShellText(zh, 'snackEditor.roomChangedOrOccupiedTryAgain'));return;
+        await refresh();reset(adminShellText(lang, 'snackEditor.roomChangedOrOccupiedTryAgain'));return;
       }
       if(!response.ok)throw new Error();
       const more=pose===null && (await response.json()).items?.length>0;
       await refresh();
       if(more){setNotice('');hide()}
       else reset();
-    }catch{reset(adminShellText(zh, 'snackEditor.saveFailedTryAgain'))}
+    }catch{reset(adminShellText(lang, 'snackEditor.saveFailedTryAgain'))}
     finally{saving.current=false;setBusy(false)}
   }
   function remove(item:Snack) {
@@ -150,7 +150,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     const pitch=h?.pitch??0,lean=h?.lean??0;
     if(!show(pitch,lean)){
       if(!last.current)hide();
-      setNotice(adminShellText(zh, 'snackEditor.blocked'));
+      setNotice(adminShellText(lang, 'snackEditor.blocked'));
       return last.current ? {pose:last.current,blocks} : undefined;
     }
     setNotice('');
@@ -180,7 +180,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     const key=++epoch.current;
     const fail=()=>{
       saving.current=false;setBusy(false);
-      reset(adminShellText(zh, 'snackEditor.noStableLandingTryAnotherPosition'));
+      reset(adminShellText(lang, 'snackEditor.noStableLandingTryAnotherPosition'));
     };
     try{
       const swing=h.velocity*.12;
@@ -248,7 +248,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     if(h.bag && !h.moved){ reset();return; }
     const landing=aim(e,h);
     if(landing)drop(h,landing);
-    else if(h.bag)reset(adminShellText(zh, 'snackEditor.occupiedReturnedToOriginalPosition'));
+    else if(h.bag)reset(adminShellText(lang, 'snackEditor.occupiedReturnedToOriginalPosition'));
   }
   actions.current={down,move,up,cancel:()=>{if(!saving.current)reset()}};
   useEffect(()=>{
@@ -283,20 +283,20 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     <div className={styles.tools}>
       <button type="button" disabled={busy} aria-pressed={editing!==null} onClick={()=>{
         reset();if(editing===null){void warmPhysics().catch(()=>{});setEditing('')}
-      }}><i aria-hidden="true"/>{adminShellText(zh, 'snackEditor.place')}</button>
+      }}><i aria-hidden="true"/>{adminShellText(lang, 'snackEditor.place')}</button>
       <button type="button" disabled={busy||!items.length} aria-pressed={recycle}
-        onClick={()=>{reset();setRecycle(!recycle)}}>{adminShellText(zh, 'snackEditor.collect')} · {items.length}</button>
+        onClick={()=>{reset();setRecycle(!recycle)}}>{adminShellText(lang, 'snackEditor.collect')} · {items.length}</button>
     </div>
     {recycle && items.map((s,i)=>{
       return <button key={s.id} className={styles.pin} type="button" disabled={busy}
         ref={el=>{if(el)markers.current.set(s.id,el);else markers.current.delete(s.id)}}
-        aria-label={adminShellText(zh, 'snackEditor.collectBag')+' '+(i+1)} onClick={()=>remove(s)}>
+        aria-label={adminShellText(lang, 'snackEditor.collectBag')+' '+(i+1)} onClick={()=>remove(s)}>
         <span aria-hidden="true"/><b>#{i+1}{bags.some(b=>b.id===s.id)?'':' ⚠'}</b>
       </button>;
     })}
     {(notice||recycle||editing!==null) && <div role="status" className={styles.hint}>
-      {busy && !recycle?adminShellText(zh, 'snackEditor.saving'):notice || (recycle?adminShellText(zh, 'snackEditor.collectMultipleBagsEscToFinish')
-        :adminShellText(zh, 'snackEditor.clickToPlaceDragToMove'))}
+      {busy && !recycle?adminShellText(lang, 'snackEditor.saving'):notice || (recycle?adminShellText(lang, 'snackEditor.collectMultipleBagsEscToFinish')
+        :adminShellText(lang, 'snackEditor.clickToPlaceDragToMove'))}
     </div>}
   </div>;
 }

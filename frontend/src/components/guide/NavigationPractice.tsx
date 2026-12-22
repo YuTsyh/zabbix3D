@@ -29,8 +29,8 @@ const selectors = [
   '[data-tour="ops-fit"]', '[data-tour="ops-back"]',
 ];
 
-export default function NavigationPractice({ zh, mobile, camera, initial, preview, close, full, hasDevices }: {
-  zh: boolean; mobile?: boolean; camera: RefObject<CameraViewState | null>; initial: CameraViewState | null;
+export default function NavigationPractice({ lang, mobile, camera, initial, preview, close, full, hasDevices }: {
+  lang: string; mobile?: boolean; camera: RefObject<CameraViewState | null>; initial: CameraViewState | null;
   preview: (view: CameraViewState | null) => void; close: () => void;
   full: boolean; hasDevices: boolean;
 }) {
@@ -127,27 +127,27 @@ export default function NavigationPractice({ zh, mobile, camera, initial, previe
     };
   }, [camera, step, done, demo]);
 
-  const labels = [toursText(zh, 'navigationPractice.orbit'), toursText(zh, 'navigationPractice.pan'), toursText(zh, 'navigationPractice.zoom'), toursText(zh, 'navigationPractice.inspection'), toursText(zh, 'navigationPractice.findADevice'), toursText(zh, 'navigationPractice.roomView'), toursText(zh, 'navigationPractice.overview')];
-  const tips = [toursText(zh, 'navigationPractice.leftDragOrSwipeWithOneFinger'), toursText(zh, 'navigationPractice.rightDragOrSlideTwoFingersTogether'), toursText(zh, 'navigationPractice.scrollTheWheelOrPinchWithTwo'), toursText(zh, 'navigationPractice.overviewListsAlertsAndExpiringContractsSelect'), toursText(zh, 'navigationPractice.pickTheHighlightedDeviceToViewMetrics'), toursText(zh, 'navigationPractice.selectFitToSeeWhereThisDevice'), toursText(zh, 'navigationPractice.selectListToReturnOpenHelpFor')];
+  const labels = [toursText(lang, 'navigationPractice.orbit'), toursText(lang, 'navigationPractice.pan'), toursText(lang, 'navigationPractice.zoom'), toursText(lang, 'navigationPractice.inspection'), toursText(lang, 'navigationPractice.findADevice'), toursText(lang, 'navigationPractice.roomView'), toursText(lang, 'navigationPractice.overview')];
+  const tips = [toursText(lang, 'navigationPractice.leftDragOrSwipeWithOneFinger'), toursText(lang, 'navigationPractice.rightDragOrSlideTwoFingersTogether'), toursText(lang, 'navigationPractice.scrollTheWheelOrPinchWithTwo'), toursText(lang, 'navigationPractice.overviewListsAlertsAndExpiringContractsSelect'), toursText(lang, 'navigationPractice.pickTheHighlightedDeviceToViewMetrics'), toursText(lang, 'navigationPractice.selectFitToSeeWhereThisDevice'), toursText(lang, 'navigationPractice.selectListToReturnOpenHelpFor')];
   if (mobile) {
-    tips[0] = toursText(zh, 'navigationPractice.chooseOrbitAndDragWithOneFinger');
-    tips[1] = toursText(zh, 'navigationPractice.choosePanAndDragWithOneFinger');
-    tips[2] = toursText(zh, 'navigationPractice.tapOrAboveOrPinchToZoom');
+    tips[0] = toursText(lang, 'navigationPractice.chooseOrbitAndDragWithOneFinger');
+    tips[1] = toursText(lang, 'navigationPractice.choosePanAndDragWithOneFinger');
+    tips[2] = toursText(lang, 'navigationPractice.tapOrAboveOrPinchToZoom');
   }
-  return <div ref={panel} tabIndex={-1} role="region" aria-label={toursText(zh, 'navigationPractice.cameraPractice')}
+  return <div ref={panel} tabIndex={-1} role="region" aria-label={toursText(lang, 'navigationPractice.cameraPractice')}
     className={css.panel} data-tour="camera-practice" data-step={step} data-done={done}>
     <div aria-live="polite" aria-atomic="true">
-      <strong>{full && !step && (toursText(zh, 'navigationPractice.welcome'))}{step + 1} / {count} · {labels[step]} {done && '✓'}</strong>
-      <span>{done ? (step + 1 === count ? (toursText(zh, 'navigationPractice.tourComplete')) : (toursText(zh, 'navigationPractice.success')))
-        : unavailable ? (toursText(zh, 'navigationPractice.noPracticeTargetAvailable')) : tips[step]}</span>
+      <strong>{full && !step && (toursText(lang, 'navigationPractice.welcome'))}{step + 1} / {count} · {labels[step]} {done && '✓'}</strong>
+      <span>{done ? (step + 1 === count ? (toursText(lang, 'navigationPractice.tourComplete')) : (toursText(lang, 'navigationPractice.success')))
+        : unavailable ? (toursText(lang, 'navigationPractice.noPracticeTargetAvailable')) : tips[step]}</span>
     </div>
     {!done && step < 3 && <div className={css.motion} aria-hidden="true"><i /><b>{['↻','↔','↕'][step]}</b></div>}
     <footer>
-      <button data-tour="practice-exit" onClick={close}>{full ? (toursText(zh, 'navigationPractice.skipTour')) : (toursText(zh, 'navigationPractice.exit'))}</button>
+      <button data-tour="practice-exit" onClick={close}>{full ? (toursText(lang, 'navigationPractice.skipTour')) : (toursText(lang, 'navigationPractice.exit'))}</button>
       {!done && !unavailable && (step < 3 ? <>
-        <button onClick={() => { const view = initial ?? camera.current; if (view) { setDemo(true); preview(navigationPose(view, step)); } }}>{toursText(zh, 'navigationPractice.demo')}</button>
-        <button onClick={advance}>{demo ? (toursText(zh, 'navigationPractice.next')) : (toursText(zh, 'navigationPractice.skipStep'))}</button>
-      </> : <button onClick={() => target.current?.click()}>{toursText(zh, 'navigationPractice.showMe')}</button>)}
+        <button onClick={() => { const view = initial ?? camera.current; if (view) { setDemo(true); preview(navigationPose(view, step)); } }}>{toursText(lang, 'navigationPractice.demo')}</button>
+        <button onClick={advance}>{demo ? (toursText(lang, 'navigationPractice.next')) : (toursText(lang, 'navigationPractice.skipStep'))}</button>
+      </> : <button onClick={() => target.current?.click()}>{toursText(lang, 'navigationPractice.showMe')}</button>)}
     </footer>
   </div>;
 }

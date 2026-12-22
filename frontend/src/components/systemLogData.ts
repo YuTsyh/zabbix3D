@@ -1,53 +1,54 @@
+import { locale } from '../i18n/runtime';
 import { systemLogText } from '../i18n/systemLog';
 import { displayTime, timeZone } from '../lib/displayTime';
 
-const labels: Record<string, [string, string]> = {
-  access: systemLogText.tuple('systemLogData.access'), assets: systemLogText.tuple('systemLogData.assets'), import: systemLogText.tuple('systemLogData.import'), monitoring: systemLogText.tuple('systemLogData.monitoring'),
-  'account.create': systemLogText.tuple('systemLogData.createdAccount'), 'account.role': systemLogText.tuple('systemLogData.changedRole'),
-  'account.disable': systemLogText.tuple('systemLogData.disabledAccount'), 'account.enable': systemLogText.tuple('systemLogData.enabledAccount'),
-  'account.reset': systemLogText.tuple('systemLogData.resetPassword'), 'account.password': systemLogText.tuple('systemLogData.changedPassword'),
-  login: systemLogText.tuple('systemLogData.signedIn'), 'delete.room': systemLogText.tuple('systemLogData.deletedRoom'), 'delete.rack': systemLogText.tuple('systemLogData.deletedRack'),
-  'device.create':systemLogText.tuple('systemLogData.addedDevice'), 'device.update':systemLogText.tuple('systemLogData.updatedDevice'),
-  'device.connect':systemLogText.tuple('systemLogData.connected'), 'device.disconnect':systemLogText.tuple('systemLogData.disconnected'),
-  'device.contract':systemLogText.tuple('systemLogData.updatedContract'),
-  'delete.device': systemLogText.tuple('systemLogData.deletedDevice'), 'delete.assetModel': systemLogText.tuple('systemLogData.deletedModel'),
-  'import.replace': systemLogText.tuple('systemLogData.replacedInventory'), 'import.merge': systemLogText.tuple('systemLogData.mergedInventory'),
-  'assets.importHosts': systemLogText.tuple('systemLogData.importedZabbixHosts'),
-  'sync.mapping': systemLogText.tuple('systemLogData.updatedMetricMapping'),
-  'sync.connection': systemLogText.tuple('systemLogData.updatedZabbixConnection'),
-  'sync.disconnect': systemLogText.tuple('systemLogData.disconnectedZabbix'),
-  'sync.settings': systemLogText.tuple('systemLogData.updatedSyncSettings'),
-  'sync.failed': systemLogText.tuple('systemLogData.zabbixSyncFailed'), 'sync.recovered': systemLogText.tuple('systemLogData.zabbixSyncRecovered')
+const labels: Record<string, (language: string) => string> = {
+  access: systemLogText.message('systemLogData.access'), assets: systemLogText.message('systemLogData.assets'), import: systemLogText.message('systemLogData.import'), monitoring: systemLogText.message('systemLogData.monitoring'),
+  'account.create': systemLogText.message('systemLogData.createdAccount'), 'account.role': systemLogText.message('systemLogData.changedRole'),
+  'account.disable': systemLogText.message('systemLogData.disabledAccount'), 'account.enable': systemLogText.message('systemLogData.enabledAccount'),
+  'account.reset': systemLogText.message('systemLogData.resetPassword'), 'account.password': systemLogText.message('systemLogData.changedPassword'),
+  login: systemLogText.message('systemLogData.signedIn'), 'delete.room': systemLogText.message('systemLogData.deletedRoom'), 'delete.rack': systemLogText.message('systemLogData.deletedRack'),
+  'device.create':systemLogText.message('systemLogData.addedDevice'), 'device.update':systemLogText.message('systemLogData.updatedDevice'),
+  'device.connect':systemLogText.message('systemLogData.connected'), 'device.disconnect':systemLogText.message('systemLogData.disconnected'),
+  'device.contract':systemLogText.message('systemLogData.updatedContract'),
+  'delete.device': systemLogText.message('systemLogData.deletedDevice'), 'delete.assetModel': systemLogText.message('systemLogData.deletedModel'),
+  'import.replace': systemLogText.message('systemLogData.replacedInventory'), 'import.merge': systemLogText.message('systemLogData.mergedInventory'),
+  'assets.importHosts': systemLogText.message('systemLogData.importedZabbixHosts'),
+  'sync.mapping': systemLogText.message('systemLogData.updatedMetricMapping'),
+  'sync.connection': systemLogText.message('systemLogData.updatedZabbixConnection'),
+  'sync.disconnect': systemLogText.message('systemLogData.disconnectedZabbix'),
+  'sync.settings': systemLogText.message('systemLogData.updatedSyncSettings'),
+  'sync.failed': systemLogText.message('systemLogData.zabbixSyncFailed'), 'sync.recovered': systemLogText.message('systemLogData.zabbixSyncRecovered')
 };
 export interface LogRow {
   id: number; occurredAt: string; category: string; action: string; username: string | null; ip: string | null; detail: string | null;
 }
 
-export function label(key: string, zh: boolean) {
-  return labels[key]?.[zh ? 0 : 1] ?? key;
+export function label(key: string, lang: string) {
+  return labels[key]?.(lang) ?? key;
 }
 
-function describe(row: LogRow, zh: boolean): string {
+function describe(row: LogRow, lang: string): string {
   const raw = row.detail || '';
   if (raw && (row.category === 'import' || row.action.startsWith('device.'))) {
     try {
       const data = JSON.parse(raw);
       if (typeof data?.text === 'string') return data.text;
       if (row.category === 'import' && [data.rooms, data.racks, data.devices, data.connections].every(Number.isInteger)) {
-        return systemLogText(zh, 'systemLogData.importSummary', { rooms: data.rooms, racks: data.racks, devices: data.devices, connections: data.connections });
+        return systemLogText(lang, 'systemLogData.importSummary', { rooms: data.rooms, racks: data.racks, devices: data.devices, connections: data.connections });
       }
     } catch { /* Older records contain plain text. */ }
   }
   return raw;
 }
 
-export function formatEvent(row: LogRow, zh: boolean) {
+export function formatEvent(row: LogRow, lang: string) {
   const day = displayTime(row.occurredAt, true).slice(0, 10);
   const time = displayTime(row.occurredAt);
-  const user = row.username ?? (systemLogText(zh, 'systemLogData.system'));
-  const action = label(row.action, zh);
-  const category = label(row.category, zh);
-  const detail = describe(row, zh);
+  const user = row.username ?? (systemLogText(lang, 'systemLogData.system'));
+  const action = label(row.action, lang);
+  const category = label(row.category, lang);
+  const detail = describe(row, lang);
   const search = [day, time, user, row.ip, action, category, detail, row.action].join(' ').toLowerCase();
   return { ...row, day, time, user, actionLabel: action, categoryLabel: category, detail, search };
 }
@@ -61,10 +62,10 @@ export function dayOffset(day: string, delta: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function groupEvents(rows: LogEvent[], query: string, since: string, today: string, zh: boolean) {
+export function groupEvents(rows: LogEvent[], query: string, since: string, today: string, lang: string) {
   const days = new Map<string, { date: string; title: string; events: LogEvent[]; failures: number }>();
   const yesterday = dayOffset(today, -1);
-  const dateFormat = new Intl.DateTimeFormat(zh ? 'zh-TW' : 'en-GB', {
+  const dateFormat = new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : locale(lang), {
     timeZone, month: 'short', day: 'numeric', weekday: 'short', year: 'numeric'
   });
   const tokens = query.split(/\s+/);
@@ -74,7 +75,7 @@ export function groupEvents(rows: LogEvent[], query: string, since: string, toda
     if (!tokens.every(token => row.search.includes(token))) continue;
     let group = days.get(row.day);
     if (!group) {
-      const prefix = row.day === today ? (systemLogText(zh, 'systemLog.today')) : row.day === yesterday ? (systemLogText(zh, 'systemLogData.yesterday')) : '';
+      const prefix = row.day === today ? (systemLogText(lang, 'systemLog.today')) : row.day === yesterday ? (systemLogText(lang, 'systemLogData.yesterday')) : '';
       const date = dateFormat.format(new Date(row.occurredAt));
       group = { date: row.day, title: prefix ? prefix + ' · ' + date : date, events: [], failures: 0 };
       days.set(row.day, group);

@@ -15,7 +15,7 @@ export interface DashboardToolbarProps {
   showDeviceLabels: boolean;
   onToggleLabels: (v: boolean) => void;
   syncingZabbix: boolean;
-  language: 'en' | 'zh';
+  language: string;
   canSync: boolean;
   syncConfigured?: boolean;
   syncComplete: boolean;

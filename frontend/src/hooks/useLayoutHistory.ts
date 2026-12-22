@@ -1,3 +1,4 @@
+import { i18n } from '../i18n/runtime';
 import { commonText } from '../i18n/common';
 import { notify } from '../lib/feedback';
 import { useCallback, useRef, useState } from 'react';
@@ -94,7 +95,7 @@ export function useLayoutHistory(onRestored?: () => void | Promise<void>) {
       return true;
     } catch (e: any) {
       console.error('Undo failed', e);
-      notify(commonText(document.documentElement.lang.startsWith('zh'), 'useLayoutHistory.undoFailed'), e?.message, true);
+      notify(commonText(i18n.language, 'useLayoutHistory.undoFailed'), e?.message, true);
       return false;
     } finally {
       busyRef.current = false;
@@ -119,7 +120,7 @@ export function useLayoutHistory(onRestored?: () => void | Promise<void>) {
       return true;
     } catch (e: any) {
       console.error('Redo failed', e);
-      notify(commonText(document.documentElement.lang.startsWith('zh'), 'useLayoutHistory.redoFailed'), e?.message, true);
+      notify(commonText(i18n.language, 'useLayoutHistory.redoFailed'), e?.message, true);
       return false;
     } finally {
       busyRef.current = false;

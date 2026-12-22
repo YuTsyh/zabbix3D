@@ -38,7 +38,6 @@ export function BindHostModal({
     [zabbixHosts, bindSearch]
   );
 
-  const zh = language === 'zh';
   const ids = bindSelectedIds;
   const chosen = new Set(ids);
   const oldIds = splitHostIds(deviceForm.zabbixHostId);
@@ -53,7 +52,7 @@ export function BindHostModal({
     const host = hosts.get(id);
     const original = originalFor(id);
     return [host?.alias && original, technical && host?.host !== original && host?.host,
-      id, technical && String(host?.status) === '1' && (zabbixText(zh, 'bindHostModal.disabled'))].filter(Boolean).join(' · ');
+      id, technical && String(host?.status) === '1' && (zabbixText(language, 'bindHostModal.disabled'))].filter(Boolean).join(' · ');
   };
   const toggle = (id: string) => setBindSelectedIds(prev =>
     prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
@@ -61,16 +60,16 @@ export function BindHostModal({
     setDeviceForm(form => ({ ...form, zabbixHostId: joinHostIds(ids), zabbixHostName: joinHostNames(ids.map(originalFor)) }));
     onClose();
   };
-  return <OrderDialog title={zabbixText(zh, 'bindHostModal.linkZabbixHosts')} wide close={onClose}>
+  return <OrderDialog title={zabbixText(language, 'bindHostModal.linkZabbixHosts')} wide close={onClose}>
     <div className={css.panes}>
       <section>
-        <h3>{zabbixText(zh, 'bindHostModal.available')} · {filteredHosts.length} / {zabbixHosts.length}</h3>
+        <h3>{zabbixText(language, 'bindHostModal.available')} · {filteredHosts.length} / {zabbixHosts.length}</h3>
         <input type="search" autoFocus value={bindSearch} onChange={e => setBindSearch(e.target.value)}
-          placeholder={zabbixText(zh, 'bindHostModal.searchAliasNameIpOrId')} aria-label={zabbixText(zh, 'bindHostModal.searchHosts')} />
-        {hostState === 'loading' && <p role="status">{zabbixText(zh, 'bindHostModal.loading')}</p>}
-        {hostState === 'error' && <p role="alert">{zabbixText(zh, 'bindHostModal.couldNotRefreshHosts')}
-          <button type="button" onClick={retry}>{zabbixText(zh, 'bindHostModal.retry')}</button></p>}
-        {hostState === 'ready' && !filteredHosts.length && <p>{zabbixText(zh, 'bindHostModal.noMatchingHosts')}</p>}
+          placeholder={zabbixText(language, 'bindHostModal.searchAliasNameIpOrId')} aria-label={zabbixText(language, 'bindHostModal.searchHosts')} />
+        {hostState === 'loading' && <p role="status">{zabbixText(language, 'bindHostModal.loading')}</p>}
+        {hostState === 'error' && <p role="alert">{zabbixText(language, 'bindHostModal.couldNotRefreshHosts')}
+          <button type="button" onClick={retry}>{zabbixText(language, 'bindHostModal.retry')}</button></p>}
+        {hostState === 'ready' && !filteredHosts.length && <p>{zabbixText(language, 'bindHostModal.noMatchingHosts')}</p>}
         <ul className={css.list}>
           {filteredHosts.map(host => {
             const id = String(host.hostid);
@@ -83,9 +82,9 @@ export function BindHostModal({
         </ul>
       </section>
       <section>
-        <h3 aria-live="polite">{zabbixText(zh, 'bindHostModal.selected')} · {ids.length}</h3>
-        <p>{zabbixText(zh, 'bindHostModal.theFirstHostIsPrimaryOthersAppear')}</p>
-        {!ids.length && <p>{zabbixText(zh, 'bindHostModal.checkAHostToAddItHere')}</p>}
+        <h3 aria-live="polite">{zabbixText(language, 'bindHostModal.selected')} · {ids.length}</h3>
+        <p>{zabbixText(language, 'bindHostModal.theFirstHostIsPrimaryOthersAppear')}</p>
+        {!ids.length && <p>{zabbixText(language, 'bindHostModal.checkAHostToAddItHere')}</p>}
         <ol className={css.list}>
           {ids.map((id, i) => {
             const name = nameFor(id);
@@ -95,23 +94,23 @@ export function BindHostModal({
             };
             return <li key={id} id={'host-' + id}>
               <span>{i + 1}. {name}<small>{subtitle(id)}
-                {hostState === 'ready' && !hosts.has(id) && (zabbixText(zh, 'bindHostModal.missing'))}
+                {hostState === 'ready' && !hosts.has(id) && (zabbixText(language, 'bindHostModal.missing'))}
               </small></span>
-              {i === 0 ? <b>{zabbixText(zh, 'bindHostModal.primary')}</b> :
-                <button type="button" aria-label={(zabbixText(zh, 'bindHostModal.makePrimary')) + name}
-                  onClick={() => move(0)}>{zabbixText(zh, 'bindHostModal.primary2')}</button>}
-              <MoveButtons zh={zh} name={name} index={i} length={ids.length} move={move} />
-              <button type="button" aria-label={(zabbixText(zh, 'bindHostModal.remove')) + name} onClick={() => toggle(id)}>×</button>
+              {i === 0 ? <b>{zabbixText(language, 'bindHostModal.primary')}</b> :
+                <button type="button" aria-label={(zabbixText(language, 'bindHostModal.makePrimary')) + name}
+                  onClick={() => move(0)}>{zabbixText(language, 'bindHostModal.primary2')}</button>}
+              <MoveButtons lang={language} name={name} index={i} length={ids.length} move={move} />
+              <button type="button" aria-label={(zabbixText(language, 'bindHostModal.remove')) + name} onClick={() => toggle(id)}>×</button>
             </li>;
           })}
         </ol>
       </section>
     </div>
     <footer>
-      <button type="button" disabled={!ids.length} onClick={() => setBindSelectedIds([])}>{zabbixText(zh, 'bindHostModal.clear')}</button>
-      <p>{zabbixText(zh, 'bindHostModal.saveTheDeviceAfterApplying')}</p>
-      <button type="button" onClick={onClose}>{commonText(zh, 'cancel')}</button>
-      <button type="button" className={css.save} onClick={apply}>{zabbixText(zh, 'bindHostModal.apply')} · {ids.length}</button>
+      <button type="button" disabled={!ids.length} onClick={() => setBindSelectedIds([])}>{zabbixText(language, 'bindHostModal.clear')}</button>
+      <p>{zabbixText(language, 'bindHostModal.saveTheDeviceAfterApplying')}</p>
+      <button type="button" onClick={onClose}>{commonText(language, 'cancel')}</button>
+      <button type="button" className={css.save} onClick={apply}>{zabbixText(language, 'bindHostModal.apply')} · {ids.length}</button>
     </footer>
   </OrderDialog>;
 }

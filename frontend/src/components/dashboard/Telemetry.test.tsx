@@ -10,7 +10,7 @@ test('keeps info separate, limits initial alerts and links a specific VM', () =>
   const problems = [5, 3, 2, 1, 0].map(severity => ({
     severity, clock: 1, name: 'event-' + severity, _hostId: 'vm' + severity,
   }));
-  render(<AlarmList problems={problems} zh vms={new Set(['vm5'])} onOpen={onOpen} />);
+  render(<AlarmList problems={problems} lang="zh" vms={new Set(['vm5'])} onOpen={onOpen} />);
   expect(screen.queryByText('event-2')).toBeNull();
   expect(screen.queryByText('event-1')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /vm5/ }));
@@ -23,7 +23,7 @@ test('keeps info separate, limits initial alerts and links a specific VM', () =>
 });
 
 test('only displays valid primary readings and scales bits separately from bytes', () => {
-  render(<Usage zh metrics={{ cpu: 500, memory: 0, netIn: 7200000, netInUnits: 'bps', netOut: 30 }} />);
+  render(<Usage lang="zh" metrics={{ cpu: 500, memory: 0, netIn: 7200000, netInUnits: 'bps', netOut: 30 }} />);
   expect(screen.getByText('0%')).toBeVisible();
   expect(screen.queryByText(/500/)).toBeNull();
   expect(screen.getByText(/7.2 Mbps/)).toBeVisible();
@@ -110,7 +110,7 @@ test('network picker preserves time range, direction, host and single-sided hist
       label: 'LAN ' + i, netIn: { key: 'rx' + i, units: 'bps', value: 0 },
       netOut: i === 8 ? undefined : { key: 'tx' + i, units: 'Bps', value: 2 },
     }));
-    const result = render(<Usage device="rack" hostId="vm" zh metrics={{ interfaces, netIn: 0, netOut: 2,
+    const result = render(<Usage device="rack" hostId="vm" lang="zh" metrics={{ interfaces, netIn: 0, netOut: 2,
       netInUnits: 'bps', netOutUnits: 'Bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />, { wrapper: LanguageProvider });
     fireEvent.click(screen.getByRole('button', { name: /傳送/ }));
     await screen.findByRole('slider');
@@ -145,7 +145,7 @@ test('only hides confirmed idle pairs, preserves the period and can reveal every
       label: 'LAN ' + i, netIn: { key: 'rx' + i, units: 'bps', value: 0 },
       netOut: { key: 'tx' + i, units: 'bps', value: i === 2 ? 1 : 0 },
     }));
-    const result = render(<Usage device="rack" hostId="71" zh metrics={{ interfaces, netIn: 0, netOut: 0,
+    const result = render(<Usage device="rack" hostId="71" lang="zh" metrics={{ interfaces, netIn: 0, netOut: 0,
       netInUnits: 'bps', netOutUnits: 'bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />, { wrapper: LanguageProvider });
     expect(fetcher).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /接收/ }));

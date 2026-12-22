@@ -6,9 +6,9 @@ import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../src/i18n/', import.meta.url));
 const files = lang => readdirSync(join(root, lang)).filter(name => name.endsWith('.json')).sort();
-const names = files('zh-TW');
+const names = files('zh-TW').filter(name => name !== 'locale.json');
 assert(names.length, 'Missing catalogs');
-assert.deepEqual(files('en'), names, 'Catalog names must match');
+assert.deepEqual(files('en'), files('zh-TW'), 'Catalog names must match');
 const keys = obj => Object.keys(obj).sort();
 const catalogs = new Map();
 let messages = 0;
@@ -44,6 +44,14 @@ function variables(text, path) {
   return names.sort();
 }
 
+function checkArticle(item, id) {
+  assert.deepEqual(keys(item), ['control', 'points', 'title'], id);
+  assert(Array.isArray(item.points) && item.points.length, id);
+  for (const text of [item.control, item.title, ...item.points]) {
+    assert(typeof text === 'string' && text.trim(), id + ': blank guide content');
+  }
+}
+
 for (const file of names) {
   const zh = read('zh-TW', file);
   const en = read('en', file);
@@ -52,13 +60,8 @@ for (const file of names) {
   if (ns === 'handbook') {
     // The same section can be written with different paragraph breaks.
     for (const [id, article] of Object.entries(zh)) {
-      for (const item of [article, en[id]]) {
-        assert.deepEqual(keys(item), ['control', 'points', 'title'], id);
-        assert(Array.isArray(item.points) && item.points.length, id);
-        for (const text of [item.control, item.title, ...item.points]) {
-          assert(typeof text === 'string' && text.trim(), id + ': blank guide content');
-        }
-      }
+      checkArticle(article, id);
+      checkArticle(en[id], id);
     }
     continue;
   }
@@ -78,6 +81,49 @@ for (const file of names) {
     catalog.set(base, required);
     messages++;
   }
+}
+
+// The original pair stays complete. Other locales can be contributed in
+// stages and fall back to English one key (or handbook article) at a time.
+const folders = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory());
+const english = new Map(names.map(file => [file, read('en', file)]));
+for (const { name: lang } of folders) {
+  assert(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(lang) && lang !== 'zh'
+    && Intl.getCanonicalLocales(lang)[0] === lang, lang + ': use a canonical locale tag, e.g. ja or pt-BR');
+  const manifest = read(lang, 'locale.json');
+  assert.deepEqual(keys(manifest), ['name'], lang + ': expected a locale name');
+  assert(typeof manifest.name === 'string' && manifest.name.trim(), lang + ': missing name');
+  if (lang === 'en' || lang === 'zh-TW') continue;
+  const pluralRules = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+  let translated = 0;
+  for (const file of files(lang)) {
+    if (file === 'locale.json') continue;
+    const reference = english.get(file);
+    assert(reference, lang + ': unknown catalog ' + file);
+    const values = read(lang, file);
+    assert(values && typeof values === 'object' && !Array.isArray(values), lang + '/' + file);
+    for (const [key, text] of Object.entries(values)) {
+      const path = lang + '/' + file + ': ' + key;
+      if (file === 'handbook.json') {
+        assert(Object.hasOwn(reference, key), path + ': unknown article');
+        checkArticle(text, path);
+      } else {
+        const plural = /_(zero|one|two|few|many|other)$/.exec(key);
+        const base = plural && key.slice(0, -plural[0].length);
+        const source = plural ? base + '_other' : key;
+        assert(Object.hasOwn(reference, source), path + ': unknown key');
+        assert.deepEqual(variables(text, path), variables(reference[source], source), path + ': mismatched placeholders');
+        if (plural) {
+          for (const category of pluralRules) {
+            assert(Object.hasOwn(values, base + '_' + category), path + ': missing _' + category);
+          }
+        }
+      }
+      translated++;
+    }
+  }
+  assert(translated, lang + ': include at least one translation');
+  console.log(lang + ': ' + translated + ' translated entries (English fallback for omitted entries).');
 }
 
 // TypeScript validates literal keys. Compare interpolated calls with their JSON

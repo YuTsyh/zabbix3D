@@ -17,10 +17,10 @@ export function capacity(rack: { heightU: number; devices?: { uPosition: number;
   return { free: rack.heightU - used, largest: Math.max(largest, rack.heightU - top) };
 }
 
-function RackCapacity({ rack, zh }: { rack: Parameters<typeof capacity>[0]; zh: boolean }) {
+function RackCapacity({ rack, lang }: { rack: Parameters<typeof capacity>[0]; lang: string }) {
   const { free, largest } = capacity(rack);
   return <div className={styles.listItemMeta}>
-    {adminText(zh, 'racksTab.free')}{free}/{rack.heightU}U · {adminText(zh, 'racksTab.largestBlock')}{largest}U
+    {adminText(lang, 'racksTab.free')}{free}/{rack.heightU}U · {adminText(lang, 'racksTab.largestBlock')}{largest}U
   </div>;
 }
 
@@ -66,7 +66,7 @@ export function RacksLeft({
               {rack.name}
             </div>
             <div className={styles.listItemMeta}>{rack.roomName} · {(rack.devices || []).length} {adminText(language, 'racksTab.devices')}</div>
-            <RackCapacity rack={rack} zh={language === 'zh'} />
+            <RackCapacity rack={rack} lang={language} />
           </div>
           <div className={styles.listActions} style={{ display: 'flex', gap: '4px' }}>
             <button type="button" className={styles.btnSmall} title={adminText(language, 'devicesLeft.edit')}

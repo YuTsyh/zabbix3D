@@ -62,6 +62,7 @@
   "wireMap.connectionsDragOrUseArrowKeysTo": "Connections, drag or use arrow keys to pan",
   "wireMap.devices": " devices",
   "wireMap.fitAll": "Fit all",
+  "wireMap.listSeparator": ", ",
   "wireMap.local": "Local ",
   "wireMap.map": "Map ",
   "wireMap.networkPeer": "Network peer",

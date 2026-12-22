@@ -6,7 +6,7 @@ import css from './quickMenu.module.css';
 type Action = { label: string; run: () => void };
 let dismiss: (() => void) | undefined;
 
-export function copyAction(zh: boolean, label: string, value: string): Action {
+export function copyAction(lang: string, label: string, value: string): Action {
   return { label, async run() {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
@@ -24,8 +24,8 @@ export function copyAction(zh: boolean, label: string, value: string): Action {
           if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
         }
       }
-      notify(commonText(zh, 'quickMenu.copied'));
-    } catch { notify(commonText(zh, 'quickMenu.checkClipboardPermissions'), '', true); }
+      notify(commonText(lang, 'quickMenu.copied'));
+    } catch { notify(commonText(lang, 'quickMenu.checkClipboardPermissions'), '', true); }
   } };
 }
 

@@ -22,7 +22,7 @@ function Icon({ name }: { name: string }) {
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name] ?? paths.log} /></svg>;
 }
 
-function Detail({ text, zh }: { text: string; zh: boolean }) {
+function Detail({ text, lang }: { text: string; lang: string }) {
   const line = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
@@ -38,29 +38,29 @@ function Detail({ text, zh }: { text: string; zh: boolean }) {
   return <div className={styles.detail}>
     <span ref={line} data-open={open}>{text}</span>
     {(long || open) && <button aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? (systemLogText(zh, 'systemLog.less')) : (systemLogText(zh, 'systemLog.more'))}
+      {open ? (systemLogText(lang, 'systemLog.less')) : (systemLogText(lang, 'systemLog.more'))}
     </button>}
   </div>;
 }
 
-function EventRow({ row, zh }: { row: LogEvent; zh: boolean }) {
+function EventRow({ row, lang }: { row: LogEvent; lang: string }) {
   return <li className={styles.row}>
     <time dateTime={row.occurredAt}>{row.time}</time>
     <span className={styles.kind} data-kind={row.category}><Icon name={row.category} />{row.categoryLabel}</span>
     <div className={styles.event}>
       <strong data-action={row.action}>{row.actionLabel}</strong>
-      {row.detail && <Detail text={row.detail} zh={zh} />}
+      {row.detail && <Detail text={row.detail} lang={lang} />}
     </div>
     <span className={styles.user}>{row.user}</span>
     <bdi className={styles.ip}>{row.ip || '—'}</bdi>
   </li>;
 }
 
-interface Filters { category: string; days: number; query: string; zh: boolean }
+interface Filters { category: string; days: number; query: string; lang: string }
 interface Page { events: LogRow[]; nextBefore: number | null }
 const batchSize = 250;
 
-function Results({ category, days, query, zh, clear }: Filters & { clear: () => void }) {
+function Results({ category, days, query, lang, clear }: Filters & { clear: () => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState(false);
   const [limit, setLimit] = useState(query ? batchSize : 1);
@@ -69,8 +69,8 @@ function Results({ category, days, query, zh, clear }: Filters & { clear: () => 
   const scroll = useRef<HTMLDivElement>(null);
   const today = displayTime(Date.now(), true).slice(0, 10);
   const since = days ? dayOffset(today, 1 - days) : '';
-  const rows = useMemo(() => page?.events.map(row => formatEvent(row, zh)) ?? [], [page, zh]);
-  const { groups, count } = useMemo(() => groupEvents(rows, query, since, today, zh), [rows, query, since, today, zh]);
+  const rows = useMemo(() => page?.events.map(row => formatEvent(row, lang)) ?? [], [page, lang]);
+  const { groups, count } = useMemo(() => groupEvents(rows, query, since, today, lang), [rows, query, since, today, lang]);
   const more = page?.nextBefore != null && rows.length > 0 && rows[rows.length - 1].day >= since;
 
 
@@ -111,10 +111,10 @@ function Results({ category, days, query, zh, clear }: Filters & { clear: () => 
   const filtered = Boolean(query || days || category);
   return <>
     <div className={styles.columns} aria-hidden="true">
-      {([systemLogText(zh, 'systemLog.time'), systemLogText(zh, 'systemLog.category'), systemLogText(zh, 'systemLog.eventAndDetails'), systemLogText(zh, 'systemLog.user'), systemLogText(zh, 'systemLog.sourceIp')])
+      {([systemLogText(lang, 'systemLog.time'), systemLogText(lang, 'systemLog.category'), systemLogText(lang, 'systemLog.eventAndDetails'), systemLogText(lang, 'systemLog.user'), systemLogText(lang, 'systemLog.sourceIp')])
         .map(title => <span key={title}>{title}</span>)}
     </div>
-    <div ref={scroll} className={styles.scroll} tabIndex={0} role="region" aria-label={systemLogText(zh, 'systemLog.logEntries')}>
+    <div ref={scroll} className={styles.scroll} tabIndex={0} role="region" aria-label={systemLogText(lang, 'systemLog.logEntries')}>
       {groups.map(({ date, title, events, failures }) => {
         const open = expanded(date);
         const partial = more && date === rows[rows.length - 1].day;
@@ -129,32 +129,32 @@ function Results({ category, days, query, zh, clear }: Filters & { clear: () => 
             setOverrides(prev => ({ ...prev, [date]: !open }));
           }}>
             <Icon name="arrow" />{title}
-            <span className={styles.count}>{events.length}{partial && '+'}{systemLogText(zh, 'systemLog.events')}</span>
-            {failures > 0 && <span className={styles.failure}>{systemLogText(zh, 'systemLog.outages')} {failures}</span>}
+            <span className={styles.count}>{events.length}{partial && '+'}{systemLogText(lang, 'systemLog.events')}</span>
+            {failures > 0 && <span className={styles.failure}>{systemLogText(lang, 'systemLog.outages')} {failures}</span>}
           </button></h3>
-          {open && <ul>{events.map(row => <EventRow key={row.id} row={row} zh={zh} />)}</ul>}
+          {open && <ul>{events.map(row => <EventRow key={row.id} row={row} lang={lang} />)}</ul>}
         </section>;
       })}
       {!groups.length && !busy && !error && <div className={styles.empty}>
         <Icon name="log" />
-        {more ? (systemLogText(zh, 'systemLog.noMatchesInTheEventsLoadedSo'))
-          : filtered ? (systemLogText(zh, 'systemLog.noMatchingEvents')) : (systemLogText(zh, 'systemLog.noEventsYet'))}
-        {filtered && <button onClick={clear}>{systemLogText(zh, 'systemLog.clearFilters')}</button>}
+        {more ? (systemLogText(lang, 'systemLog.noMatchesInTheEventsLoadedSo'))
+          : filtered ? (systemLogText(lang, 'systemLog.noMatchingEvents')) : (systemLogText(lang, 'systemLog.noEventsYet'))}
+        {filtered && <button onClick={clear}>{systemLogText(lang, 'systemLog.clearFilters')}</button>}
       </div>}
     </div>
     <footer className={styles.footer}>
-      {error ? <span role="alert">{systemLogText(zh, 'systemLog.couldNotLoadEvents')}</span> :
-        <span role="status">{busy ? (systemLogText(zh, 'systemLog.loading')) :
-          query ? (systemLogText(zh, 'systemLog.matches', { count, rows: rows.length }))
-          : (systemLogText(zh, 'systemLog.loadedCount', { amount: count }))}</span>}
+      {error ? <span role="alert">{systemLogText(lang, 'systemLog.couldNotLoadEvents')}</span> :
+        <span role="status">{busy ? (systemLogText(lang, 'systemLog.loading')) :
+          query ? (systemLogText(lang, 'systemLog.matches', { count, rows: rows.length }))
+          : (systemLogText(lang, 'systemLog.loadedCount', { amount: count }))}</span>}
       {groups.length > 0 && <button onClick={() => {
         setOverrides({});
         setMode(allOpen ? 'none' : 'all');
         if (scroll.current) scroll.current.scrollTop = 0;
-      }}>{allOpen ? (systemLogText(zh, 'systemLog.collapseAll')) : (systemLogText(zh, 'systemLog.expandAll'))}</button>}
-      {error ? <button onClick={() => setError(false)}>{systemLogText(zh, 'systemLog.retry')}</button> :
+      }}>{allOpen ? (systemLogText(lang, 'systemLog.collapseAll')) : (systemLogText(lang, 'systemLog.expandAll'))}</button>}
+      {error ? <button onClick={() => setError(false)}>{systemLogText(lang, 'systemLog.retry')}</button> :
         more && <button disabled={busy} onClick={() => setLimit(rows.length + (query ? batchSize : 1))}>
-          {query ? (systemLogText(zh, 'systemLog.searchOlder')) : (systemLogText(zh, 'systemLog.loadOlderEvents'))}
+          {query ? (systemLogText(lang, 'systemLog.searchOlder')) : (systemLogText(lang, 'systemLog.loadOlderEvents'))}
         </button>}
     </footer>
   </>;
@@ -162,7 +162,7 @@ function Results({ category, days, query, zh, clear }: Filters & { clear: () => 
 
 export default function LogWindow({ close, guided }: { close: () => void; guided: boolean }) {
   const { language } = useLanguage();
-  const zh = language === 'zh';
+  const lang = language;
   const { dialog, dismiss, onCancel } = usePanelDialog(close);
   const [category, setCategory] = useState('');
   const [days, setDays] = useState(0);
@@ -177,20 +177,20 @@ export default function LogWindow({ close, guided }: { close: () => void; guided
   }, [input]);
 
   const clear = () => { setCategory(''); setDays(0); setInput(''); setQuery(''); };
-  const prompt = systemLogText(zh, 'systemLog.searchAccountsIpsEventsOrDetails');
+  const prompt = systemLogText(lang, 'systemLog.searchAccountsIpsEventsOrDetails');
   return <dialog id="system-log" ref={dialog} className={styles.window} aria-labelledby="system-log-title" onCancel={onCancel}>
     <header className={styles.header}>
       <Icon name="log" />
-      <h2 id="system-log-title">{systemLogText(zh, 'systemLog.systemLog')}</h2>
+      <h2 id="system-log-title">{systemLogText(lang, 'systemLog.systemLog')}</h2>
       <span>{zoneLabel}</span>
-      <button aria-label={systemLogText(zh, 'systemLog.refresh')} onClick={() => setRefresh(n => n + 1)}><RefreshIcon /></button>
-      <button aria-label={systemLogText(zh, 'systemLog.close')} onClick={dismiss}><CloseIcon size={19} /></button>
+      <button aria-label={systemLogText(lang, 'systemLog.refresh')} onClick={() => setRefresh(n => n + 1)}><RefreshIcon /></button>
+      <button aria-label={systemLogText(lang, 'systemLog.close')} onClick={dismiss}><CloseIcon size={19} /></button>
     </header>
-    {guided && <p className={styles.walkthrough}>{systemLogText(zh, 'systemLog.tryAccessExpandADateThenSearch')}</p>}
-    <div className={styles.categories} role="group" aria-label={systemLogText(zh, 'systemLog.logCategories')}>
+    {guided && <p className={styles.walkthrough}>{systemLogText(lang, 'systemLog.tryAccessExpandADateThenSearch')}</p>}
+    <div className={styles.categories} role="group" aria-label={systemLogText(lang, 'systemLog.logCategories')}>
       {['', 'access', 'assets', 'import', 'monitoring'].map(key => <button key={key}
         aria-pressed={category === key} onClick={() => setCategory(key)}>
-        {key ? label(key, zh) : systemLogText(zh, 'systemLog.all')}
+        {key ? label(key, lang) : systemLogText(lang, 'systemLog.all')}
       </button>)}
     </div>
     <div className={styles.tools}>
@@ -198,17 +198,17 @@ export default function LogWindow({ close, guided }: { close: () => void; guided
         <SearchIcon />
         <input type="search" ref={search} value={input} aria-label={prompt} placeholder={prompt}
           autoComplete="off" spellCheck={false} onChange={e => setInput(e.target.value)} />
-        {input && <button aria-label={systemLogText(zh, 'systemLog.clearSearch')} onClick={() => {
+        {input && <button aria-label={systemLogText(lang, 'systemLog.clearSearch')} onClick={() => {
           setInput(''); search.current?.focus();
         }}><CloseIcon /></button>}
       </div>
-      <div className={styles.period} role="group" aria-label={systemLogText(zh, 'systemLog.dateRange')}>
+      <div className={styles.period} role="group" aria-label={systemLogText(lang, 'systemLog.dateRange')}>
         <Icon name="calendar" />
         {[0, 1, 7, 30].map((n, i) => <button key={n} aria-pressed={days === n} onClick={() => setDays(n)}>
-          {([systemLogText(zh, 'systemLog.anyTime'), systemLogText(zh, 'systemLog.today'), systemLogText(zh, 'systemLog.7Days'), systemLogText(zh, 'systemLog.30Days')])[i]}
+          {([systemLogText(lang, 'systemLog.anyTime'), systemLogText(lang, 'systemLog.today'), systemLogText(lang, 'systemLog.7Days'), systemLogText(lang, 'systemLog.30Days')])[i]}
         </button>)}
       </div>
     </div>
-    <Results key={category + refresh} category={category} days={days} zh={zh} query={query} clear={clear} />
+    <Results key={category + refresh} category={category} days={days} lang={lang} query={query} clear={clear} />
   </dialog>;
 }

@@ -16,8 +16,8 @@ describe('spotlight tours', () => {
       expect(steps.length).toBeGreaterThanOrEqual(1);
       for (const s of steps) {
         expect(s.selector).toMatch(/data-tour=/);
-        expect(s.titleZh.length).toBeGreaterThan(0);
-        expect(s.bodyZh.length).toBeGreaterThan(0);
+        expect(s.title('zh').length).toBeGreaterThan(0);
+        expect(s.body('zh').length).toBeGreaterThan(0);
       }
     }
   });
@@ -28,8 +28,8 @@ describe('spotlight tours', () => {
       const steps = SPOTLIGHT_TOURS[feature.id]!;
       expect(steps?.length, feature.id).toBeGreaterThan(0);
       for (const step of steps) {
-        expect(step.titleEn.trim()).toBeTruthy();
-        expect(step.bodyEn.trim()).toBeTruthy();
+        expect(step.title('en').trim()).toBeTruthy();
+        expect(step.body('en').trim()).toBeTruthy();
         expect(step.selector).not.toMatch(/^\[data-tour="(?:viewport|header|toolbar|toolbar-status|operations|ops-filters|help-hud|info-panel|info-metrics|info-alerts|info-vms|info-topo|info-cabling|info-notes|admin-left|admin-right|admin-.*-(?:form|list))"\]$/);
       }
     }

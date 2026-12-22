@@ -64,13 +64,13 @@ test('3D camera targets the center of the correct rack units and elevated floor 
 
 test('handover includes a stale warning, host, rack and contract, excludes arbitrary notes', () => {
   const data = build();
-  const report = handoverText(data, false, 'Stale data', 7, Date.parse('2026-12-14T01:00Z'));
+  const report = handoverText(data, 'en', 'Stale data', 7, Date.parse('2026-12-14T01:00Z'));
   for (const text of ['Stale data', 'Rack A', '09:00', 'vm1', 'RAID degraded', '1d overdue']) {
     expect(report).toContain(text);
   }
   expect(report).not.toContain('private note');
   expect(report).not.toContain('without a linked host');
-  expect(handoverText(data, true, '等待同步', 7, 0)).toContain('等待同步');
+  expect(handoverText(data, 'zh', '等待同步', 7, 0)).toContain('等待同步');
 });
 
 test('room overview centers the room and increases camera distance for narrow screens', () => {

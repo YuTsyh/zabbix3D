@@ -47,7 +47,7 @@ export function buildCreateArgs(
   return { srcId: pairing.deviceId, srcPort: pairing.port, tgtId: peerId, tgtPort: peerPort };
 }
 
-function typeLabel(type: PairPortType, language: 'en' | 'zh') {
+function typeLabel(type: PairPortType, language: string) {
   return cablingText(language, type === 'INPUT' ? 'port.in' : type === 'OUTLET' ? 'port.out' : 'port.network');
 }
 
@@ -60,7 +60,7 @@ function TypeIcon({ type }: { type: PairPortType }) {
 export interface DeviceCablingPanelProps {
   canManage: boolean;
   selectedDevice: any;
-  language: 'en' | 'zh';
+  language: string;
   t: CommonTranslator;
   rooms: any[];
   selectedRoom: any | null;

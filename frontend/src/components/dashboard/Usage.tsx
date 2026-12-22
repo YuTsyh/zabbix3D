@@ -15,7 +15,7 @@ import { AliasPicker, useInterfaceAliases } from './InterfaceAliases';
 import SourceEditor, { type Field } from './SourceEditor';
 type Props = {
   onSourcesChanged?: () => void;
-  metrics: Metrics; zh: boolean; compact?: boolean;
+  metrics: Metrics; lang: string; compact?: boolean;
   device?: string; hostId?: string; hostName?: string;
   interfaceAliases?: boolean;
 };
@@ -59,7 +59,7 @@ function useIdlePorts(device?: string, hostId?: string, enabled = false) {
   return enabled && check?.hostId === hostId ? check : undefined;
 }
 
-function capacity(value: number, source: Source, rate: boolean, zh: boolean) {
+function capacity(value: number, source: Source, rate: boolean, lang: string) {
   if (!source?.total || source.capacityUnit == null) return '';
   const { total, capacityUnit: unit } = source;
   if (rate) {
@@ -67,12 +67,12 @@ function capacity(value: number, source: Source, rate: boolean, zh: boolean) {
     return formatMetricDisplay(bits, 'bps') + ' / ' + formatMetricDisplay(total, 'bps');
   }
   const used = total * value / 100;
-  if (unit === 'cores') return '≈ ' + Number(used.toFixed(2)) + ' / ' + total + (monitoringText(zh, 'usage.cores'));
+  if (unit === 'cores') return '≈ ' + Number(used.toFixed(2)) + ' / ' + total + (monitoringText(lang, 'usage.cores'));
   return (source.mode === 'ratio' || source.mode === 'available' ? '' : '≈ ')
     + formatMetricDisplay(used, unit) + ' / ' + formatMetricDisplay(total, unit);
 }
 
-export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, hostId, hostName, interfaceAliases = false }: Props) {
+export function Usage({ onSourcesChanged, metrics, lang, compact = false, device, hostId, hostName, interfaceAliases = false }: Props) {
   const [editing, edit] = useState<'sources' | 'tables'>();
   const [showAll, setShowAll] = useState(false);
   const [interfaceKey, choosePort] = useState('');
@@ -94,13 +94,13 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
     };
   }, [tip]);
   const total = metrics.networkTotal;
-  const totalLabel = monitoringText(zh, 'usage.networkTotal');
+  const totalLabel = monitoringText(lang, 'usage.networkTotal');
   const totalText = total && '↓ ' + formatMetricDisplay(total.netIn, 'bps') + ' · ↑ ' + formatMetricDisplay(total.netOut, 'bps');
   const busyTime = metrics.sources?.disk?.key.startsWith('vfs.dev.util[');
   const labels = {
-    cpu: 'CPU', memory: monitoringText(zh, 'usage.ram'), disk: busyTime ? (monitoringText(zh, 'usage.diskIO')) : (commonText(zh, 'diskSpace')),
-    custom: metrics.sources?.custom?.label || (monitoringText(zh, 'usage.custom')),
-    netIn: monitoringText(zh, 'sourceEditor.inbound'), netOut: monitoringText(zh, 'sourceEditor.outbound'),
+    cpu: 'CPU', memory: monitoringText(lang, 'usage.ram'), disk: busyTime ? (monitoringText(lang, 'usage.diskIO')) : (commonText(lang, 'diskSpace')),
+    custom: metrics.sources?.custom?.label || (monitoringText(lang, 'usage.custom')),
+    netIn: monitoringText(lang, 'sourceEditor.inbound'), netOut: monitoringText(lang, 'sourceEditor.outbound'),
   };
   const rows = (Object.keys(labels) as Field[]).flatMap(field => {
     const source = metrics.sources?.[field];
@@ -112,10 +112,10 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
       : pct != null ? '%' : source?.units || '';
     if (value == null || !Number.isFinite(value) || (!units && field !== 'custom')) return [];
     const reading = pct == null ? formatMetricDisplay(value, units) : Number(pct.toFixed(compact ? 0 : 1)) + '%';
-    const pair = (n: number) => capacity(n, source, rate, zh);
-    const missing = rate ? (monitoringText(zh, 'usage.linkSpeedUnavailable'))
-      : (monitoringText(zh, 'usage.capacityUnavailable'));
-    const sampled = combined ? undefined : sampleTime(metrics.items?.find(item=>item.key===source?.key),zh);
+    const pair = (n: number) => capacity(n, source, rate, lang);
+    const missing = rate ? (monitoringText(lang, 'usage.linkSpeedUnavailable'))
+      : (monitoringText(lang, 'usage.capacityUnavailable'));
+    const sampled = combined ? undefined : sampleTime(metrics.items?.find(item=>item.key===source?.key),lang);
     const comparison = combined || field === 'custom' ? reading : field === 'disk' && busyTime ? reading + ' / 100%'
       : pair(value) || (pct != null ? Number(pct.toFixed(2)) + '% / 100% · ' : reading + ' · ') + missing;
     return [{ field, sampled, name: labels[field], key: source?.key, rate, pct, reading, comparison, pair, source, units: units || '' }];
@@ -151,7 +151,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const defaultVolume = volumes.find(v => v.key === disk?.key);
   const isDisk = current?.field === 'disk';
   const defaultLabel = defaultVolume?.label || (isDisk && metrics.items?.find(item => item.key === disk?.key)?.name)
-    || (monitoringText(zh, 'sourceEditor.default'));
+    || (monitoringText(lang, 'sourceEditor.default'));
   const diskLabel = volume?.label || defaultLabel;
   const aliasKey = showingTotal ? undefined : isDisk ? chartKey : nic && visiblePorts.length ? portKey(nic) : undefined;
   const aliasDirectory = useInterfaceAliases(device, hostId, interfaceAliases && (!!aliasKey || showingTotal));
@@ -162,13 +162,13 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
   const showAliasHeader = canRename || (!hasPicker && !!alias);
   const hiddenPorts = ports.length - activePorts.length;
   const countText = total && (total.inbound === total.ports && total.outbound === total.ports
-    ? total.ports + (monitoringText(zh, 'usage.interfaces')) : '↓ ' + total.inbound + ' · ↑ ' + total.outbound + (monitoringText(zh, 'usage.interfaces')));
-  const nicTitle = showingTotal ? totalLabel + ' · ' + countText : nic && [(showAliasHeader || alias) ? (monitoringText(zh, 'usage.networkTraffic')) : nic.label, network ? '' : nic.netIn ? (monitoringText(zh, 'usage.inboundOnly')) : (monitoringText(zh, 'usage.outboundOnly')),
+    ? total.ports + (monitoringText(lang, 'usage.interfaces')) : '↓ ' + total.inbound + ' · ↑ ' + total.outbound + (monitoringText(lang, 'usage.interfaces')));
+  const nicTitle = showingTotal ? totalLabel + ' · ' + countText : nic && [(showAliasHeader || alias) ? (monitoringText(lang, 'usage.networkTraffic')) : nic.label, network ? '' : nic.netIn ? (monitoringText(lang, 'usage.inboundOnly')) : (monitoringText(lang, 'usage.outboundOnly')),
     nic.speed ? formatMetricDisplay(nic.speed,'bps') : ''].filter(Boolean).join(' · ');
   const title = isDisk && (hasPicker || !showAliasHeader) ? alias || diskLabel : current?.name;
   const diskReading = volume ? Number(volume.value.toFixed(1)) + '%' : disk?.reading;
   const configure = onSourcesChanged && device && hostId ? <button type="button" className={css.configure}
-    title={monitoringText(zh, 'usage.metricSources')} aria-label={monitoringText(zh, 'usage.metricSources')} onClick={() => edit('sources')}>⋯</button> : null;
+    title={monitoringText(lang, 'usage.metricSources')} aria-label={monitoringText(lang, 'usage.metricSources')} onClick={() => edit('sources')}>⋯</button> : null;
   const hint = rows.find(row => row.field === tip?.field);
   useEffect(() => {
     if (active && !current) select(undefined);
@@ -207,7 +207,7 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         return <Wrapper key={field} data-stale={stale || undefined}>
           {device && hostId && key ? <button type="button" data-usage={field} aria-haspopup="dialog"
             aria-label={[rate && total ? totalLabel : '', name, reading, reading === comparison ? '' : comparison, sampled?.warning,
-              sampled && sampled.label + ' ' + sampled.full, monitoringText(zh, 'deviceInfoPanel.viewTrend')].filter(Boolean).join(' · ')}
+              sampled && sampled.label + ' ' + sampled.full, monitoringText(lang, 'deviceInfoPanel.viewTrend')].filter(Boolean).join(' · ')}
             onPointerEnter={e => { if (e.pointerType !== 'touch') reveal(e.currentTarget, field); }}
             onPointerLeave={() => show(undefined)}
             onFocus={e => { if (e.currentTarget.matches(':focus-visible')) reveal(e.currentTarget, field); }}
@@ -216,21 +216,21 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
               show(undefined);
               quickMenu(event, name + ' · ' + reading, [
                 ...[1, 24, 168].map(range => ({
-                  label: (monitoringText(zh, 'deviceInfoPanel.viewTrend')) + ' · ' + (range === 168 ? '7d' : range + 'h'),
+                  label: (monitoringText(lang, 'deviceInfoPanel.viewTrend')) + ' · ' + (range === 168 ? '7d' : range + 'h'),
                   run: () => openTrend(field, range),
                 })),
-                copyAction(zh, monitoringText(zh, 'usage.copyReading'), name + ' ' + reading),
+                copyAction(lang, monitoringText(lang, 'usage.copyReading'), name + ' ' + reading),
               ]);
             }}
             onClick={() => openTrend(field)}>{content}</button> : content}
         </Wrapper>;
       })}
     </span>}
-    {!!metrics.tables?.length && <ValueTables tables={metrics.tables} name={hostName || hostId || ''} zh={zh}
-      tools={configure && <button type="button" onClick={() => edit('tables')}>{monitoringText(zh, 'usage.editTables')}</button>} />}
+    {!!metrics.tables?.length && <ValueTables tables={metrics.tables} name={hostName || hostId || ''} lang={lang}
+      tools={configure && <button type="button" onClick={() => edit('tables')}>{monitoringText(lang, 'usage.editTables')}</button>} />}
     {tip && hint && !current && createPortal(
       <div className={css.usageTip} role="tooltip" style={{ left: tip.left, top: tip.top }} data-below={tip.below}>
-        <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (monitoringText(zh, 'usage.busyTime')) : hint.rate && total ? totalLabel + ' · ' + countText : hint.rate ? (monitoringText(zh, 'usage.trafficSpeed')) : (monitoringText(zh, 'usage.usedTotal'))}</span>
+        <span>{hint.name}{hint.field !== 'custom' && ' · '}{hint.field === 'custom' ? '' : hint.field === 'disk' && busyTime ? (monitoringText(lang, 'usage.busyTime')) : hint.rate && total ? totalLabel + ' · ' + countText : hint.rate ? (monitoringText(lang, 'usage.trafficSpeed')) : (monitoringText(lang, 'usage.usedTotal'))}</span>
         <strong>{hint.comparison}</strong>
         {hint.sampled && <div className={css.sampleStamp}>
           <time dateTime={hint.sampled.iso}>{hint.sampled.label} {hint.sampled.short}</time>
@@ -238,16 +238,16 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
         </div>}
       </div>, document.body)}
     {current?.key && device && hostId && createPortal(
-      <OrderDialog wide tools={configure} title={(hostName || hostId) + (monitoringText(zh, 'usage.trends'))} close={() => select(undefined)}>
+      <OrderDialog wide tools={configure} title={(hostName || hostId) + (monitoringText(lang, 'usage.trends'))} close={() => select(undefined)}>
         <div className={css.switcher} data-usage-trend="">
           {available.filter(row => !dual || row !== outgoing).map(row => <button type="button" key={row.field}
             data-rate={row.rate} aria-pressed={row === current} onClick={() => { if (row.rate && total) choosePort(''); select(row.field); }}>
-            {row.field === 'disk' && volume ? <>{commonText(zh, 'diskSpace')} <b>{diskReading}</b></> : row.rate && total ? <>{totalLabel} <b>{totalText}</b></> : row.rate && (nic || dual) ? <>{monitoringText(zh, 'usage.network')} <b>{nic ? traffic(nic) : '↓ ' + incoming?.reading + ' · ↑ ' + outgoing?.reading}</b></>
+            {row.field === 'disk' && volume ? <>{commonText(lang, 'diskSpace')} <b>{diskReading}</b></> : row.rate && total ? <>{totalLabel} <b>{totalText}</b></> : row.rate && (nic || dual) ? <>{monitoringText(lang, 'usage.network')} <b>{nic ? traffic(nic) : '↓ ' + incoming?.reading + ' · ↑ ' + outgoing?.reading}</b></>
               : <>{row.name} <b>{row.reading}</b></>}
           </button>)}
         </div>
         {(isDisk || nic) && (hasPicker || showAliasHeader) && <AliasPicker
-          key={isDisk ? 'disk' : 'network'} disk={isDisk} zh={zh} multiple={hasPicker}
+          key={isDisk ? 'disk' : 'network'} disk={isDisk} lang={lang} multiple={hasPicker}
           selected={aliasKey} identity={canRename ? identity : undefined}
           identityFor={onSourcesChanged ? aliasDirectory.identity : undefined}
           saving={aliasDirectory.saving} refresh={aliasDirectory.retry}
@@ -255,13 +255,13 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
           choose={key => isDisk ? pick(key === current.key ? '' : key) : choosePort(key)}
           tools={nic && (total || (checkIdle && !check) || check?.failed || hiddenPorts > 0) && <>
             {total && <button type="button" className={css.idle} aria-pressed={showingTotal}
-              onClick={() => choosePort('')}>{monitoringText(zh, 'usage.total')}</button>}
-            {checkIdle && !check && <small role="status">{monitoringText(zh, 'usage.checking24h')}</small>}
-            {check?.failed && <small role="status">{monitoringText(zh, 'usage.24hCheckUnavailableShowingAll')}</small>}
+              onClick={() => choosePort('')}>{monitoringText(lang, 'usage.total')}</button>}
+            {checkIdle && !check && <small role="status">{monitoringText(lang, 'usage.checking24h')}</small>}
+            {check?.failed && <small role="status">{monitoringText(lang, 'usage.24hCheckUnavailableShowingAll')}</small>}
             {hiddenPorts > 0 && <button type="button" className={css.idle} aria-pressed={showAll}
               onClick={() => { if (!showingTotal) choosePort(portKey(nic)); setShowAll(!showAll); }}
-              title={monitoringText(zh, 'usage.noInboundOrOutboundTrafficIn24')}>
-              {monitoringText(zh, showAll ? 'interfaces.hideIdle' : 'interfaces.showIdle', { ports: hiddenPorts })}
+              title={monitoringText(lang, 'usage.noInboundOrOutboundTrafficIn24')}>
+              {monitoringText(lang, showAll ? 'interfaces.hideIdle' : 'interfaces.showIdle', { ports: hiddenPorts })}
             </button>}
           </>}
           options={isDisk ? [defaultVolume, ...otherDisks].map((v, i) => {
@@ -277,24 +277,24 @@ export function Usage({ onSourcesChanged, metrics, zh, compact = false, device, 
             value: <span>↓ {rateText(p.netIn)} <i>↑ {rateText(p.netOut)}</i></span>,
           }))} />}
         {aliasDirectory.failed && !!onSourcesChanged && <small role="status">
-          {monitoringText(zh, 'usage.aliasesCouldNotBeLoaded')}{' '}
-          <button type="button" onClick={aliasDirectory.retry}>{monitoringText(zh, 'metricHistory.retry')}</button>
+          {monitoringText(lang, 'usage.aliasesCouldNotBeLoaded')}{' '}
+          <button type="button" onClick={aliasDirectory.retry}>{monitoringText(lang, 'metricHistory.retry')}</button>
         </small>}
         {(showingTotal || !nic || visiblePorts.length > 0) && <MetricHistory key={JSON.stringify([hostId, chartKey, direction, network?.key, current.source?.mode])}
-          device={device} hostId={hostId} metric={direction} zh={zh} initialHours={hours} onHours={setHours}
+          device={device} hostId={hostId} metric={direction} lang={lang} initialHours={hours} onHours={setHours}
           initialLog={log} onLog={setLog} cache={historyCache}
-          outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, zh) : current.pair}
+          outbound={network} sampled={!network && !nic && !volume ? current.sampled : undefined} pair={network || nic ? undefined : volume ? n => capacity(n, volume, false, lang) : current.pair}
           item={{ key: chartKey || current.key,
             identifier: current.field === 'disk' ? (volume ?? defaultVolume)?.datastoreId : undefined,
-            name: nicTitle || (network ? (monitoringText(zh, 'usage.networkTraffic2'))
-            : title + (monitoringText(zh, 'usage.now')) +
-              (volume ? capacity(volume.value, volume, false, zh) || Number(volume.value.toFixed(1)) + '%' : current.comparison)),
+            name: nicTitle || (network ? (monitoringText(lang, 'usage.networkTraffic2'))
+            : title + (monitoringText(lang, 'usage.now')) +
+              (volume ? capacity(volume.value, volume, false, lang) || Number(volume.value.toFixed(1)) + '%' : current.comparison)),
             units: showingTotal ? 'bps' : channel?.units || current.units }} />}
-        {!!metrics.unavailable?.length && <small role="status">{monitoringText(zh, 'usage.someCustomItemsAreUnavailableUsingDefaults')}</small>}
-        {current.source?.mode === 'load' && <small>{monitoringText(zh, 'usage.cpuIsEstimatedFromLoadAverage')}</small>}
+        {!!metrics.unavailable?.length && <small role="status">{monitoringText(lang, 'usage.someCustomItemsAreUnavailableUsingDefaults')}</small>}
+        {current.source?.mode === 'load' && <small>{monitoringText(lang, 'usage.cpuIsEstimatedFromLoadAverage')}</small>}
       </OrderDialog>, document.body)}
     {editing && device && hostId && onSourcesChanged && createPortal(
-      <SourceEditor startTables={editing === 'tables'} device={device} hostId={hostId} name={hostName || hostId} zh={zh} initial={active ?? 'cpu'}
+      <SourceEditor startTables={editing === 'tables'} device={device} hostId={hostId} name={hostName || hostId} lang={lang} initial={active ?? 'cpu'}
         close={() => edit(undefined)} saved={() => { edit(undefined); select(undefined); onSourcesChanged(); }} />, document.body)}
   </>;
 }

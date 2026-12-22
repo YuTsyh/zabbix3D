@@ -5,10 +5,10 @@ import { useLanguage } from './LanguageContext';
 import { withDeadline } from '../lib/request';
 
 const errors = {
-  invalid: commonText.pair('authContext.invalidUsernameOrPassword'),
-  offline: commonText.pair('authContext.signInServiceUnavailablePleaseTryAgain'),
-  expired: commonText.pair('authContext.sessionExpiredPleaseSignInAgain'),
-  logout: commonText.pair('authContext.couldNotLogOutPleaseTryAgain'),
+  invalid: commonText.message('authContext.invalidUsernameOrPassword'),
+  offline: commonText.message('authContext.signInServiceUnavailablePleaseTryAgain'),
+  expired: commonText.message('authContext.sessionExpiredPleaseSignInAgain'),
+  logout: commonText.message('authContext.couldNotLogOutPleaseTryAgain'),
 };
 
 async function session(response: Response): Promise<User | null> {
@@ -51,7 +51,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const { language } = useLanguage();
   const [failure, setFailure] = useState<keyof typeof errors | null>(null);
-  const error = failure && errors[failure][language];
+  const error = failure && errors[failure](language);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,11 +77,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })));
     } catch {
       setFailure('offline');
-      throw new Error(errors.offline[language]);
+      throw new Error(errors.offline(language));
     }
     if (!result) {
       setFailure('invalid');
-      throw new Error(errors.invalid[language]);
+      throw new Error(errors.invalid(language));
     }
     setUser(result);
   };

@@ -1,7 +1,8 @@
+import { i18n } from '../i18n/runtime';
 import { commonText } from '../i18n/common';
 import css from './feedback.module.css';
 
-const chinese = () => document.documentElement.lang.startsWith('zh');
+const language = () => i18n.language;
 let serial = 0;
 
 function button(label: string, action: () => void) {
@@ -36,7 +37,7 @@ export function confirmAction(title: string, detail: string, action: string, des
   const controls = document.createElement('div');
   controls.className = css.controls;
   if (destructive) {
-    const cancel = button(commonText(chinese(), 'cancel'), () => dialog.close());
+    const cancel = button(commonText(language(), 'cancel'), () => dialog.close());
     cancel.autofocus = true;
     controls.append(cancel);
   }
@@ -74,7 +75,7 @@ export function notify(title: string, detail = '', error = false) {
     if (!notice.matches(':hover, :focus-within')) timer = window.setTimeout(dismiss, error ? 10000 : 6500);
   }
   const close = button('×', dismiss);
-  close.setAttribute('aria-label', commonText(chinese(), 'feedback.dismissMessage'));
+  close.setAttribute('aria-label', commonText(language(), 'feedback.dismissMessage'));
   notice.append(content, close);
   notice.onpointerenter = pause;
   notice.addEventListener('focusin', pause);

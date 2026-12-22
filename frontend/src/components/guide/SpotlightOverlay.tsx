@@ -38,7 +38,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
   onClose: () => void;
   notice?: string;
 }) {
-  const zh = useLanguage().language === 'zh';
+  const lang = useLanguage().language;
   const step = steps[index];
   const { dialog, dismiss, onCancel } = usePanelDialog(onClose);
   const card = useRef<HTMLDivElement>(null);
@@ -47,7 +47,7 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
   const [missing, setMissing] = useState(false);
   const last = !!notice || index === steps.length - 1;
   const next = () => last ? dismiss() : onStep(index + 1);
-  const action = last ? (toursText(zh, 'cableWalkthrough.done')) : (toursText(zh, 'navigationPractice.next'));
+  const action = last ? (toursText(lang, 'cableWalkthrough.done')) : (toursText(lang, 'navigationPractice.next'));
 
   const ready = !!layout || missing;
   useEffect(() => {
@@ -127,19 +127,19 @@ export default function SpotlightOverlay({ steps, index, onStep, onClose, notice
       aria-label={action} tabIndex={-1} /> : <div className={styles.backdrop} />}
     <div ref={card} className={styles.card} style={layout?.style ?? { top: 24, right: 16, visibility: missing || notice ? 'visible' : 'hidden' }}>
       <div className={styles.stepMeta}>
-        {notice ? (toursText(zh, 'spotlightOverlay.walkthrough')) :
-          <>{index + 1} / {steps.length} · {last ? (toursText(zh, 'spotlightOverlay.clickTheHighlightToFinish'))
-            : (toursText(zh, 'spotlightOverlay.clickTheHighlightToContinue'))}</>}
+        {notice ? (toursText(lang, 'spotlightOverlay.walkthrough')) :
+          <>{index + 1} / {steps.length} · {last ? (toursText(lang, 'spotlightOverlay.clickTheHighlightToFinish'))
+            : (toursText(lang, 'spotlightOverlay.clickTheHighlightToContinue'))}</>}
       </div>
-      <h3 className={styles.cardTitle} id="guide-title">{(zh ? step?.titleZh : step?.titleEn) ?? toursText(zh, 'navigation.title')}</h3>
-      <p className={styles.cardBody} id="guide-copy">{notice || (zh ? step.bodyZh : step.bodyEn)}
-        {missing && <strong role="status">{toursText(zh, 'spotlightOverlay.noMatchingItemIsVisibleYouCan')}</strong>}
+      <h3 className={styles.cardTitle} id="guide-title">{step?.title(lang) ?? toursText(lang, 'navigation.title')}</h3>
+      <p className={styles.cardBody} id="guide-copy">{notice || step.body(lang)}
+        {missing && <strong role="status">{toursText(lang, 'spotlightOverlay.noMatchingItemIsVisibleYouCan')}</strong>}
       </p>
       <div className={styles.cardActions}>
-        <button type="button" className={styles.btnGhost} onClick={dismiss}>{toursText(zh, 'spotlightOverlay.exit')} · Esc</button>
+        <button type="button" className={styles.btnGhost} onClick={dismiss}>{toursText(lang, 'spotlightOverlay.exit')} · Esc</button>
         <div className={styles.cardActionsRight}>
           {index > 0 && <button type="button" className={styles.btnGhost} onClick={() => onStep(index - 1)}>
-            {toursText(zh, 'cableWalkthrough.back')}
+            {toursText(lang, 'cableWalkthrough.back')}
           </button>}
           <button ref={primary} type="button" className={styles.btnPrimary} onClick={next}>{action}</button>
         </div>

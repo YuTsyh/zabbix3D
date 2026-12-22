@@ -115,7 +115,9 @@ try {
     assert.equal((await unauthenticated).status(), 401);
     await expect(page.locator('#username')).toBeVisible();
     const switchLanguage = page.getByRole('button', { name: '切換為繁體中文' });
-    if (await switchLanguage.isVisible()) await switchLanguage.click();
+    const picker = page.getByRole('combobox');
+    if (await picker.isVisible()) await picker.selectOption('zh');
+    else if (await switchLanguage.isVisible()) await switchLanguage.click();
     await page.locator('#username').fill(user.username);
     await page.locator('#password').fill(user.password);
     await page.locator('button[type=submit]').click();
@@ -126,19 +128,24 @@ try {
   }
   async function verifyLanguages(page) {
     const tour = key => page.locator('[data-tour="' + key + '"]');
+    const choose = async language => {
+      const picker = tour('header-lang').locator('select');
+      if (await picker.count()) await picker.selectOption(language);
+      else await tour('header-lang').click();
+    };
     const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(name => /\.(js|css)$/.test(name)));
     const initial = await loaded();
     assert(!initial.some(name => /\/(panels|UserGuide|LogWindow|ConnectionMap|Accounts)-.*\.js$/.test(name)), 'Unexpected early feature load');
     const canvas = await page.locator('canvas').first().elementHandle();
-    await tour('header-lang').click();
+    await choose('en');
     await expect(page.locator('html')).toHaveAttribute('lang','en');
     await tour('admin-toggle').click();
     await expect(tour('admin-tab-rooms')).toContainText('Rooms');
     await tour('admin-tab-rooms').click();
     await expect(tour('admin-rooms-list')).toBeVisible();
-    await tour('header-lang').click();
+    await choose('zh');
     await expect(tour('admin-tab-rooms')).toContainText('機房');
-    await tour('header-lang').click();
+    await choose('en');
     for (const tab of ['racks','devices','models','zabbix']) {
       await tour('admin-tab-' + tab).click();
       if (tab !== 'models') await expect(tour('admin-' + tab + '-list')).toBeVisible();
@@ -159,7 +166,7 @@ try {
     await page.reload();
     await expect(tour('header-help')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang','en');
-    await tour('header-lang').click();
+    await choose('zh');
     await expect(page.getByText('維運總覽',{exact:true})).toBeVisible();
     await tour('header-help').click();
     await expect(page.getByRole('button',{name:'關閉說明'})).toBeVisible();

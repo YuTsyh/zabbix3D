@@ -18,11 +18,11 @@ class DashboardBoundary extends Component<{ children: ReactNode; fallback: React
 
 function MainAppContent() {
   const { user, isLoading, logout, error } = useAuth();
-  const zh = useLanguage().language === 'zh';
+  const lang = useLanguage().language;
 
   if (isLoading) {
     return <div className="loading-screen" role="status">
-      <div className="loading-text">{commonText(zh, 'app.checkingSession')}</div>
+      <div className="loading-text">{commonText(lang, 'app.checkingSession')}</div>
     </div>;
   }
 
@@ -32,15 +32,15 @@ function MainAppContent() {
         <DashboardBoundary fallback={
           <div className="loading-screen">
             <section role="alert">
-              <p>{commonText(zh, 'app.couldNotDisplayTheDashboardPleaseReload')}</p>
+              <p>{commonText(lang, 'app.couldNotDisplayTheDashboardPleaseReload')}</p>
               {error && <p>{error}</p>}
-              <button className="btn-cyber" onClick={() => window.location.reload()}>{commonText(zh, 'app.reload')}</button>{' '}
-              <button className="btn-cyber" onClick={logout}>{commonText(zh, 'app.signOut')}</button>
+              <button className="btn-cyber" onClick={() => window.location.reload()}>{commonText(lang, 'app.reload')}</button>{' '}
+              <button className="btn-cyber" onClick={logout}>{commonText(lang, 'app.signOut')}</button>
             </section>
           </div>
         }>
           <Suspense fallback={<div className="loading-screen" role="status">
-            <div className="loading-text">{commonText(zh, 'app.loadingDashboard')}</div>
+            <div className="loading-text">{commonText(lang, 'app.loadingDashboard')}</div>
           </div>}>
             <DashboardView user={user} />
             {user.role === 'ADMIN' && <SystemLog />}

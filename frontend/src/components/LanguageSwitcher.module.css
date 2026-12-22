@@ -1,0 +1,47 @@
+.picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-size, 44px);
+  min-height: var(--control-size, 36px);
+  padding: 0 9px;
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+.picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.error {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  text-align: center;
+  z-index: 1100;
+  padding: .65rem;
+  color: var(--text-primary);
+  background: var(--surface-control);
+  border: 1px solid var(--stroke-control);
+  border-radius: 6px;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .picker[data-tour] {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0;
+    letter-spacing: 0;
+  }
+  .picker[data-tour] > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

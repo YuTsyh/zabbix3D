@@ -5,7 +5,7 @@ import type { HistoryAction } from '../../hooks/useLayoutHistory';
 import type { RackFormState, RoomFormState } from './adminTypes';
 
 export type RoomRackHandlerDeps = {
-  language: 'en' | 'zh';
+  language: string;
   rooms: any[];
   roomForm: RoomFormState;
   setRoomForm: Dispatch<SetStateAction<RoomFormState>>;
@@ -132,10 +132,10 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
 
   const handleDeleteRoom = async (id: string) => {
     const room = rooms.find((r: any) => r.id === id);
-    const zh = language === 'zh';
-    if (!await confirmAction(adminShellText(zh, 'roomRackHandlers.deleteRoom'),
-      [room?.name, adminShellText(zh, 'roomRackHandlers.allRacksDevicesAndRelatedCablesWill')].filter(Boolean).join('\n'),
-      adminShellText(zh, 'roomRackHandlers.deleteRoom2'))) return;
+
+    if (!await confirmAction(adminShellText(language, 'roomRackHandlers.deleteRoom'),
+      [room?.name, adminShellText(language, 'roomRackHandlers.allRacksDevicesAndRelatedCablesWill')].filter(Boolean).join('\n'),
+      adminShellText(language, 'roomRackHandlers.deleteRoom2'))) return;
     try {
       const res = await fetch(`/api/rooms/${id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -280,10 +280,10 @@ export function createRoomRackHandlers(deps: RoomRackHandlerDeps) {
 
   const handleDeleteRack = async (id: string) => {
     const rack = rooms.flatMap((r: any) => (r.racks || []).map((rk: any) => ({ ...rk, roomId: rk.roomId || r.id }))).find((rk: any) => rk.id === id);
-    const zh = language === 'zh';
-    if (!await confirmAction(adminShellText(zh, 'roomRackHandlers.deleteRack'),
-      [rack?.name, adminShellText(zh, 'roomRackHandlers.allDevicesInTheRackAndTheir')].filter(Boolean).join('\n'),
-      adminShellText(zh, 'roomRackHandlers.deleteRack2'))) return;
+
+    if (!await confirmAction(adminShellText(language, 'roomRackHandlers.deleteRack'),
+      [rack?.name, adminShellText(language, 'roomRackHandlers.allDevicesInTheRackAndTheir')].filter(Boolean).join('\n'),
+      adminShellText(language, 'roomRackHandlers.deleteRack2'))) return;
     try {
       const res = await fetch(`/api/racks/${id}`, { method: 'DELETE' });
       if (res.ok) {

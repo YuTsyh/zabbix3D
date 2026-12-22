@@ -1,3 +1,4 @@
+import LanguageSwitcher from './LanguageSwitcher';
 import { commonText } from '../i18n/common';
 import { dashboardText } from '../i18n/dashboard';
 import { useMobileRoom, RoomTools, SheetHandle, CameraPad } from './dashboard/MobileRoom';
@@ -70,7 +71,7 @@ interface DashboardViewProps {
 
 export default function DashboardView({ user }: DashboardViewProps) {
   const { logout, expireSession, error: authError } = useAuth();
-  const { t, language, setLanguage } = useLanguage();
+  const { t, language } = useLanguage();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [selectedRackId, setSelectedRackId] = useState<string>();
@@ -301,7 +302,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     if (result === 'failed') throw new Error('Room refresh failed');
   };
   const { pinnedKeys, togglePinKey, vmPinnedKeys, toggleVmPinKey, pinError, clearPinError } =
-    useMetricPins(selectedDevice, isFallback, refreshPins, language === 'zh');
+    useMetricPins(selectedDevice, isFallback, refreshPins, language);
 
   const [route, setRoute] = useState<{ ids: string[]; contracts: boolean; rackId?: string }>();
   const defaultInspectionRoute = useMemo(() => ({
@@ -516,13 +517,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms]);
 
-  const zh = language === 'zh';
   const query = previewSearch ? example?.name ?? '' : searchQuery;
   const filteredDevices = useMemo(() => !query.trim() ? [] : searchOperations(operations.inventory, query, selectedRoom?.id)
     .map(row => ({
       id: row.id, name: row.name, status: row.status, uPosition: row.uPosition,
-      rackName: [row.room.name, row.rack?.name ?? (dashboardText(zh, 'dashboardView.floor'))].join(' · '),
-    })), [operations, query, selectedRoom?.id, zh]);
+      rackName: [row.room.name, row.rack?.name ?? (dashboardText(language, 'dashboardView.floor'))].join(' · '),
+    })), [operations, query, selectedRoom?.id, language]);
 
   const searchMapAvailable = !!searchMapId && operations.byId.has(searchMapId)
     && !connectionError && !isFallback;
@@ -534,10 +534,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const cableExample = useMemo(() => showUserGuide && connectionsReady && !connectionError
     ? chooseCableExample(operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId)
     : null, [showUserGuide, connectionsReady, connectionError, operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId]);
-  const cableNotice = isFallback ? (dashboardText(zh, 'dashboardView.theDemoHasNoCablesSwitchTo'))
-    : connectionError ? (dashboardText(zh, 'dashboardView.couldNotLoadConnectionsTryAgain'))
-    : !connectionsReady ? (dashboardText(zh, 'dashboardView.loadingConnections'))
-    : !cableExample ? (dashboardText(zh, 'dashboardView.noConnectionsAreAvailableWithinOneRoom')) : null;
+  const cableNotice = isFallback ? (dashboardText(language, 'dashboardView.theDemoHasNoCablesSwitchTo'))
+    : connectionError ? (dashboardText(language, 'dashboardView.couldNotLoadConnectionsTryAgain'))
+    : !connectionsReady ? (dashboardText(language, 'dashboardView.loadingConnections'))
+    : !cableExample ? (dashboardText(language, 'dashboardView.noConnectionsAreAvailableWithinOneRoom')) : null;
   // Keep the path stable between refreshes, but always show current device data.
   const visibleRows = useMemo(() => route ? route.ids.flatMap(id => {
     const row = operations.byId.get(id);
@@ -626,16 +626,16 @@ export default function DashboardView({ user }: DashboardViewProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
-  const clock = syncClock(zabbixSyncStatus?.lastSuccessAt, zabbixSyncStatus?.clockOffset, zh);
+  const clock = syncClock(zabbixSyncStatus?.lastSuccessAt, zabbixSyncStatus?.clockOffset, language);
   const lastSync = clock.last;
   const maxAge = Math.max(90, (zabbixSyncStatus?.intervalSec ?? 30) * 3);
   const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
   const hasSamples = operations.inventory.some(row => row.device.zabbixHostId?.includes('demo:'));
-  const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (dashboardText(zh, 'dashboardView.sampleData'))
-    : isFallback ? (dashboardText(zh, 'dashboardView.demo'))
-    : zabbixSyncStatus?.configured === false ? (dashboardText(zh, 'dashboardView.zabbixNotConfigured'))
-    : (stale ? (dashboardText(zh, 'dashboardView.staleData')) : lastSync ? (dashboardText(zh, 'dashboardView.zabbixSync')) : (dashboardText(zh, 'dashboardView.syncPending')))
+  const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (dashboardText(language, 'dashboardView.sampleData'))
+    : isFallback ? (dashboardText(language, 'dashboardView.demo'))
+    : zabbixSyncStatus?.configured === false ? (dashboardText(language, 'dashboardView.zabbixNotConfigured'))
+    : (stale ? (dashboardText(language, 'dashboardView.staleData')) : lastSync ? (dashboardText(language, 'dashboardView.zabbixSync')) : (dashboardText(language, 'dashboardView.syncPending')))
       + (lastSync ? ' · ' + taipeiTime(lastSync) : '');
 
   const getStatusColor = (status: string) => {
@@ -738,19 +738,19 @@ export default function DashboardView({ user }: DashboardViewProps) {
             {import.meta.env.VITE_APP_TITLE?.trim() || (dashboardText(language, 'dashboardView.datacenter3dMonitor'))}
           </h2>
           <span className={styles.headerSubtitle}>
-            {hasSamples ? (dashboardText(zh, 'dashboardView.includesDemoData'))
+            {hasSamples ? (dashboardText(language, 'dashboardView.includesDemoData'))
               : isFallback ? (dashboardText(language, 'dashboardView.demo2'))
-              : stale ? (dashboardText(zh, 'dashboardView.staleData'))
+              : stale ? (dashboardText(language, 'dashboardView.staleData'))
               : (dashboardText(language, 'dashboardView.connected'))} · <button type="button" className={accountCss.username}
-                title={dashboardText(zh, 'dashboardView.changePassword')} onClick={() => setAccounts('personal')}>{user.username}</button>
+                title={dashboardText(language, 'dashboardView.changePassword')} onClick={() => setAccounts('personal')}>{user.username}</button>
           </span>
         </div>
         <PendantLamp />
-        <div className={styles.headerRight} role="group" aria-label={dashboardText(zh, 'dashboardView.toolbar')}>
+        <div className={styles.headerRight} role="group" aria-label={dashboardText(language, 'dashboardView.toolbar')}>
           <button
             type="button"
             data-tour="header-help"
-            aria-label={dashboardText(zh, 'dashboardView.help')}
+            aria-label={dashboardText(language, 'dashboardView.help')}
             onClick={() => { setGuideLoaded(true); setShowUserGuide(true); }}
             className="btn-cyber"
           >
@@ -770,20 +770,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
           >
             <FontScaleIcon size={18} active={fontScale} />
           </button>
-          <button
-            type="button"
-            data-tour="header-lang"
-            aria-label={dashboardText(zh, 'dashboardView.label')}
-            onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
-            className="btn-cyber"
-          >
-            {commonText(language, 'loginView.languageCode')}
-          </button>
+          <LanguageSwitcher header className="btn-cyber" />
           {isAdmin && showAdmin && <button type="button" className="btn-cyber" data-tour="header-accounts"
-            aria-label={dashboardText(zh, 'dashboardView.accounts')}
+            aria-label={dashboardText(language, 'dashboardView.accounts')}
             onClick={() => setAccounts('manage')}>
             <AccountsIcon />
-            <span>{dashboardText(zh, 'dashboardView.accounts')}</span>
+            <span>{dashboardText(language, 'dashboardView.accounts')}</span>
           </button>}
           {isAdmin && (
             <button
@@ -799,15 +791,15 @@ export default function DashboardView({ user }: DashboardViewProps) {
             </button>
           )}
           <button type="button" onClick={logout} className="btn-cyber" data-tour="header-logout"
-            aria-label={dashboardText(zh, 'dashboardView.logOut')}>
+            aria-label={dashboardText(language, 'dashboardView.logOut')}>
             <LogoutIcon />
-            <span>{dashboardText(zh, 'dashboardView.logOut')}</span>
+            <span>{dashboardText(language, 'dashboardView.logOut')}</span>
           </button>
         </div>
       </header>
       {accounts && (isAdmin || accounts === 'personal') && (
         <Suspense fallback={<div role="status" className={styles.notice}>{t('loading')}</div>}>
-          <Accounts zh={zh} username={user.username}
+          <Accounts lang={language} username={user.username}
             personal={accounts === 'personal'} close={() => setAccounts(null)} />
         </Suspense>
       )}
@@ -831,9 +823,9 @@ export default function DashboardView({ user }: DashboardViewProps) {
       {!loadError && rooms.length === 0 && <div className={styles.notice} role="status">
         {dashboardText(language, 'dashboardView.noRoomsConfigured')}
         {firstVisit && !showAdmin && <>
-          <span>{isAdmin ? (dashboardText(zh, 'dashboardView.createARoomOrImportHostsIn'))
-            : (dashboardText(zh, 'dashboardView.askAnAdminToCreateARoom'))}</span>
-          <button className="btn-cyber" onClick={rememberTour}>{dashboardText(zh, 'dashboardView.skipTour')}</button>
+          <span>{isAdmin ? (dashboardText(language, 'dashboardView.createARoomOrImportHostsIn'))
+            : (dashboardText(language, 'dashboardView.askAnAdminToCreateARoom'))}</span>
+          <button className="btn-cyber" onClick={rememberTour}>{dashboardText(language, 'dashboardView.skipTour')}</button>
         </>}
         {isAdmin && !showAdmin && <button className="btn-cyber" onClick={() => {
           setNewRoomRequest(n => n + 1);
@@ -841,7 +833,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         }}>{dashboardText(language, 'dashboardView.addRoom')}</button>}
       </div>}
       {pinError && !showKeysModal && !isFallback && <div className={styles.notice} role="alert">
-        {pinError}<button className="btn-cyber" onClick={clearPinError}>{dashboardText(zh, 'dashboardView.dismiss')}</button>
+        {pinError}<button className="btn-cyber" onClick={clearPinError}>{dashboardText(language, 'dashboardView.dismiss')}</button>
       </div>}
       {connectionError && !isFallback && !loadError && <div className={styles.notice} role="alert">
         {dashboardText(language, 'dashboardView.couldNotRefreshCables')}
@@ -859,7 +851,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
       {!isFallback && delayed && !zabbixSyncStatus?.lastError && (
         <div className={styles.notice} role="alert">
-          {dashboardText(zh, 'dashboardView.staleSnapshot', { maxAge })}
+          {dashboardText(language, 'dashboardView.staleSnapshot', { maxAge })}
         </div>
       )}
       {!isFallback && zabbixSyncStatus?.lastError && (
@@ -876,12 +868,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
       )}
 
       {invalidLink && <div role="status" className={styles.notice}>
-        {dashboardText(zh, 'dashboardView.roomOrDeviceMissingOrAmbiguous')}
+        {dashboardText(language, 'dashboardView.roomOrDeviceMissingOrAmbiguous')}
         <button type="button" onClick={()=>setInvalidLink(false)}>×</button>
       </div>}
       <DashboardToolbar
-        mobileTools={compact && <RoomTools mobile={mobile} zh={zh} />}
-        tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} zh={zh} username={user.username}
+        mobileTools={compact && <RoomTools mobile={mobile} lang={language} />}
+        tools={viewRoom && !adminMode && <ViewTools key={viewRoom.id} lang={language} username={user.username}
           admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
           web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}
@@ -932,11 +924,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
       <div className={styles.dashboardBody} data-room-body="">
         {!adminMode && (
           <div className={styles.sheet}>
-            {compact && !mobile.focus && <SheetHandle mobile={mobile} zh={zh}
+            {compact && !mobile.focus && <SheetHandle mobile={mobile} lang={language}
               name={viewDevice?.name || activeRack?.name}
-              context={selectedRow ? locationLabel(selectedRow, zh) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
+              context={selectedRow ? locationLabel(selectedRow, language) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
           <aside id="room-details" inert={compact && mobile.sheet === 'peek'} ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
-            {activeRack && viewRoom && <RackInsights key={activeRack.id} zh={zh}
+            {activeRack && viewRoom && <RackInsights key={activeRack.id} lang={language}
               rack={activeRack} racks={viewRoom.racks} operations={operations} days={days}
               wires={connectionsReady && !connectionError ? allConnections : undefined}
               onRack={id => inspectRack(id, true)} onLocate={() => { if (compact) fold(); locateRack(activeRack.id); }}
@@ -946,7 +938,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 openRow(row, { ids, contracts: true, rackId: activeRack.id });
               }} />}
             {!viewDevice && !activeRack && rooms.length > 0 && (
-              <OperationsPanel zh={zh} data={operations} filter={filter} days={days}
+              <OperationsPanel lang={language} data={operations} filter={filter} days={days}
                 onReorder={isAdmin ? fetchDashboardData : undefined}
                 onOpen={row => {
                   if (practice?.full) {
@@ -959,7 +951,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                     contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
-            {selectedRow && <DeviceNavigation row={selectedRow} zh={zh}
+            {selectedRow && <DeviceNavigation row={selectedRow} lang={language}
               backToRack={rackEnabled && route?.rackId === selectedRow.rack?.id && !!route?.rackId}
               onBack={() => {
                 if (practice?.full) setPractice({ ...practice, deviceId: undefined, inspect: false });
@@ -1135,7 +1127,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               />
             )}
 
-            {phone && viewRoom && <CameraPad mobile={mobile} zh={zh}
+            {phone && viewRoom && <CameraPad mobile={mobile} lang={language}
               zoom={zoom => setCameraRequest({roomId: viewRoom.id, view: null, zoom})}
               fit={() => setCameraRequest({roomId: viewRoom.id, view: null, frameRacks: true})} />}
             {/* Float over canvas — does not push toolbar/body layout */}
@@ -1162,7 +1154,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               </div>
             )}
 
-            {practice && selectedRoom && <NavigationPractice mobile={phone} zh={zh} initial={practice.initial} camera={cameraStateRef} full={practice.full} hasDevices={operations.lists.all.length > 0}
+            {practice && selectedRoom && <NavigationPractice mobile={phone} lang={language} initial={practice.initial} camera={cameraStateRef} full={practice.full} hasDevices={operations.lists.all.length > 0}
               preview={view => setCameraRequest({ roomId: selectedRoom.id, view })}
               close={() => {
                 if (practice.full) rememberTour();
@@ -1194,10 +1186,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   {hoveredDevice.name}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  {dashboardText(zh, 'dashboardView.model')} · {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
+                  {dashboardText(language, 'dashboardView.model')} · {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : dashboardText(zh, 'dashboardView.floorDevice')}
+                  {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : dashboardText(language, 'dashboardView.floorDevice')}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: getStatusColor(devicesStatus[hoveredDevice.id] || 'UNKNOWN'), fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                   ● {devicesStatus[hoveredDevice.id] || 'UNKNOWN'}
@@ -1209,7 +1201,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       </div>
 
       {searchMapId && searchMapAvailable &&
-        <ConnectionMap zh={zh} id={searchMapId} index={searchMapNames} cables={allConnections}
+        <ConnectionMap lang={language} id={searchMapId} index={searchMapNames} cables={allConnections}
           connectionIndex={connectionIndex} close={() => setSearchMapId(undefined)} locate={id => {
             setSearchQuery('');
             const row = operations.byId.get(id);
@@ -1237,7 +1229,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         />
       )}
 
-      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{dashboardText(zh, 'dashboardView.loadingHelp')}</div>}>
+      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{dashboardText(language, 'dashboardView.loadingHelp')}</div>}>
       <UserGuide
         open={showUserGuide}
         onClose={() => setShowUserGuide(false)}
@@ -1256,7 +1248,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               setPractice({ initial: cameraStateRef.current, full: !!replay });
               setHoveredDevice(null);
             } else setGuide({ id: tourId, index: 0, steps: [], camera: null, scroll: 0,
-              notice: dashboardText(zh, 'dashboardView.openARoomBeforePracticing') });
+              notice: dashboardText(language, 'dashboardView.openARoomBeforePracticing') });
             return;
           }
           if (tourId === 'cable3d') {
@@ -1278,11 +1270,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
               ?? lists.all.find(r => r.room.id === selectedRoom?.id) ?? lists.all[0] ?? inventory[0];
             if (tourId === 'panelVm') {
               row = lists.all.find(r => r.device.metrics?.virtualMachines?.length);
-              if (!row) notice = dashboardText(zh, 'dashboardView.noHostReportsVmsYetTryAgain');
+              if (!row) notice = dashboardText(language, 'dashboardView.noHostReportsVmsYetTryAgain');
             } else if (tourId === 'panelAlerts') {
               row = lists.all.find(r => r.device.metrics?.problems?.some(p => p.severity >= 2))
                 ?? lists.all.find(r => r.device.metrics?.problems?.length);
-              if (!row) notice = dashboardText(zh, 'dashboardView.noActiveEventsSeverityFiltersAppearWhen');
+              if (!row) notice = dashboardText(language, 'dashboardView.noActiveEventsSeverityFiltersAppearWhen');
             } else if (['panelKeys', 'panelPinned', 'panelTelemetry'].includes(tourId)) {
               row = lists.all.find(({ device }) => {
                 if (tourId !== 'panelTelemetry') return !!device.metrics?.items?.length;
@@ -1290,13 +1282,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 return m && ([m.cpu, m.memory, m.disk].some(v => v != null) ||
                   (m.netIn != null && m.netInUnits) || (m.netOut != null && m.netOutUnits));
               });
-              if (!row) notice = dashboardText(zh, 'dashboardView.noMetricsAvailableCheckHostLinksAnd');
+              if (!row) notice = dashboardText(language, 'dashboardView.noMetricsAvailableCheckHostLinksAnd');
             } else if (tourId === 'cabling' || tourId === 'topo') {
               const wire = cableExample;
               row = wire ? operations.byId.get(isPowerOutletPort(wire.port) ? wire.peerId : wire.deviceId) : undefined;
               if (!row) notice = cableNotice || undefined;
             }
-            if (!row) notice ??= dashboardText(zh, 'dashboardView.addADeviceToStartThePreview');
+            if (!row) notice ??= dashboardText(language, 'dashboardView.addADeviceToStartThePreview');
           }
           if (tourId === 'panelBasic' && !row?.room.racks.length) steps.pop();
           if (tourId === 'operations') {
@@ -1304,12 +1296,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
             if (!lists.all.length) steps.splice(2, 1);
           }
           if ((tourId === 'operations' || tourId === 'statusBar') && !rooms.length)
-            notice = dashboardText(zh, 'dashboardView.addARoomToViewTheQueue');
+            notice = dashboardText(language, 'dashboardView.addARoomToViewTheQueue');
           const slot = tourId === 'elevation' ? firstFreeSlot(rooms.flatMap(r => r.racks)) : undefined;
           if (tourId === 'elevation' && !slot && rooms.some(r => r.racks.length))
-            notice = dashboardText(zh, 'dashboardView.noFreeRackSlotsCheckAvailableCapacity');
+            notice = dashboardText(language, 'dashboardView.noFreeRackSlotsCheckAvailableCapacity');
           if (tourId === 'elevation' && !rooms.some(r => r.racks.length))
-            notice = dashboardText(zh, 'dashboardView.addARackToInspectSlots');
+            notice = dashboardText(language, 'dashboardView.addARackToInspectSlots');
           setGuide({ id: tourId, steps, slot, index: 0, deviceId: row?.id, notice,
             camera: cameraStateRef.current, scroll: sidebar.current?.scrollTop ?? 0 });
           setHoveredDevice(null);
@@ -1319,7 +1311,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       </Suspense>}
 
       {cableTour && (
-        <CableWalkthrough zh={zh} sample={cableTour.sample} stage={cableTour.stage}
+        <CableWalkthrough lang={language} sample={cableTour.sample} stage={cableTour.stage}
           device={preview?.name ?? ''} room={preview?.room.name ?? ''}
           peer={operations.byId.get(cableTour.sample.peerId)?.name ?? ''}
           available={!!preview && !connectionError && operations.byId.get(cableTour.sample.peerId)?.room.id === preview.room.id

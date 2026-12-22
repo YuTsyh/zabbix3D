@@ -10,7 +10,7 @@ import { formatMetricDisplay } from './deviceMetricUtils';
 export interface KeysSearchModalProps {
   selectedDevice: DeviceData;
   initialKey?: string;
-  language: 'en' | 'zh';
+  language: string;
   t: CommonTranslator;
   keysSearchQuery: string;
   setKeysSearchQuery: (q: string) => void;
@@ -32,7 +32,7 @@ export default function KeysSearchModal({
   togglePinKey,
   onClose,
 }: KeysSearchModalProps) {
-  const zh = language === 'zh';
+
   const [historyKey, setHistoryKey] = useState(initialKey ?? '');
   const [limit, setLimit] = useState(50);
   const [pinnedOnly, setPinnedOnly] = useState(false);
@@ -46,35 +46,35 @@ export default function KeysSearchModal({
   return <OrderDialog title={t('zabbixStatusKeyValuePairs')} close={onClose} wide>
     <p>{selectedDevice.name}{host && host !== selectedDevice.name && ' · ' + host}</p>
     {pinError && <p role="alert">{pinError}</p>}
-    <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={monitoringText(zh, 'keysSearchModal.searchMetrics')}
-      placeholder={monitoringText(zh, 'keysSearchModal.searchNameKeyOrValue')}
+    <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={monitoringText(language, 'keysSearchModal.searchMetrics')}
+      placeholder={monitoringText(language, 'keysSearchModal.searchNameKeyOrValue')}
       onChange={event => { setKeysSearchQuery(event.target.value); setLimit(50); }} />
     <header>
       <p role="status">{results.length} / {items.length}
-        {!!skipped && (monitoringText(zh, 'keysSearchModal.skippedAtSync')) + skipped}
+        {!!skipped && (monitoringText(language, 'keysSearchModal.skippedAtSync')) + skipped}
       </p>
       <button type="button" data-tour="metric-only" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(!pinnedOnly)}>
-        {pinnedOnly ? '★ ' : '☆ '}{monitoringText(zh, 'keysSearchModal.pinnedOnly')}
+        {pinnedOnly ? '★ ' : '☆ '}{monitoringText(language, 'keysSearchModal.pinnedOnly')}
       </button>
     </header>
-    {history && <MetricHistory key={JSON.stringify([selectedDevice.id, history.key])} zh={zh} device={selectedDevice.id}
+    {history && <MetricHistory key={JSON.stringify([selectedDevice.id, history.key])} lang={language} device={selectedDevice.id}
       item={history} close={() => setHistoryKey('')} />}
-    {!results.length && <p>{monitoringText(zh, 'keysSearchModal.noMatchingItems')}</p>}
+    {!results.length && <p>{monitoringText(language, 'keysSearchModal.noMatchingItems')}</p>}
     <ul className={css.list}>
       {results.slice(0, limit).map(item => {
         const pinned = pinnedKeys.includes(item.key);
         return <li key={item.key}>
-          <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(monitoringText(zh, 'deviceVMList.pin')) + (item.name || item.key)}
+          <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(monitoringText(language, 'deviceVMList.pin')) + (item.name || item.key)}
             onClick={() => togglePinKey(item.key)}>{pinned ? '★' : '☆'}</button>
           <span>{item.name}<small>{item.key}</small></span>
           {item.numeric ? <button type="button" className={css.value} aria-pressed={historyKey === item.key}
-            aria-label={(monitoringText(zh, 'keysSearchModal.history')) + item.name}
+            aria-label={(monitoringText(language, 'keysSearchModal.history')) + item.name}
             onClick={() => setHistoryKey(historyKey === item.key ? '' : item.key)}>
             {formatMetricDisplay(item.value, item.units)} ↗</button> : <b className={css.value}>{formatMetricDisplay(item.value, item.units)}</b>}
         </li>;
       })}
       {results.length > limit && <li><button type="button" onClick={() => setLimit(limit + 50)}>
-        {monitoringText(zh, 'keysSearchModal.showMore')} · +{results.length - limit}
+        {monitoringText(language, 'keysSearchModal.showMore')} · +{results.length - limit}
       </button></li>}
     </ul>
   </OrderDialog>;

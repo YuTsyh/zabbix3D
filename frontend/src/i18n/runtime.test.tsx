@@ -31,10 +31,10 @@ it('restores the saved language and switches common copy and document language t
 });
 
 it('resolves plural rules independently of the current UI language', () => {
-  expect(monitoringText(false, 'contract.upcoming', { count: 1 })).toBe('Expires in 1 day');
+  expect(monitoringText('en', 'contract.upcoming', { count: 1 })).toBe('Expires in 1 day');
   expect(monitoringText('en', 'contract.upcoming', { count: 0 })).toBe('Expires in 0 days');
-  expect(monitoringText(true, 'contract.expired', { count: 2 })).toBe('已到期 2 天');
-  expect(monitoringText(false, 'metricHistory.samples', { count: 1, total: '1' })).toBe('1 sample');
+  expect(monitoringText('zh', 'contract.expired', { count: 2 })).toBe('已到期 2 天');
+  expect(monitoringText('en', 'metricHistory.samples', { count: 1, total: '1' })).toBe('1 sample');
 });
 
 it('keeps user-provided names and Zabbix syntax literal for React to escape', () => {
@@ -50,7 +50,7 @@ it('keeps both handbook catalogs aligned with the persisted guide IDs', () => {
 });
 
 it('reuses chart formatters and handles missing dates without throwing', () => {
-  expect(numericFormat('en', 2)).toBe(numericFormat(false, 2));
+  expect(numericFormat('en', 2)).toBe(numericFormat('en', 2));
   expect(numericFormat('zh', 2).format(1234.567)).toBe('1,234.57');
   expect(localTimestamp('zh', 'invalid')).toBe('—');
 });

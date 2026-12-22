@@ -35,7 +35,9 @@ describe('App Component', () => {
     expect(screen.getByLabelText('帳號')).toBeRequired();
     expect(screen.getByLabelText('密碼')).toBeRequired();
     expect(screen.getByRole('button', { name: '登入' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }));
+    const picker = screen.queryByRole('combobox', { name: '語言' });
+    if (picker) fireEvent.change(picker, { target: { value: 'en' } });
+    else fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }));
     expect(screen.getByLabelText('Username')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();

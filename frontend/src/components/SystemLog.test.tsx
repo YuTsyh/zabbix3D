@@ -95,13 +95,13 @@ it('aborts an unfinished category request when switching and ignores stale respo
 
 it('uses the configured calendar boundary and searches translated summaries without internal IDs', () => {
   const device = formatEvent({ ...entry, action: 'device.update', category: 'assets',
-    detail: JSON.stringify({ id: 'internal-id', text: 'Lab Switch' }) }, true);
+    detail: JSON.stringify({ id: 'internal-id', text: 'Lab Switch' }) }, 'zh');
   expect(device.detail).toBe('Lab Switch');
   expect(device.search).not.toContain('internal-id');
   const older = { ...device, day: dayOffset(device.day, -1) };
-  const results = groupEvents([device, older], '變更設備 switch', device.day, device.day, true);
+  const results = groupEvents([device, older], '變更設備 switch', device.day, device.day, 'zh');
   expect(results.count).toBe(1);
   expect(results.groups[0].title).toContain('今天');
   expect(dayOffset('2024-03-01', -1)).toBe('2024-02-29');
-  expect(formatEvent({ ...entry, category: 'import', detail: 'old text' }, true).detail).toBe('old text');
+  expect(formatEvent({ ...entry, category: 'import', detail: 'old text' }, 'zh').detail).toBe('old text');
 });

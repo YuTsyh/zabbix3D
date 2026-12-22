@@ -170,7 +170,7 @@
   "steps.importExport.adminExportJson": "Back up inventory and portable settings (v3.0).",
   "steps.importExport.adminImportJson": "Replace or merge restore.",
   "steps.labels.toolbarLabelsLabel": "Toggle device nameplates.",
-  "steps.lang.headerLang": "Toggle Chinese / English.",
+  "steps.lang.headerLang": "Switch languages here. With three or more languages, choose one from the list.",
   "steps.models.adminModelsFormSelect": "Name the model, choose its type and verify the dimensions or rack height.",
   "steps.models.adminModelsListButton": "Start a new equipment specification.",
   "steps.models.adminModelsPortsInput": "Match the physical port layout to position 3D cable endpoints.",

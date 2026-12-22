@@ -24,7 +24,7 @@ export type ReadingTime = NonNullable<ReturnType<typeof readingTime>>;
 
 // Allow three polling periods, with a 15 minute floor. A flexible Zabbix
 // schedule is not predictable from the base delay, so show the timestamp only.
-export function sampleTime(item: { lastclock?: number; delay?: string } | undefined, zh: boolean, now = Date.now()) {
+export function sampleTime(item: { lastclock?: number; delay?: string } | undefined, lang: string, now = Date.now()) {
   if (!item?.lastclock) return;
   const when = readingTime(item.lastclock, now);
   if (!when) return;
@@ -34,7 +34,7 @@ export function sampleTime(item: { lastclock?: number; delay?: string } | undefi
   const stale = seconds > 0 && age > Math.max(900, seconds * 3);
   return {
     ...when, stale,
-    label: monitoringText(zh, 'sampleTime.sampled'),
-    warning: stale ? (monitoringText(zh, 'sampleTime.possiblyStale')) : '',
+    label: monitoringText(lang, 'sampleTime.sampled'),
+    warning: stale ? (monitoringText(lang, 'sampleTime.possiblyStale')) : '',
   };
 }

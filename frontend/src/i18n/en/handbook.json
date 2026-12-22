@@ -112,9 +112,9 @@
   },
   "lang": {
     "title": "Language",
-    "control": "Header EN / 繁中",
+    "control": "Language control in the header",
     "points": [
-      "Switch UI between English and Traditional Chinese.",
+      "Choose the interface language on the sign-in screen or in the header. On mobile, open Rooms and tools first.",
       "Preference is stored locally."
     ]
   },

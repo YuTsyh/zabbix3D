@@ -109,8 +109,8 @@ export function InterfaceName({ original, alias }: { original: string; alias?: s
 
 type Option = { key: string; label: string; alias?: string; hint: string; value: ReactNode };
 
-export function AliasPicker({ disk, zh, multiple, selected, options, identity, identityFor, saving, tools, choose, save, refresh }: {
-  disk: boolean; zh: boolean; multiple: boolean; selected?: string; options: Option[]; identity?: string;
+export function AliasPicker({ disk, lang, multiple, selected, options, identity, identityFor, saving, tools, choose, save, refresh }: {
+  disk: boolean; lang: string; multiple: boolean; selected?: string; options: Option[]; identity?: string;
   identityFor?: (key: string) => string | undefined;
   saving: boolean; tools?: ReactNode; choose: (key: string) => void;
   save: (identity: string, alias: string | null) => Promise<void>; refresh: () => void;
@@ -142,22 +142,22 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, i
     setNotice(undefined);
     setFailure(undefined);
   }, [selected, identity]);
-  const group = disk ? (monitoringText(zh, 'interfaceAliases.volumes')) : (monitoringText(zh, 'interfaceAliases.networkInterfaces'));
-  const find = disk ? (monitoringText(zh, 'interfaceAliases.findVolume')) : (monitoringText(zh, 'interfaceAliases.findInterface'));
+  const group = disk ? (monitoringText(lang, 'interfaceAliases.volumes')) : (monitoringText(lang, 'interfaceAliases.networkInterfaces'));
+  const find = disk ? (monitoringText(lang, 'interfaceAliases.findVolume')) : (monitoringText(lang, 'interfaceAliases.findInterface'));
   const text = {
-    edit: monitoringText(zh, 'interfaceAliases.rename'),
-    alias: disk ? monitoringText(zh, 'interfaceAliases.diskAlias') : monitoringText(zh, 'interfaceAliases.interfaceAlias'),
-    cancel: commonText(zh, 'cancel'),
-    prepare: commonText(zh, 'saveChanges'),
-    wait: monitoringText(zh, 'deviceInfoPanel.saving'),
-    reset: monitoringText(zh, 'interfaceAliases.restoreOriginal'),
-    saved: monitoringText(zh, 'interfaceAliases.aliasSaved'),
-    original: monitoringText(zh, 'interfaceAliases.originalNameRestored'),
-    length: monitoringText(zh, 'interfaceAliases.use148CharactersWithoutControlCharacters'),
-    changed: monitoringText(zh, 'interfaceAliases.thisItemMayHaveChangedRefreshBefore'),
-    refresh: monitoringText(zh, 'interfaceAliases.refresh'),
-    denied: monitoringText(zh, 'interfaceAliases.renamingIsNotPermitted'),
-    failed: monitoringText(zh, 'interfaceAliases.saveNotConfirmedRefreshToCheckThe'),
+    edit: monitoringText(lang, 'interfaceAliases.rename'),
+    alias: disk ? monitoringText(lang, 'interfaceAliases.diskAlias') : monitoringText(lang, 'interfaceAliases.interfaceAlias'),
+    cancel: commonText(lang, 'cancel'),
+    prepare: commonText(lang, 'saveChanges'),
+    wait: monitoringText(lang, 'deviceInfoPanel.saving'),
+    reset: monitoringText(lang, 'interfaceAliases.restoreOriginal'),
+    saved: monitoringText(lang, 'interfaceAliases.aliasSaved'),
+    original: monitoringText(lang, 'interfaceAliases.originalNameRestored'),
+    length: monitoringText(lang, 'interfaceAliases.use148CharactersWithoutControlCharacters'),
+    changed: monitoringText(lang, 'interfaceAliases.thisItemMayHaveChangedRefreshBefore'),
+    refresh: monitoringText(lang, 'interfaceAliases.refresh'),
+    denied: monitoringText(lang, 'interfaceAliases.renamingIsNotPermitted'),
+    failed: monitoringText(lang, 'interfaceAliases.saveNotConfirmedRefreshToCheckThe'),
   };
   function close() {
     edit(undefined);
@@ -225,18 +225,18 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, i
       {failure === 'length' ? text.length : failure === 'changed' ? text.changed : failure === 'denied' ? text.denied : text.failed}
     </small>}
     {multiple && <div className={disk ? css.volumes : css.ports} role="group" aria-label={group}>
-      {!options.length && <small role="status">{monitoringText(zh, 'interfaceAliases.allInterfacesIdleFor24Hours')}</small>}
-      {!!options.length && !visible.length && <small role="status">{disk ? (monitoringText(zh, 'interfaceAliases.noMatchingVolumes'))
-        : (monitoringText(zh, 'interfaceAliases.noMatchingInterfaces'))}</small>}
+      {!options.length && <small role="status">{monitoringText(lang, 'interfaceAliases.allInterfacesIdleFor24Hours')}</small>}
+      {!!options.length && !visible.length && <small role="status">{disk ? (monitoringText(lang, 'interfaceAliases.noMatchingVolumes'))
+        : (monitoringText(lang, 'interfaceAliases.noMatchingInterfaces'))}</small>}
       {visible.map(o => <div className={styles.cell} key={o.key}>
         <button type="button" title={o.hint} aria-pressed={o.key === selected} disabled={saving}
           onContextMenu={event => {
             if (editing || saving) return;
             const id = identityFor?.(o.key);
             quickMenu(event, o.alias || o.label, [
-              { label: monitoringText(zh, 'deviceInfoPanel.viewTrend'), run: () => choose(o.key) },
-              copyAction(zh, monitoringText(zh, 'interfaceAliases.copyName'), o.alias || o.label),
-              ...(o.alias ? [copyAction(zh, monitoringText(zh, 'interfaceAliases.copyOriginalName'), o.label)] : []),
+              { label: monitoringText(lang, 'deviceInfoPanel.viewTrend'), run: () => choose(o.key) },
+              copyAction(lang, monitoringText(lang, 'interfaceAliases.copyName'), o.alias || o.label),
+              ...(o.alias ? [copyAction(lang, monitoringText(lang, 'interfaceAliases.copyOriginalName'), o.label)] : []),
               ...(id ? [{ label: text.edit, run: () => {
                 if (o.key === selected) trigger.current?.click();
                 else { pendingEdit.current = id; choose(o.key); }

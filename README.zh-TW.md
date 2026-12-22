@@ -83,6 +83,28 @@ npm run dev --prefix backend
 
 帳號、連線憑證、系統日誌、問題回報、監控快取與外部模型檔不在 JSON 內。跨環境還原時，請另備模型檔並確認 Zabbix 主機 ID 對應。備份含設備名稱、備註與網路拓撲，請勿上傳到公開儲存庫。
 
+## 新增語言包
+
+以日文為例，在 `frontend/src/i18n/ja/` 新增下面兩個 JSON 檔案即可。其他語言請使用標準語系代碼，例如 `pt-BR` 或 `zh-CN`。繁體中文使用 `zh-TW`，`zh` 保留給既有的語言偏好。
+
+**`locale.json`** 填入選單顯示的語言原名。
+
+```json
+{ "name": "日本語" }
+```
+
+**`common.json`** 可以先翻譯一個欄位。
+
+```json
+{ "loginView.signIn": "ログイン" }
+```
+
+1. 參照 [英文語言包](frontend/src/i18n/en)，保留檔名、鍵名與 `{{變數}}`。未翻譯的鍵或手冊章節可直接省略，畫面會回退英文。單複數須補齊該語言的形式，例如日文只需 `_other`。
+2. 在專案根目錄執行 `npm ci --prefix frontend` 安裝相依套件，再執行 `npm run check:i18n --prefix frontend`。前端已安裝套件時可略過第一步。
+3. 執行 `npm run build --prefix frontend` 並部署前端，或使用 `docker compose up -d --build`。加入第三個語言後，登入頁和儀表板會自動顯示語言選單。選取日文時，登入按鈕應顯示「ログイン」。
+
+語言偏好的優先順序為手動選擇、建置時的 `VITE_DEFAULT_LANGUAGE`、瀏覽器語言、繁體中文。新增語言僅在選用時下載。管理員已儲存的中英文手冊內容會保留，其他語言的手冊由對應的 `handbook.json` 提供。更多規則請見[翻譯指南](CONTRIBUTING.md#localizing-the-interface)。
+
 ## 專案資訊
 
 前端採用 React、TypeScript 與 Three.js，後端使用 Fastify、Prisma 和 SQLite。這是支援 Zabbix 整合的獨立專案。

@@ -16,7 +16,7 @@ test('a real orbit advances once after feedback and the tour restores controls',
   const close = vi.fn();
   const { container, unmount } = render(createElement('div', { 'data-dashboard': '' },
     createElement('button', { id: 'outside' }), createElement('div', null,
-      createElement('canvas'), createElement(NavigationPractice, { camera, initial, zh: false,
+      createElement('canvas'), createElement(NavigationPractice, { camera, initial, lang: 'en',
         full: true, hasDevices: true, preview: vi.fn(), close }))));
   const canvas = container.querySelector('canvas')!;
   const outside = container.querySelector<HTMLElement>('#outside')!;

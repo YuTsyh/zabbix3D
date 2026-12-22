@@ -76,6 +76,26 @@ From **Admin → Export**, save a **JSON v3.0** inventory backup. **Replace** re
 
 Accounts, connection credentials, system logs, bug reports, monitoring cache and external model files stay outside the JSON file. Protect backups as sensitive data. See [what to back up](docs/operations.md#backup-and-restore) before moving servers.
 
+## Add a language pack
+
+Create `frontend/src/i18n/ja/` for Japanese, or use another canonical locale tag such as `pt-BR`. Only JSON files are needed. Start with these two files.
+
+**`locale.json`** gives the language its name in the picker.
+
+```json
+{ "name": "日本語" }
+```
+
+**`common.json`** can start with a single translation.
+
+```json
+{ "loginView.signIn": "ログイン" }
+```
+
+Run `npm run check:i18n --prefix frontend` after installing frontend dependencies. Rebuild with `npm run build --prefix frontend` or `docker compose up -d --build`. A third pack turns the two-language toggle into a picker on both the sign-in screen and dashboard. The browser downloads additional packs only when selected. Omitted messages fall back to English.
+
+See the [translation guide](CONTRIBUTING.md#localizing-the-interface) for available files, plural rules, the handbook and how to test your pack.
+
 ## Project
 
 React, TypeScript and Three.js render the room. Fastify serves the API and Prisma stores inventory in SQLite. The backend polls Zabbix and fetches metric history on demand. The application is an independent project with optional Zabbix integration.

@@ -4,7 +4,7 @@ import { dashboardText } from '../i18n/dashboard';
 
 export function LoadErrorBanner(props: {
   message: string;
-  language: 'en' | 'zh';
+  language: string;
   isAdmin: boolean;
   onRetry: () => void;
   onLoadDemo: () => void;
@@ -46,7 +46,7 @@ export function LoadErrorBanner(props: {
 export function ZabbixSyncBanner(props: {
   lastError: string;
   lastSuccessAt: string | null;
-  language: 'en' | 'zh';
+  language: string;
   isAdmin: boolean;
   syncing: boolean;
   syncLabel: string;

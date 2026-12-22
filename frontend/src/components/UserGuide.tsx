@@ -1,3 +1,5 @@
+import { article } from '../i18n/packs';
+import type { Message } from '../i18n/runtime';
 import { localTimestamp } from '../i18n/format';
 import { commonText } from '../i18n/common';
 import { guideText } from '../i18n/guide';
@@ -44,20 +46,20 @@ interface UserGuideProps {
   onStartSpotlightTour?: (tourId: string, replay?: boolean) => void;
 }
 
-const STATUS_LABELS: Record<string, { zh: string; en: string }> = {
-  open: guideText.pair('userGuide.open'),
-  in_progress: guideText.pair('userGuide.inProgress'),
-  resolved: guideText.pair('userGuide.resolved'),
-  closed: guideText.pair('userGuide.closed'),
+const STATUS_LABELS: Record<string, Message> = {
+  open: guideText.message('userGuide.open'),
+  in_progress: guideText.message('userGuide.inProgress'),
+  resolved: guideText.message('userGuide.resolved'),
+  closed: guideText.message('userGuide.closed'),
 };
 
-const AREA_LABELS: Record<string, { zh: string; en: string }> = {
-  general: guideText.pair('userGuide.general'),
-  view: guideText.pair('userGuide.viewMode'),
-  edit: guideText.pair('userGuide.editMode'),
-  '3d': guideText.pair('userGuide.3dScene'),
-  zabbix: { zh: 'Zabbix', en: 'Zabbix' },
-  other: guideText.pair('userGuide.other'),
+const AREA_LABELS: Record<string, Message> = {
+  general: guideText.message('userGuide.general'),
+  view: guideText.message('userGuide.viewMode'),
+  edit: guideText.message('userGuide.editMode'),
+  '3d': guideText.message('userGuide.3dScene'),
+  zabbix: () => 'Zabbix',
+  other: guideText.message('userGuide.other'),
 };
 
 export default function UserGuide({
@@ -252,9 +254,9 @@ export default function UserGuide({
 
   const deleteBug = async (id: string) => {
     if (!canEdit) return;
-    const zh = language === 'zh';
-    if (!await confirmAction(guideText(zh, 'userGuide.deleteThisBugReport'),
-      selectedBug?.title ?? '', guideText(zh, 'userGuide.deleteReport'))) return;
+
+    if (!await confirmAction(guideText(language, 'userGuide.deleteThisBugReport'),
+      selectedBug?.title ?? '', guideText(language, 'userGuide.deleteReport'))) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/guide/bugs/${id}`, {
@@ -280,15 +282,18 @@ export default function UserGuide({
 
   if (!open) return null;
 
-  const title = language === 'zh' ? active?.titleZh : active?.titleEn;
-  const control = language === 'zh' ? active?.controlZh : active?.controlEn;
-  const points = language === 'zh' ? active?.pointsZh : active?.pointsEn;
+  // Stored overrides retain their original zh/en format. A missing article
+  // falls back to the English article including administrator edits.
+  const translated = active && article(language, active.id);
+  const title = translated?.title ?? (language === 'zh' ? active?.titleZh : active?.titleEn);
+  const control = translated?.control ?? (language === 'zh' ? active?.controlZh : active?.controlEn);
+  const points = translated?.points ?? (language === 'zh' ? active?.pointsZh : active?.pointsEn);
   const selectedBug = bugs.find((b) => b.id === selectedBugId) || null;
 
   const statusLabel = (s: string) =>
-    (STATUS_LABELS[s] || { zh: s, en: s })[language];
+    STATUS_LABELS[s]?.(language) ?? s;
   const areaLabel = (a: string) =>
-    (AREA_LABELS[a] || { zh: a, en: a })[language];
+    AREA_LABELS[a]?.(language) ?? a;
 
   return (
     <dialog data-fullscreen="" ref={dialog} className={styles.overlay} aria-label={guideText(language, 'userGuide.helpGuide')}
@@ -342,10 +347,10 @@ export default function UserGuide({
         )}
         <div className={styles.modeTabs}>
           {([
-            ['view', ...guideText.tuple('userGuide.viewMode')],
-            ['edit', ...guideText.tuple('userGuide.editModeAdmin')],
-            ['bugs', ...guideText.tuple('userGuide.bugReports')],
-          ] as const).map(([tab, zh, en]) => (
+            ['view', guideText(language, 'userGuide.viewMode')],
+            ['edit', guideText(language, 'userGuide.editModeAdmin')],
+            ['bugs', guideText(language, 'userGuide.bugReports')],
+          ] as const).map(([tab, label]) => (
             <button type="button" key={tab} data-guide-tab={tab} aria-pressed={topTab === tab}
               className={`${styles.modeTab} ${topTab === tab ? styles.modeTabActive : ''}`}
               onClick={() => {
@@ -355,7 +360,7 @@ export default function UserGuide({
                 setEditing(false);
                 setStatusMsg(null);
               }}>
-              {language === 'zh' ? zh : en}
+              {label}
             </button>
           ))}
         </div>
@@ -374,7 +379,7 @@ export default function UserGuide({
                   }}
                 >
                   <span className={styles.featureIcon} aria-hidden>{f.glyph}</span>
-                  <span>{language === 'zh' ? f.titleZh : f.titleEn}</span>
+                  <span>{article(language, f.id)?.title ?? (language === 'zh' ? f.titleZh : f.titleEn)}</span>
                 </button>
               ))}
             </nav>

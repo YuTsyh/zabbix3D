@@ -9,7 +9,7 @@ const id = 'switch';
 const name = (n: number) => 'Peer ' + String(n).padStart(4, '0');
 function fixture(count: number) {
   return {
-    id, zh: true, close: vi.fn(),
+    id, lang: 'zh', close: vi.fn(),
     index: new Map([[id, { name: 'Central switch' }],
       ...Array.from({ length: count }, (_, i) => ['peer-' + (i + 1), { name: name(i + 1) }] as const)]),
     cables: Array.from({ length: count }, (_, i) => ({
@@ -144,7 +144,7 @@ it('returns to the same shared peer after its order changes, or to the heading i
   ].map(([sourceDeviceId, targetDeviceId], i) => ({ sourceDeviceId, targetDeviceId, sourcePort: 'Port ' + (i + 1), targetPort: 'Port ' + (i + 1) }));
   const view = (thirdPeer: string, includeFirst = true) =>
     <ActiveAlerts.Provider value={{ inventory } as unknown as Operations}>
-      <ConnectionMap zh id={current} index={index} cables={snapshot(thirdPeer, includeFirst)} close={() => {}} />
+      <ConnectionMap lang="zh" id={current} index={index} cables={snapshot(thirdPeer, includeFirst)} close={() => {}} />
     </ActiveAlerts.Provider>;
   const { rerender } = render(view('switch-1'), { wrapper: LanguageProvider });
   fireEvent.click(button('影響預覽'));

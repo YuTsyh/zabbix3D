@@ -118,28 +118,28 @@ export function searchOperations(all: OperationRow[], query: string, currentRoom
     .sort((a, b) => Number(b.room.id === currentRoomId) - Number(a.room.id === currentRoomId));
 }
 
-export function gapLabel(gap: Gap, zh: boolean): string {
-  const labels = {
-    unavailable: dashboardText.tuple('operations.hostMissingOrInaccessible'),
-    disabled: dashboardText.tuple('operations.hostMonitoringDisabled'),
-    no_values: dashboardText.tuple('operations.noUsableReadings'),
-    pending: dashboardText.tuple('operations.waitingForReadings'),
-  };
-  return [labels[gap.reason][zh ? 0 : 1], gap.host].filter(Boolean).join(' · ');
+const gapNames = {
+  unavailable: dashboardText.message('operations.hostMissingOrInaccessible'),
+  disabled: dashboardText.message('operations.hostMonitoringDisabled'),
+  no_values: dashboardText.message('operations.noUsableReadings'),
+  pending: dashboardText.message('operations.waitingForReadings'),
+};
+export function gapLabel(gap: Gap, lang: string): string {
+  return [gapNames[gap.reason](lang), gap.host].filter(Boolean).join(' · ');
 }
 
-export function contractLabel(days: number, zh: boolean): string {
-  if (days < 0) return dashboardText(zh, 'operations.contractOverdue', { days: -days });
-  if (days === 0) return dashboardText(zh, 'operations.dueToday');
-  return dashboardText(zh, 'operations.contractRemaining', { days });
+export function contractLabel(days: number, lang: string): string {
+  if (days < 0) return dashboardText(lang, 'operations.contractOverdue', { days: -days });
+  if (days === 0) return dashboardText(lang, 'operations.dueToday');
+  return dashboardText(lang, 'operations.contractRemaining', { days });
 }
 
-export function locationLabel(row: OperationRow, zh: boolean) {
+export function locationLabel(row: OperationRow, lang: string) {
   const { device, room, rack } = row;
   const end = (device.uPosition ?? 1) + device.assetModel.heightU - 1;
   return rack
     ? `${room.name} · ${rack.name} · U${device.uPosition}${device.assetModel.heightU > 1 ? '–' + end : ''}`
-    : `${room.name} · ${dashboardText(zh, 'dashboardView.floor')} (${device.x ?? 0}, ${device.y ?? 0})`;
+    : `${room.name} · ${dashboardText(lang, 'dashboardView.floor')} (${device.x ?? 0}, ${device.y ?? 0})`;
 }
 
 export function deviceView({ rack, device }: Pick<OperationRow, 'rack' | 'device'>): CameraViewState {
@@ -160,35 +160,35 @@ export function deviceView({ rack, device }: Pick<OperationRow, 'rack' | 'device
 }
 
 // Only translate timestamps from this application's clock, never Zabbix sample times.
-export function syncClock(last: string | null | undefined, offset = 0, zh = true) {
+export function syncClock(last: string | null | undefined, offset = 0, lang = 'zh') {
   const raw = last ? Date.parse(last) : NaN;
   if (!Number.isFinite(raw)) return {};
   const drift = Number.isFinite(offset) && Math.abs(offset) >= 60000 ? offset : 0;
   const minutes = Math.round(Math.abs(drift) / 60000);
-  const warning = !drift ? undefined : dashboardText(zh, drift > 0 ? 'clock.ahead' : 'clock.behind', { minutes });
-  const title = (dashboardText(zh, 'operations.lastSuccessfulZabbixSyncOnTheApp'))
-    + displayTime(raw, true) + ' ('+zoneLabel+')' + (drift ? (dashboardText(zh, 'operations.displayAdjustedToThisDeviceSClock')) : '');
+  const warning = !drift ? undefined : dashboardText(lang, drift > 0 ? 'clock.ahead' : 'clock.behind', { minutes });
+  const title = (dashboardText(lang, 'operations.lastSuccessfulZabbixSyncOnTheApp'))
+    + displayTime(raw, true) + ' ('+zoneLabel+')' + (drift ? (dashboardText(lang, 'operations.displayAdjustedToThisDeviceSClock')) : '');
   return { last: new Date(raw - drift).toISOString(), warning, title };
 }
 
-export function handoverText(data: Operations, zh: boolean, snapshot: string, days: number, time: number) {
+export function handoverText(data: Operations, lang: string, snapshot: string, days: number, time: number) {
   const { lists, counts } = data;
   const lines = [
-    (dashboardText(zh, 'operations.operationsHandover')) + ' · ' + displayTime(time, true) + ' ('+zoneLabel+')',
+    (dashboardText(lang, 'operations.operationsHandover')) + ' · ' + displayTime(time, true) + ' ('+zoneLabel+')',
     snapshot,
-    dashboardText(zh, 'operations.statusSummary', { all: lists.all.length, critical: counts.critical, warning: counts.warning, unknown: counts.unknown, ok: counts.ok }),
+    dashboardText(lang, 'operations.statusSummary', { all: lists.all.length, critical: counts.critical, warning: counts.warning, unknown: counts.unknown, ok: counts.ok }),
   ];
-  const label = (r: OperationRow) => r.name + ' · ' + locationLabel(r, zh);
+  const label = (r: OperationRow) => r.name + ' · ' + locationLabel(r, lang);
   const section = (title: string, rows: OperationRow[], describe: (row: OperationRow) => string) => {
     lines.push('', title + ' (' + rows.length + ')');
     for (const r of rows) lines.push('• ' + [label(r), describe(r)].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' '));
   };
-  section(dashboardText(zh, 'operations.alarmedDevices'), [...lists.CRITICAL, ...lists.WARNING], r =>
+  section(dashboardText(lang, 'operations.alarmedDevices'), [...lists.CRITICAL, ...lists.WARNING], r =>
     [r.status, r.alarm?._hostName, r.alarm?.name, r.alarmCount > 1 ? '+' + (r.alarmCount - 1) : ''].filter(Boolean).join(' · '));
-  section(dashboardText(zh, 'operations.dueWindow', { count: days }), lists.contracts, r =>
-    r.device.contractEndDate + ' · ' + contractLabel(r.remaining!, zh));
-  section(dashboardText(zh, 'operations.linkedDevicesWithMonitoringGaps'),
+  section(dashboardText(lang, 'operations.dueWindow', { count: days }), lists.contracts, r =>
+    r.device.contractEndDate + ' · ' + contractLabel(r.remaining!, lang));
+  section(dashboardText(lang, 'operations.linkedDevicesWithMonitoringGaps'),
     lists.gaps,
-    r => r.gaps.map(gap => gapLabel(gap, zh)).join(' / '));
+    r => r.gaps.map(gap => gapLabel(gap, lang)).join(' / '));
   return lines.join('\n');
 }

@@ -22,7 +22,7 @@ const metrics: Metrics = {
 };
 const url = '/api/devices/switch/interface-aliases';
 const mount = (admin = true, props: Partial<React.ComponentProps<typeof Usage>> = {}) =>
-  render(<Usage zh metrics={metrics} device="switch" hostId={hostId} interfaceAliases
+  render(<Usage lang="zh" metrics={metrics} device="switch" hostId={hostId} interfaceAliases
     onSourcesChanged={admin ? vi.fn() : undefined} {...props} />, { wrapper: LanguageProvider });
 const response = (body: unknown, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const directory = (name: string | null) => ({ aliases: name ? { [rx]: name, [tx]: name } : {},

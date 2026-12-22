@@ -10,14 +10,14 @@ interface Pull {
 
 export function PendantLamp({ login = false }: { login?: boolean }) {
   const { light, toggle } = useTheme();
-  const zh = useLanguage().language === 'zh';
+  const lang = useLanguage().language;
   const steel = useId();
   const fixture = useRef<SVGSVGElement>(null);
   const cord = useRef<SVGPathElement>(null);
   const grip = useRef<HTMLSpanElement>(null);
   const drag = useRef<Pull | null>(null);
   const ignoreClick = useRef(false);
-  const label = light ? (dashboardText(zh, 'pendantLamp.switchToDarkMode')) : (dashboardText(zh, 'pendantLamp.switchToLightMode'));
+  const label = light ? (dashboardText(lang, 'pendantLamp.switchToDarkMode')) : (dashboardText(lang, 'pendantLamp.switchToLightMode'));
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const motion = useRef(0);
@@ -114,7 +114,7 @@ export function PendantLamp({ login = false }: { login?: boolean }) {
 
   return <button type="button" className={styles.lamp} data-tour="header-theme" data-login={login}
     aria-label={label} aria-pressed={light}
-    aria-description={dashboardText(zh, 'pendantLamp.pullTheCordInAnyDirectionOr')}
+    aria-description={dashboardText(lang, 'pendantLamp.pullTheCordInAnyDirectionOr')}
     onPointerDown={start} onPointerMove={e => move(e)} onPointerUp={e => move(e,true)}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => {

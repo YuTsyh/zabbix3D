@@ -27,7 +27,7 @@ test('zero, negative, fractional and high dynamic range samples stay finite and 
 test('Log reuses samples, retains the cursor and restores the original plot', async () => {
   const request = vi.fn(async () => Response.json({ points: [[1, 1], [2, 10], [3, 100]], count: 3 }));
   vi.stubGlobal('fetch', request);
-  const { container } = render(<MetricHistory item={{ name: 'Load', key: 'cpu', units: '%' }} device="d" zh />);
+  const { container } = render(<MetricHistory item={{ name: 'Load', key: 'cpu', units: '%' }} device="d" lang="zh" />);
   const slider = await screen.findByRole('slider');
   fireEvent.keyDown(slider, { key: 'ArrowLeft' });
   const reading = slider.getAttribute('aria-valuetext');
@@ -68,7 +68,7 @@ test('revisiting a complete chart within 30 seconds skips fetch and isolates hos
     const fetcher = vi.fn(async () => Response.json({ points: [[1, 17]], count: 1 }));
     vi.stubGlobal('fetch', fetcher);
     const item = { name: 'Load', key: 'cpu', units: '%' };
-    const view = render(<MetricHistory device="a" hostId="1" item={item} zh />);
+    const view = render(<MetricHistory device="a" hostId="1" item={item} lang="zh" />);
     await screen.findByRole('slider');
     fireEvent.click(screen.getByText('1h'));
     await screen.findByRole('slider');
@@ -79,7 +79,7 @@ test('revisiting a complete chart within 30 seconds skips fetch and isolates hos
     fireEvent.click(screen.getByText('1h'));
     await screen.findByRole('slider');
     expect(fetcher).toHaveBeenCalledTimes(3);
-    view.rerender(<MetricHistory device="a" hostId="2" item={item} zh />);
+    view.rerender(<MetricHistory device="a" hostId="2" item={item} lang="zh" />);
     await screen.findByRole('slider');
     expect(fetcher).toHaveBeenCalledTimes(4);
   } finally { now.mockRestore(); }

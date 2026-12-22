@@ -91,10 +91,26 @@ Review `git diff --cached` before publishing. The checker cannot establish that 
 
 ## Localizing the interface
 
-Edit the same namespace in `frontend/src/i18n/zh-TW` and `frontend/src/i18n/en`. Use stable semantic keys and interpolate dynamic data with named placeholders. For example, call `monitoringText(language, 'contract.upcoming', { count: days })` and define both `contract.upcoming_one` and `contract.upcoming_other`. Pass user-entered names and monitoring data as values. Keep protocol keys, units and host IDs intact.
+A language contribution can consist entirely of JSON files. See the [two-file example](README.md#add-a-language-pack). Use a canonical locale directory name such as `ja`, `zh-CN` or `pt-BR`. The folder supplies the language tag. `locale.json` contains a single `name` in the language itself. The legacy preference `zh` is reserved for `zh-TW`.
 
-Import the typed catalog from the feature that uses it. Each feature ships with both languages, so switching languages needs no translation request. Keep initial dashboard actions in `adminShell` and editor-only labels in `admin` or `zabbix`. Use the shared numeric and timestamp formatters for display. The `app_language` preference still stores `zh` or `en`.
+### Translating a pack
 
-The handbook stores structured articles separately from UI labels. Its IDs are also used for saved administrator edits and must stay stable. Keep access rules and navigation targets in TypeScript.
+- Use [English](frontend/src/i18n/en) as the reference for file names and keys. Supply at least one message or handbook article. Both built-in packs stay complete. Extra packs may omit files or individual keys. Omit untranslated entries instead of writing blank strings.
+- Keep the flat keys and named placeholders such as `{{count}}` unchanged. Translate the surrounding words. Use plain text. Preserve host names, identifiers and monitoring expressions.
+- For a plural message, include the cardinal categories of the target locale. Run `node -p "new Intl.PluralRules('ja').resolvedOptions().pluralCategories"` to list them. For example, Japanese can supply `"contract.upcoming_other": "期限まであと {{count}} 日"` in `monitoring.json`. Additional plural forms use the same variables as the English `_other` message.
+- `guide.json` contains help controls. `tours.json` contains guided steps. In `handbook.json`, translate whole articles under the same section IDs with a `title`, `control` and a nonempty array of `points`. A missing article uses the English version, including saved edits. The administrator editor retains its existing English and Traditional Chinese fields.
+- The saved user choice takes priority over the build setting `VITE_DEFAULT_LANGUAGE`, then browser preferences, then Traditional Chinese. A removed language is ignored. Test detection in a fresh browser profile without a configured default.
 
-Run `npm run check:i18n --prefix frontend`, the frontend build and the test suite before submitting. The operator browser test also covers live language changes in the admin editor, help, reload and log shortcuts.
+### Checking your changes
+
+From the repository root, install dependencies with `npm ci --prefix frontend`, then run
+
+```sh
+npm run check:i18n --prefix frontend
+npm run build --prefix frontend
+npm test --prefix frontend
+```
+
+Rebuild after adding or removing a pack. Verify both language controls, reload, open Help and run a tour. Check a missing translation in English. Submit only your pack folder in a translation PR. CI checks duplicate keys, unsupported files, placeholders, plural forms and article structure.
+
+When adding a feature, define keys in both built-in catalogs first. Import the typed translator for the feature and pass the active locale explicitly. Use `monitoringText(language, 'contract.upcoming', { count: days })` for dynamic copy, or `toursText.message(key)` for a label evaluated later. Keep navigation, permission rules and stored article IDs independent of translated text.

@@ -43,7 +43,7 @@ function slotRow(height: number, start: number, units = 1) {
 export function RackSlots({
   allRacks, selectedRackId, setDeviceForm, onFocusDevice, onDeleteDevice, onDragMoveDevice,
 }: RackSlotsProps) {
-  const zh = useLanguage().language === 'zh';
+  const lang = useLanguage().language;
   const [drag, setDrag] = useState<Drag | null>(null);
   const rack = allRacks.find(r => r.id === selectedRackId);
   if (!rack) return null;
@@ -89,10 +89,10 @@ export function RackSlots({
       elements.push(
         <button type="button" key={u} data-tour="rack-empty" data-rack-u={u}
           className={styles.rackSlotEmpty} style={slotRow(height, u)}
-          title={adminText(zh, 'rackSlots.selectOrDropADeviceHere')}
+          title={adminText(lang, 'rackSlots.selectOrDropADeviceHere')}
           onClick={() => setDeviceForm(prev => ({ ...prev, rackId: selectedRackId, uPosition: String(u) }))}>
           <span className={styles.slotLabel}>U{u}</span>
-          <span className={styles.slotEmptyText}>{adminText(zh, 'rackSlots.available')}</span>
+          <span className={styles.slotEmptyText}>{adminText(lang, 'rackSlots.available')}</span>
         </button>
       );
       continue;
@@ -112,9 +112,9 @@ export function RackSlots({
         </div>
         <div className={styles.listActions}>
           <button type="button" className={styles.btnSmall} onClick={() => onFocusDevice(device)}
-            title={commonText(zh, 'editDevice')}><EditIcon size={14} /></button>
+            title={commonText(lang, 'editDevice')}><EditIcon size={14} /></button>
           <button type="button" className={styles.btnSmall + ' ' + styles.btnDanger} onClick={() => onDeleteDevice(device.id)}
-            title={adminShellText(zh, 'deviceHandlers.deleteDevice2')}><CloseIcon size={14} /></button>
+            title={adminShellText(lang, 'deviceHandlers.deleteDevice2')}><CloseIcon size={14} /></button>
         </div>
       </div>
     );
@@ -127,7 +127,7 @@ export function RackSlots({
     elements.push(
       <div key="preview" className={styles.slotPreview} style={slotRow(height, start, drag.units)}
         data-target-u={start} data-shifts={shifts} aria-hidden="true">
-        <span>{shifts && (adminText(zh, 'rackSlots.overlap'))}U{start}{end > start && '–U' + end}</span>
+        <span>{shifts && (adminText(lang, 'rackSlots.overlap'))}U{start}{end > start && '–U' + end}</span>
       </div>
     );
   }

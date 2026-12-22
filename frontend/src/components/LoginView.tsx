@@ -1,3 +1,4 @@
+import LanguageSwitcher from './LanguageSwitcher';
 import { commonText } from '../i18n/common';
 import { PendantLamp } from './PendantLamp';
 import { useRef, useState, type FormEvent } from 'react';
@@ -7,8 +8,8 @@ import styles from './LoginView.module.css';
 
 export default function LoginView() {
   const { login, error, clearError } = useAuth();
-  const { language, setLanguage } = useLanguage();
-  const zh = language === 'zh';
+  const { language } = useLanguage();
+
   const usernameField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const attempt = useRef(false);
@@ -16,8 +17,8 @@ export default function LoginView() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [invalid, setInvalid] = useState<'username' | 'password' | null>(null);
-  const message = invalid === 'username' ? (commonText(zh, 'loginView.enterYourUsername'))
-    : invalid === 'password' ? (commonText(zh, 'loginView.enterYourPassword')) : error;
+  const message = invalid === 'username' ? (commonText(language, 'loginView.enterYourUsername'))
+    : invalid === 'password' ? (commonText(language, 'loginView.enterYourPassword')) : error;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,25 +50,21 @@ export default function LoginView() {
         <div className={styles.cornerTopLeft} />
         <div className={styles.cornerBottomRight} />
 
-        <button type="button" className={styles.languageButton} lang={zh ? 'en' : 'zh-Hant'}
-          aria-label={commonText(zh, 'loginView.switchLanguage')}
-          onClick={() => setLanguage(zh ? 'en' : 'zh')}>
-          {commonText(zh, 'loginView.languageCode')}
-        </button>
+        <LanguageSwitcher className={styles.languageButton} />
 
         <div className={styles.loginHeader}>
           <h1 className={`glow-text-neon ${styles.loginTitle}`}>
             {import.meta.env.VITE_APP_TITLE?.trim() || 'Zabbix 3D Twin'}
           </h1>
           <p className={styles.loginSubtitle}>
-            {commonText(zh, 'loginView.datacenterOperationsPortal')}
+            {commonText(language, 'loginView.datacenterOperationsPortal')}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className={styles.loginForm} noValidate aria-busy={submitting}>
           <div className="glass-input-group">
             <label htmlFor="username" className="glass-label">
-              {commonText(zh, 'loginView.username')}
+              {commonText(language, 'loginView.username')}
             </label>
             <input ref={usernameField} id="username" name="username"
               type="text" autoComplete="username" required
@@ -81,7 +78,7 @@ export default function LoginView() {
 
           <div className={`glass-input-group ${styles.passwordGroup}`}>
             <label htmlFor="password" className="glass-label">
-              {commonText(zh, 'loginView.password')}
+              {commonText(language, 'loginView.password')}
             </label>
             <input ref={passwordField} id="password" name="password"
               type="password" autoComplete="current-password" required
@@ -96,7 +93,7 @@ export default function LoginView() {
           {message && <div id="login-error" role="alert" className={styles.errorMessage}>{message}</div>}
 
           <button type="submit" className={`btn-cyber ${styles.submitButton}`} aria-disabled={submitting}>
-            {submitting ? (commonText(zh, 'loginView.signingIn')) : (commonText(zh, 'loginView.signIn'))}
+            {submitting ? (commonText(language, 'loginView.signingIn')) : (commonText(language, 'loginView.signIn'))}
           </button>
         </form>
       </div>

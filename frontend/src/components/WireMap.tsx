@@ -7,7 +7,7 @@ import css from './ConnectionMap.module.css';
 
 type Props = {
   graph: Map<string, Edge[]>; current: string; filter: Filter; list: boolean;
-  inventory?: Operations['inventory']; name: (id: string) => string; t: (zh: string, en: string) => string;
+  inventory?: Operations['inventory']; name: (id: string) => string; t: (key: Parameters<typeof cablingText>[1]) => string;
   visit: (id: string, key: string) => void;
   view?: MapView; change: (view: MapView | undefined) => void;
 };
@@ -168,10 +168,10 @@ export function WireMap(props: Props) {
   const [hover, setHover] = useState('');
   const warnings = useMemo(() => new Map(inventory?.filter(r =>
     r.status === 'CRITICAL' || r.status === 'WARNING').map(r => [r.id, r.status])), [inventory]);
-  const describe = (edge: Edge) => edge.kind === 'network' ? t(...cablingText.tuple('wireMap.networkPeer'))
-    : edge.kind === 'feed' ? t(...cablingText.tuple('wireMap.powerSource')) : t(...cablingText.tuple('wireMap.poweredDevice'));
+  const describe = (edge: Edge) => edge.kind === 'network' ? t('wireMap.networkPeer')
+    : edge.kind === 'feed' ? t('wireMap.powerSource') : t('wireMap.poweredDevice');
   const ports = (edge: Edge, direct = true) => {
-    const local = (direct ? t(...cablingText.tuple('wireMap.local')) : '') + edge.local;
+    const local = (direct ? t('wireMap.local') : '') + edge.local;
     return edge.kind === 'feed' ? edge.peer + ' → ' + local
       : local + (edge.kind === 'network' ? ' ↔ ' : ' → ') + edge.peer;
   };
@@ -179,7 +179,7 @@ export function WireMap(props: Props) {
     const word = name(current).match(/^\S+\s+/)?.[0];
     return word && layout.nodes.every(n => name(n.id).startsWith(word)) ? word : '';
   }, [layout, current, name]);
-  if (!layout.depth) return <p role="status">{t(...cablingText.tuple('wireMap.noLinksInThisCategory'))}</p>;
+  if (!layout.depth) return <p role="status">{t('wireMap.noLinksInThisCategory')}</p>;
   if (list) return <div className={css.linkList} data-tour="graph" data-list="true">
     {graph.get(current)?.filter(edge => matches(edge, filter)).map((edge, i) => {
       const key = JSON.stringify([edge.id,edge.local,edge.peer,i]);
@@ -219,16 +219,16 @@ export function WireMap(props: Props) {
   }
   return <div className={css.explorer} data-tour="graph" data-list="false" data-depth={depth}>
     <div className={css.zoom}>
-      <span>{t(...cablingText.tuple('wireMap.map'))}{active.length}{t(...cablingText.tuple('wireMap.devices'))}</span>
-      <button type="button" aria-label={t(...cablingText.tuple('wireMap.zoomMapOut'))} onClick={() => schedule(zoom(.61))}>−</button>
-      <button type="button" aria-label={t(...cablingText.tuple('wireMap.resetMap'))} onClick={() => schedule()}>{Math.max(1,Math.round(z*100))}%</button>
-      <button type="button" aria-label={t(...cablingText.tuple('wireMap.zoomMapIn'))} onClick={() => schedule(zoom(1/.61))}>＋</button>
-      <button type="button" onClick={() => schedule(all)}>{t(...cablingText.tuple('wireMap.fitAll'))}</button>
+      <span>{t('wireMap.map')}{active.length}{t('wireMap.devices')}</span>
+      <button type="button" aria-label={t('wireMap.zoomMapOut')} onClick={() => schedule(zoom(.61))}>−</button>
+      <button type="button" aria-label={t('wireMap.resetMap')} onClick={() => schedule()}>{Math.max(1,Math.round(z*100))}%</button>
+      <button type="button" aria-label={t('wireMap.zoomMapIn')} onClick={() => schedule(zoom(1/.61))}>＋</button>
+      <button type="button" onClick={() => schedule(all)}>{t('wireMap.fitAll')}</button>
     </div>
     {filter === 'power' && layout.sources.length > 0 && <div className={css.sources}>
-      {t(...cablingText.tuple('wireMap.recordedUpstreamSources'))} · {layout.sources.map(name).join(t('、', ', '))}
+      {t('wireMap.recordedUpstreamSources')} · {layout.sources.map(name).join(t('wireMap.listSeparator'))}
     </div>}
-    <div className={css.plane} ref={plane} tabIndex={0} role="group" aria-label={t(...cablingText.tuple('wireMap.connectionsDragOrUseArrowKeysTo'))}
+    <div className={css.plane} ref={plane} tabIndex={0} role="group" aria-label={t('wireMap.connectionsDragOrUseArrowKeysTo')}
       onDoubleClick={e => {
         if ((e.target as Element).closest('button')) return;
         const rect = e.currentTarget.getBoundingClientRect();
@@ -272,7 +272,7 @@ export function WireMap(props: Props) {
         const edge = node.direct[0] ?? node.via?.edge;
         const root = !node.depth;
         const label = name(node.id);
-        const kind = root ? t(...cablingText.tuple('wireMap.selected')) : node.via ? t(...cablingText.tuple('wireMap.via')) + name(node.via.parent) : edge ? describe(edge) : '';
+        const kind = root ? t('wireMap.selected') : node.via ? t('wireMap.via') + name(node.via.parent) : edge ? describe(edge) : '';
         const text = node.via ? ports(node.via.edge,false) : node.direct.map(e=>ports(e)).join(' · ');
         const compactPorts = node.direct.length > 1 && node.direct.every(e => e.kind === 'feed')
           ? node.direct.map(e => e.peer + ' → ' + e.local.replace(/^Power Input /, 'IN ')).join(' · ')

@@ -7,7 +7,7 @@ import styles from './CableWalkthrough.module.css';
 export type CableStage = 'device' | 'port' | 'trace' | 'compare';
 
 interface Props {
-  zh: boolean;
+  lang: string;
   sample: CableExample;
   device: string;
   peer: string;
@@ -20,7 +20,7 @@ interface Props {
 
 type Layout = { card: CSSProperties; spot?: CSSProperties };
 
-export default function CableWalkthrough({ zh, sample, device, peer, room, stage, available, onStage, onClose }: Props) {
+export default function CableWalkthrough({ lang, sample, device, peer, room, stage, available, onStage, onClose }: Props) {
   const { dialog, dismiss, onCancel } = usePanelDialog(onClose);
   const card = useRef<HTMLElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
@@ -96,35 +96,35 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
   }, [stage, sample, socket, first, choosing, fullPath, available]);
 
   const next = () => failed || fullPath ? dismiss() : onStage(first ? 'port' : 'trace');
-  const nextLabel = failed || fullPath ? (toursText(zh, 'cableWalkthrough.done'))
-    : first ? (toursText(zh, 'cableWalkthrough.findACable')) : (toursText(zh, 'cableWalkthrough.pinCable'));
-  const title = failed ? (toursText(zh, 'cableWalkthrough.connectionUnavailable'))
-    : first ? (toursText(zh, 'cableWalkthrough.startWithAConnectedDevice'))
-    : choosing ? (toursText(zh, 'cableWalkthrough.selectOneCable'))
-    : stage === 'trace' ? (toursText(zh, 'cableWalkthrough.followTheHighlightedCable'))
-    : (toursText(zh, 'cableWalkthrough.cableUnpinned'));
+  const nextLabel = failed || fullPath ? (toursText(lang, 'cableWalkthrough.done'))
+    : first ? (toursText(lang, 'cableWalkthrough.findACable')) : (toursText(lang, 'cableWalkthrough.pinCable'));
+  const title = failed ? (toursText(lang, 'cableWalkthrough.connectionUnavailable'))
+    : first ? (toursText(lang, 'cableWalkthrough.startWithAConnectedDevice'))
+    : choosing ? (toursText(lang, 'cableWalkthrough.selectOneCable'))
+    : stage === 'trace' ? (toursText(lang, 'cableWalkthrough.followTheHighlightedCable'))
+    : (toursText(lang, 'cableWalkthrough.cableUnpinned'));
   const body = failed
-    ? (toursText(zh, 'cableWalkthrough.closeTheWalkthroughAndReloadTheConnections'))
+    ? (toursText(lang, 'cableWalkthrough.closeTheWalkthroughAndReloadTheConnections'))
     : first ? socket
-      ? (toursText(zh, 'cableWalkthrough.selectABankToSeeConnectedSockets'))
-      : (toursText(zh, 'cableWalkthrough.afterSelectingADeviceOpenCablesAnd'))
+      ? (toursText(lang, 'cableWalkthrough.selectABankToSeeConnectedSockets'))
+      : (toursText(lang, 'cableWalkthrough.afterSelectingADeviceOpenCablesAnd'))
     : choosing ? socket
-      ? toursText(zh, 'cableWalkthrough.socket', { outlet: port.split(' ')[1] })
-      : (toursText(zh, 'cableWalkthrough.pinConnection', { port }))
+      ? toursText(lang, 'cableWalkthrough.socket', { outlet: port.split(' ')[1] })
+      : (toursText(lang, 'cableWalkthrough.pinConnection', { port }))
     : stage === 'trace'
-      ? (toursText(zh, 'cableWalkthrough.bothEndsAreNowInViewClick'))
-      : (toursText(zh, 'cableWalkthrough.allConnectionsAreBackToNormalPin'));
+      ? (toursText(lang, 'cableWalkthrough.bothEndsAreNowInViewClick'))
+      : (toursText(lang, 'cableWalkthrough.allConnectionsAreBackToNormalPin'));
 
   return <dialog data-fullscreen="" ref={dialog} className={styles.overlay} data-tour="cable-walkthrough"
     aria-labelledby="trace-title" aria-describedby="trace-body"
     onCancel={onCancel}>
     {!failed && layout?.spot && <button className={styles.spot} type="button" style={layout.spot}
-      aria-label={toursText(zh, 'cableWalkthrough.useHighlightedControl')} onClick={next} />}
+      aria-label={toursText(lang, 'cableWalkthrough.useHighlightedControl')} onClick={next} />}
     {(!layout?.spot || failed) && <div className={styles.shade} />}
     <section ref={card} className={styles.card} style={layout?.card} data-stage={stage}>
       <div className={styles.top}>
-        <span>3D {toursText(zh, 'cableWalkthrough.cables')}　{first ? 1 : choosing ? 2 : 3} / 3</span>
-        <button type="button" onClick={dismiss}>{toursText(zh, 'cableWalkthrough.exitTour')}</button>
+        <span>3D {toursText(lang, 'cableWalkthrough.cables')}　{first ? 1 : choosing ? 2 : 3} / 3</span>
+        <button type="button" onClick={dismiss}>{toursText(lang, 'cableWalkthrough.exitTour')}</button>
       </div>
       <div aria-live="polite" aria-atomic="true">
         <h3 id="trace-title">{title}</h3>
@@ -136,9 +136,9 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
         <p id="trace-body">{body}</p>
       </div>
       <div className={styles.actions}>
-        {!first && !failed && <button type="button" onClick={() => onStage(choosing ? 'device' : 'port')}>{toursText(zh, 'cableWalkthrough.back')}</button>}
+        {!first && !failed && <button type="button" onClick={() => onStage(choosing ? 'device' : 'port')}>{toursText(lang, 'cableWalkthrough.back')}</button>}
         {fullPath && !failed && <button type="button" onClick={() => onStage(stage === 'trace' ? 'compare' : 'trace')}>
-          {stage === 'trace' ? (toursText(zh, 'cableWalkthrough.unpin')) : (toursText(zh, 'cableWalkthrough.pinAgain'))}
+          {stage === 'trace' ? (toursText(lang, 'cableWalkthrough.unpin')) : (toursText(lang, 'cableWalkthrough.pinAgain'))}
         </button>}
         <button className={styles.primary} type="button" ref={primary} onClick={next}>{nextLabel}</button>
       </div>
