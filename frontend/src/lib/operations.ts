@@ -1,3 +1,4 @@
+import { dashboardText } from '../i18n/dashboard';
 import {displayTime,zoneLabel} from './displayTime';
 export {displayTime as taipeiTime} from './displayTime';
 import type { CameraViewState } from '../components/scene/cameraTypes';
@@ -119,18 +120,18 @@ export function searchOperations(all: OperationRow[], query: string, currentRoom
 
 export function gapLabel(gap: Gap, zh: boolean): string {
   const labels = {
-    unavailable: ['找不到主機或無權讀取', 'Host missing or inaccessible'],
-    disabled: ['主機監控已停用', 'Host monitoring disabled'],
-    no_values: ['沒有可用監控值', 'No usable readings'],
-    pending: ['等候監控資料', 'Waiting for readings'],
+    unavailable: dashboardText.tuple('operations.hostMissingOrInaccessible'),
+    disabled: dashboardText.tuple('operations.hostMonitoringDisabled'),
+    no_values: dashboardText.tuple('operations.noUsableReadings'),
+    pending: dashboardText.tuple('operations.waitingForReadings'),
   };
   return [labels[gap.reason][zh ? 0 : 1], gap.host].filter(Boolean).join(' · ');
 }
 
 export function contractLabel(days: number, zh: boolean): string {
-  if (days < 0) return zh ? `已逾期 ${-days} 天` : `${-days}d overdue`;
-  if (days === 0) return zh ? '今天到期' : 'Due today';
-  return zh ? `${days} 天後到期` : `Exp ${days}d`;
+  if (days < 0) return dashboardText(zh, 'operations.contractOverdue', { days: -days });
+  if (days === 0) return dashboardText(zh, 'operations.dueToday');
+  return dashboardText(zh, 'operations.contractRemaining', { days });
 }
 
 export function locationLabel(row: OperationRow, zh: boolean) {
@@ -138,7 +139,7 @@ export function locationLabel(row: OperationRow, zh: boolean) {
   const end = (device.uPosition ?? 1) + device.assetModel.heightU - 1;
   return rack
     ? `${room.name} · ${rack.name} · U${device.uPosition}${device.assetModel.heightU > 1 ? '–' + end : ''}`
-    : `${room.name} · ${zh ? '地板' : 'Floor'} (${device.x ?? 0}, ${device.y ?? 0})`;
+    : `${room.name} · ${dashboardText(zh, 'dashboardView.floor')} (${device.x ?? 0}, ${device.y ?? 0})`;
 }
 
 export function deviceView({ rack, device }: Pick<OperationRow, 'rack' | 'device'>): CameraViewState {
@@ -164,32 +165,29 @@ export function syncClock(last: string | null | undefined, offset = 0, zh = true
   if (!Number.isFinite(raw)) return {};
   const drift = Number.isFinite(offset) && Math.abs(offset) >= 60000 ? offset : 0;
   const minutes = Math.round(Math.abs(drift) / 60000);
-  const warning = !drift ? undefined : zh
-    ? '應用伺服器比本機' + (drift > 0 ? '快' : '慢') + '約 ' + minutes + ' 分鐘'
-    : 'App server is ~' + minutes + ' min ' + (drift > 0 ? 'ahead of' : 'behind') + ' this device';
-  const title = (zh ? '應用伺服器上次成功同步 Zabbix 的時間 ' : 'Last successful Zabbix sync on the app server ')
-    + displayTime(raw, true) + ' ('+zoneLabel+')' + (drift ? (zh ? '，畫面已依本機時鐘換算。' : '. Display adjusted to this device’s clock.') : '');
+  const warning = !drift ? undefined : dashboardText(zh, drift > 0 ? 'clock.ahead' : 'clock.behind', { minutes });
+  const title = (dashboardText(zh, 'operations.lastSuccessfulZabbixSyncOnTheApp'))
+    + displayTime(raw, true) + ' ('+zoneLabel+')' + (drift ? (dashboardText(zh, 'operations.displayAdjustedToThisDeviceSClock')) : '');
   return { last: new Date(raw - drift).toISOString(), warning, title };
 }
 
 export function handoverText(data: Operations, zh: boolean, snapshot: string, days: number, time: number) {
   const { lists, counts } = data;
   const lines = [
-    (zh ? '機房交班摘要' : 'Operations handover') + ' · ' + displayTime(time, true) + ' ('+zoneLabel+')',
+    (dashboardText(zh, 'operations.operationsHandover')) + ' · ' + displayTime(time, true) + ' ('+zoneLabel+')',
     snapshot,
-    zh ? `監控 ${lists.all.length} 台，嚴重 ${counts.critical}、警告 ${counts.warning}、未知 ${counts.unknown}、正常 ${counts.ok}`
-       : `${lists.all.length} monitored devices · ${counts.critical} critical · ${counts.warning} warnings · ${counts.unknown} unknown · ${counts.ok} OK`,
+    dashboardText(zh, 'operations.statusSummary', { all: lists.all.length, critical: counts.critical, warning: counts.warning, unknown: counts.unknown, ok: counts.ok }),
   ];
   const label = (r: OperationRow) => r.name + ' · ' + locationLabel(r, zh);
   const section = (title: string, rows: OperationRow[], describe: (row: OperationRow) => string) => {
     lines.push('', title + ' (' + rows.length + ')');
     for (const r of rows) lines.push('• ' + [label(r), describe(r)].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' '));
   };
-  section(zh ? '告警設備' : 'Alarmed devices', [...lists.CRITICAL, ...lists.WARNING], r =>
+  section(dashboardText(zh, 'operations.alarmedDevices'), [...lists.CRITICAL, ...lists.WARNING], r =>
     [r.status, r.alarm?._hostName, r.alarm?.name, r.alarmCount > 1 ? '+' + (r.alarmCount - 1) : ''].filter(Boolean).join(' · '));
-  section(zh ? `合約已逾期或 ${days} 天內到期` : `Overdue or due within ${days} days`, lists.contracts, r =>
+  section(dashboardText(zh, 'operations.dueWindow', { count: days }), lists.contracts, r =>
     r.device.contractEndDate + ' · ' + contractLabel(r.remaining!, zh));
-  section(zh ? '已綁定但監控不完整' : 'Linked devices with monitoring gaps',
+  section(dashboardText(zh, 'operations.linkedDevicesWithMonitoringGaps'),
     lists.gaps,
     r => r.gaps.map(gap => gapLabel(gap, zh)).join(' / '));
   return lines.join('\n');

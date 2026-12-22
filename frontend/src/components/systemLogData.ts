@@ -1,22 +1,23 @@
+import { systemLogText } from '../i18n/systemLog';
 import { displayTime, timeZone } from '../lib/displayTime';
 
 const labels: Record<string, [string, string]> = {
-  access: ['登入與帳號', 'Access'], assets: ['資產', 'Assets'], import: ['匯入', 'Import'], monitoring: ['監控', 'Monitoring'],
-  'account.create': ['新增帳號', 'Created account'], 'account.role': ['變更權限', 'Changed role'],
-  'account.disable': ['停用帳號', 'Disabled account'], 'account.enable': ['啟用帳號', 'Enabled account'],
-  'account.reset': ['重設密碼', 'Reset password'], 'account.password': ['變更密碼', 'Changed password'],
-  login: ['登入成功', 'Signed in'], 'delete.room': ['刪除機房', 'Deleted room'], 'delete.rack': ['刪除機櫃', 'Deleted rack'],
-  'device.create':['新增設備','Added device'], 'device.update':['變更設備','Updated device'],
-  'device.connect':['接線','Connected'], 'device.disconnect':['拆線','Disconnected'],
-  'device.contract':['合約變更','Updated contract'],
-  'delete.device': ['刪除設備', 'Deleted device'], 'delete.assetModel': ['刪除型號', 'Deleted model'],
-  'import.replace': ['覆蓋匯入', 'Replaced inventory'], 'import.merge': ['合併匯入', 'Merged inventory'],
-  'assets.importHosts': ['批次匯入主機', 'Imported Zabbix hosts'],
-  'sync.mapping': ['更新監控項目對應', 'Updated metric mapping'],
-  'sync.connection': ['更新 Zabbix 連線', 'Updated Zabbix connection'],
-  'sync.disconnect': ['解除 Zabbix 連線', 'Disconnected Zabbix'],
-  'sync.settings': ['更新同步設定', 'Updated sync settings'],
-  'sync.failed': ['Zabbix 同步中斷', 'Zabbix sync failed'], 'sync.recovered': ['Zabbix 同步恢復', 'Zabbix sync recovered']
+  access: systemLogText.tuple('systemLogData.access'), assets: systemLogText.tuple('systemLogData.assets'), import: systemLogText.tuple('systemLogData.import'), monitoring: systemLogText.tuple('systemLogData.monitoring'),
+  'account.create': systemLogText.tuple('systemLogData.createdAccount'), 'account.role': systemLogText.tuple('systemLogData.changedRole'),
+  'account.disable': systemLogText.tuple('systemLogData.disabledAccount'), 'account.enable': systemLogText.tuple('systemLogData.enabledAccount'),
+  'account.reset': systemLogText.tuple('systemLogData.resetPassword'), 'account.password': systemLogText.tuple('systemLogData.changedPassword'),
+  login: systemLogText.tuple('systemLogData.signedIn'), 'delete.room': systemLogText.tuple('systemLogData.deletedRoom'), 'delete.rack': systemLogText.tuple('systemLogData.deletedRack'),
+  'device.create':systemLogText.tuple('systemLogData.addedDevice'), 'device.update':systemLogText.tuple('systemLogData.updatedDevice'),
+  'device.connect':systemLogText.tuple('systemLogData.connected'), 'device.disconnect':systemLogText.tuple('systemLogData.disconnected'),
+  'device.contract':systemLogText.tuple('systemLogData.updatedContract'),
+  'delete.device': systemLogText.tuple('systemLogData.deletedDevice'), 'delete.assetModel': systemLogText.tuple('systemLogData.deletedModel'),
+  'import.replace': systemLogText.tuple('systemLogData.replacedInventory'), 'import.merge': systemLogText.tuple('systemLogData.mergedInventory'),
+  'assets.importHosts': systemLogText.tuple('systemLogData.importedZabbixHosts'),
+  'sync.mapping': systemLogText.tuple('systemLogData.updatedMetricMapping'),
+  'sync.connection': systemLogText.tuple('systemLogData.updatedZabbixConnection'),
+  'sync.disconnect': systemLogText.tuple('systemLogData.disconnectedZabbix'),
+  'sync.settings': systemLogText.tuple('systemLogData.updatedSyncSettings'),
+  'sync.failed': systemLogText.tuple('systemLogData.zabbixSyncFailed'), 'sync.recovered': systemLogText.tuple('systemLogData.zabbixSyncRecovered')
 };
 export interface LogRow {
   id: number; occurredAt: string; category: string; action: string; username: string | null; ip: string | null; detail: string | null;
@@ -33,8 +34,7 @@ function describe(row: LogRow, zh: boolean): string {
       const data = JSON.parse(raw);
       if (typeof data?.text === 'string') return data.text;
       if (row.category === 'import' && [data.rooms, data.racks, data.devices, data.connections].every(Number.isInteger)) {
-        return zh ? `匯入後共 ${data.rooms} 機房、${data.racks} 機櫃、${data.devices} 設備、${data.connections} 連線`
-          : `After import: ${data.rooms} rooms, ${data.racks} racks, ${data.devices} devices, ${data.connections} connections`;
+        return systemLogText(zh, 'systemLogData.importSummary', { rooms: data.rooms, racks: data.racks, devices: data.devices, connections: data.connections });
       }
     } catch { /* Older records contain plain text. */ }
   }
@@ -44,7 +44,7 @@ function describe(row: LogRow, zh: boolean): string {
 export function formatEvent(row: LogRow, zh: boolean) {
   const day = displayTime(row.occurredAt, true).slice(0, 10);
   const time = displayTime(row.occurredAt);
-  const user = row.username ?? (zh ? '系統' : 'System');
+  const user = row.username ?? (systemLogText(zh, 'systemLogData.system'));
   const action = label(row.action, zh);
   const category = label(row.category, zh);
   const detail = describe(row, zh);
@@ -74,7 +74,7 @@ export function groupEvents(rows: LogEvent[], query: string, since: string, toda
     if (!tokens.every(token => row.search.includes(token))) continue;
     let group = days.get(row.day);
     if (!group) {
-      const prefix = row.day === today ? (zh ? '今天' : 'Today') : row.day === yesterday ? (zh ? '昨天' : 'Yesterday') : '';
+      const prefix = row.day === today ? (systemLogText(zh, 'systemLog.today')) : row.day === yesterday ? (systemLogText(zh, 'systemLogData.yesterday')) : '';
       const date = dateFormat.format(new Date(row.occurredAt));
       group = { date: row.day, title: prefix ? prefix + ' · ' + date : date, events: [], failures: 0 };
       days.set(row.day, group);

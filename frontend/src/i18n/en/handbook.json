@@ -1,0 +1,401 @@
+{
+  "overview": {
+    "title": "UI overview",
+    "control": "Full screen",
+    "points": [
+      "Select your username to change your password, then sign in again.",
+      "Use the header for Help, theme, text size, language, Admin and log out.",
+      "Pull the overhead cord towards any corner and release, or tap the lamp to change themes. Use Tab and Enter or Space with a keyboard. This browser remembers your choice.",
+      "Toolbar: room, 3D names, Zabbix sync, search, status counts.",
+      "Select a status count to inspect matching devices across all rooms.",
+      "3D labels follow the rack order and adapt to row spacing. Hover over a device to enlarge its name.",
+      "Center is the 3D room; selecting a device opens the left info panel.",
+      "Follow the gestures and highlighted controls on first sign-in. Successful actions advance automatically. Esc skips the tour. Replay it here.",
+      "Choose 3D navigation and Practice in 3D for hands-on guidance.",
+      "Load errors show a banner (retry; admins can load a demo room)."
+    ]
+  },
+  "operations": {
+    "title": "Operations and handover",
+    "control": "Side panel with no device selected",
+    "points": [
+      "The queue spans all rooms. Critical devices come first, followed by warnings and contracts due. Each device appears once in Priority.",
+      "Select a status count for the device list. Due includes overdue contracts and those inside the shared reminder window.",
+      "Gaps lists only linked hosts with missing data or disabled monitoring. All devices remain searchable and eligible for contract reminders.",
+      "Inspect follows the shared order, initially by room, rack and descending U. Use the arrows beside the counter to step through the current list. Readings stay live while the order stays fixed.",
+      "Changing the browser time zone under Views reloads the page. Contract dates stay fixed. Other sites, if configured, open separately with their own sign-in.",
+      "Views includes front, rear, top and the view at page exit. Save up to eight views per room and account in this browser. Copy a link to the room or device with its camera angle. Sign-in is required.",
+      "Select a rack roof or its nameplate for free U ranges, the largest gap, spare ports and outlets. Filter by alerts or contracts, then select a device for details. With a device selected, admins can inspect its last 50 changes, including moves, bindings, cabling and contracts.",
+      "Open Zabbix latest data in Views, or follow the Zabbix link on an alert to inspect the event. Zabbix permissions apply.",
+      "Preview and copy a handover across all rooms. Share internal host names only with authorized colleagues.",
+      "Right-click a device in Operations to open it or copy its name, location or current alert.",
+      "Zabbix sync shows the last successful application sync in the selected time zone. A clock difference of at least a minute triggers a warning and adjustment to this device’s clock. Check stale readings before handover. Handover is unavailable in demo mode."
+    ]
+  },
+  "nav3d": {
+    "title": "3D navigation",
+    "control": "Mouse or touch gestures",
+    "points": [
+      "Left-drag or swipe to orbit. On phones, choose Pan to drag with one finger, tap +/− to zoom or use Home to fit the room.",
+      "Tap the bottom summary or a device for details. Drag the top handle to resize, or flick to the next stop. Swipe inside the panel to scroll. The top right button hides or restores all panels. Use the top left menu for rooms and tools.",
+      "Right-drag or slide two fingers to pan.",
+      "Scroll or pinch to zoom. Exiting practice restores your view.",
+      "Vertical angle is limited so you stay above the floor.",
+      "Entering admin keeps the camera (canvas stays mounted)."
+    ]
+  },
+  "select": {
+    "title": "Select / deselect",
+    "control": "Click device / empty floor",
+    "points": [
+      "Click device: select and open info, ports, topology, cables.",
+      "Click empty floor: clear selection (true click, not drag).",
+      "Orbit/pan drag does not clear selection.",
+      "Clicking a cable keeps the device selected.",
+      "Hover shows a short tooltip."
+    ]
+  },
+  "hover": {
+    "title": "Hover tooltip",
+    "control": "Hover a device",
+    "points": [
+      "Tooltip: name, model, U/floor position, status color.",
+      "Disappears when the pointer leaves.",
+      "In admin drag mode the cursor becomes grab/grabbing."
+    ]
+  },
+  "labels": {
+    "title": "3D names",
+    "control": "Toolbar “3D names”",
+    "points": [
+      "Shows device names. Rail numbers start at 1U at the bottom. Check the device panel for the exact U range.",
+      "With a cabled selection, labels may only stay on related devices.",
+      "Selected/hovered devices still keep readable labels."
+    ]
+  },
+  "env": {
+    "title": "Switch room",
+    "control": "Toolbar “Room” dropdown",
+    "points": [
+      "Switch the 3D scene between rooms.",
+      "Switching clears the current selection.",
+      "Options show room name and size."
+    ]
+  },
+  "search": {
+    "title": "Search devices",
+    "control": "Toolbar search",
+    "points": [
+      "Search all rooms by device, model, rack, U position, host or alert. Separate keywords with spaces.",
+      "Click a result or use the arrow keys and Enter. Escape clears the search.",
+      "Empty results show a short message."
+    ]
+  },
+  "statusBar": {
+    "title": "Status counts",
+    "control": "Toolbar status chips",
+    "points": [
+      "Counts OK / Warn / Crit / Unknown for all devices.",
+      "Based on the last Zabbix sync.",
+      "Counts include linked devices only. Unknown means readings are incomplete."
+    ]
+  },
+  "sync": {
+    "title": "Sync Zabbix",
+    "control": "Toolbar “Sync Zabbix”",
+    "points": [
+      "Pull status and items from Zabbix immediately.",
+      "Background sync also runs about every 30 seconds.",
+      "Values are last-sync snapshots, not a live stream.",
+      "Failures show a warning banner (admins can retry)."
+    ]
+  },
+  "lang": {
+    "title": "Language",
+    "control": "Header EN / 繁中",
+    "points": [
+      "Switch UI between English and Traditional Chinese.",
+      "Preference is stored locally."
+    ]
+  },
+  "font": {
+    "title": "Text size",
+    "control": "Header AAA icon",
+    "points": [
+      "Three steps: S (default) → M → L → cycle.",
+      "Lit “A” glyphs show the active step.",
+      "Saved across reloads."
+    ]
+  },
+  "help": {
+    "title": "This guide",
+    "control": "Header “Help”",
+    "points": [
+      "Opens this guide: View / Edit / Bug log.",
+      "Pick a topic on the left; details on the right.",
+      "Admins can edit a page and save shared overrides."
+    ]
+  },
+  "panelBasic": {
+    "title": "Device info: basics",
+    "control": "Left info panel",
+    "points": [
+      "Use Views beside the room selector to switch, save or share an angle. Choose Inspect rack, then switch or locate racks in the sidebar. Admins can also open device history.",
+      "Devices near or past contract expiry have a purple stripe. Name labels show Exp 7d for seven days remaining or Late 3d for three days overdue. Select one to see the remaining or overdue days. Administrators set the site-wide reminder window in Contract information (default 30 days).",
+      "Name, model and overall status for monitored devices.",
+      "Rack: U position and height.",
+      "Floor: coordinates.",
+      "Linked devices show their primary host. Open VMs to inspect additional hosts.",
+      "Expandable contract information with purchase date, contract dates, service method, and notes; click “Save contract” after editing."
+    ]
+  },
+  "panelNotes": {
+    "title": "Device info: notes",
+    "control": "Notes field",
+    "points": [
+      "Expand Device notes to edit.",
+      "Saves when the field loses focus.",
+      "Included in JSON backup."
+    ]
+  },
+  "panelTelemetry": {
+    "title": "Usage metrics",
+    "control": "Usage bars under the device name",
+    "points": [
+      "CPU, memory, disk from the last Zabbix sync.",
+      "Net in/out appear when available.",
+      "UPS may show load and battery.",
+      "Missing when unlinked or no data yet."
+    ]
+  },
+  "panelPinned": {
+    "title": "Pinned items",
+    "control": "Star pin + pinned section",
+    "points": [
+      "Pin frequent Zabbix items for quick view.",
+      "Use Metrics, then toggle a star.",
+      "Main host pins are saved by device. VM pins are local to the browser.",
+      "Values are sync snapshots, not a live stream."
+    ]
+  },
+  "panelAlerts": {
+    "title": "Active alerts",
+    "control": "Alerts block",
+    "points": [
+      "The top two alerts show first, with the selected time zone and elapsed duration.",
+      "Select Critical or Warning to filter. Select again to clear. Info is separate.",
+      "Filter by pending, acknowledged, suppressed or maintenance when available. This view leaves severity and Zabbix unchanged.",
+      "Select a linked VM name to inspect it directly. Show all VMs restores the list."
+    ]
+  },
+  "panelKeys": {
+    "title": "Zabbix items",
+    "control": "Metrics",
+    "points": [
+      "Select CPU, RAM, disk or network readings on a host or VM for trends. Hover for usage and capacity when available.",
+      "Select a table title to enlarge host or VM readings. Free and used percentages keep their original meaning. A dash indicates a missing value.",
+      "Multiple interfaces default to separate inbound and outbound totals unless a source is configured. Recognizable VLAN, aggregate and loopback interfaces are excluded by original name. Search and idle filters do not change totals. Select a port for details or Total to return.",
+      "Totals sum per-interface averages over 5 minutes for 1h or an hour for 24h and 7d. Without hourly statistics only the latest hour is shown and marked partial. Forwarded traffic appears in each direction, so read them separately.",
+      "Right-click a metric for a time range, the plot to copy a reading with its time, or an interface or volume to copy its name. Admins can also rename it. Shift + F10 opens the menu and Esc closes it.",
+      "Inbound traffic is solid and outbound is dashed. Select an interface to switch. Search appears above eight interfaces. Interfaces with a full day of zero traffic in both directions are hidden. Use Show idle to reveal them. Missing directions display a dash. Switch volumes in the disk chart without changing the period. I/O indicates busy time.",
+      "Admins can select a disk, volume or interface in a host or VM trend and choose Rename. Type in the selected cell. Press Enter to save or Esc to cancel. Everyone sees the alias alongside the original name. Choose Rename → Restore original to clear it. Zabbix remains unchanged.",
+      "Search by name, key or value. VM pins are shared and legacy local pins migrate on your next edit. A clock (◷) flags delayed readings. Hover or focus for sample time.",
+      "Select a numeric pin or a value marked ↗ for 1h or 24h trends (up to 12,000 samples). The 7d view shows hourly averages at the start of each hour. The latest hour may be incomplete. Use a shorter range to inspect spikes. Demo Lab uses simulated data.",
+      "Select Log to compare values across orders of magnitude. A linear region around zero preserves zero and negative values. Usage comparisons use current capacity or link speed.",
+      "Slide or use arrow keys to inspect samples. Select the cursor time to see the date, seconds, time zone and separate traffic timestamps. Select Min, Max or Last to jump to a sample."
+    ]
+  },
+  "panelVm": {
+    "title": "Virtual machines",
+    "control": "“Virtual machines” block",
+    "points": [
+      "Expand VMs or select Alerts for affected VMs. Search by name, ID or event.",
+      "Select a reading directly in the row for VM trends. Open one for alerts, metric search and pins."
+    ]
+  },
+  "cabling": {
+    "title": "Ports & cables",
+    "control": "Info panel “Ports & cables”",
+    "points": [
+      "Lists every port on this device (power in/out, network).",
+      "Connected ports appear first. Select Show free ports and then Connect to add a link.",
+      "Connect mode lists devices with free compatible ports; click jumps there (or pick in 3D).",
+      "On the peer device, click Link on a free matching port to finish.",
+      "Rules: Outlet <-> Power Input; Port <-> Port; no self-links."
+    ]
+  },
+  "topo": {
+    "title": "Connection map",
+    "control": "Info panel “Connections”",
+    "points": [
+      "Collapsed by default; expand for power path and network peers.",
+      "Power shows the furthest recorded sources. Outlet and Power Input determine direction regardless of entry order. Upstream paths exclude sibling loads, and downstream paths exclude alternate supplies. Unrecorded wiring is unknown.",
+      "Drag or use arrow keys to pan. More connections appear as they approach the viewport. Use the wheel or pinch to zoom out for a wider view or in for port names. Fit all shows the full paths for this filter. Press the percentage to reset.",
+      "In the 2D map, power runs from outlet to input. A two-way arrow means a network link, not live traffic direction.",
+      "Return with Locate in 3D. Impact preview highlights shared supply and network peers among alerting devices based only on recorded cables.",
+      "While expanded, upstream peers stay solid in 3D (others ghost).",
+      "Click a node to select that device."
+    ]
+  },
+  "cable3d": {
+    "title": "3D cables",
+    "control": "3D scene when a device is selected",
+    "points": [
+      "Choose Show on screen for a three-step walkthrough. It uses the selected device when possible, otherwise another connected device. Exit to return to your previous view.",
+      "Each bank has six side-by-side pairs, numbered 1–12 from left to right. A green ring indicates a recorded connection. It does not indicate electrical power.",
+      "Select a bank in the room or search by name to see its socket diagram and connection count.",
+      "Use the green numbers on the socket diagram to trace cables. Select the same number again to unpin.",
+      "Cables exit the port face then route on the floor.",
+      "Power cables are orange and network cables are blue-green. They follow port order and stay thin as you zoom.",
+      "Hover to see the endpoints and direction. Pin a cable to keep it highlighted and fade the others.",
+      "Click a cable to pin highlight; click again to clear.",
+      "Connected rows in the panel can pin the same highlight.",
+      "Unrelated devices become translucent.",
+      "Cable click keeps device selection; empty floor clears pin first."
+    ]
+  },
+  "adminEnter": {
+    "title": "Enter / exit admin",
+    "control": "Header “Admin”",
+    "points": [
+      "Visible only for ADMIN accounts.",
+      "Open ⋯ in a host or VM trend to select numeric sources, configure used, free or total values, or add one named custom reading. Save to share for this host. Reset one field or all defaults.",
+      "In ⋯ select Tables. Search by name or mount, then pick a reading. Generate datastore or partition tables where available. Append combines values in one cell. Save and reopen the enlarged table to edit.",
+      "Open Accounts in the Admin header to search, add, change roles, reset passwords and disable or enable accounts. New users default to Viewer.",
+      "You cannot disable yourself or change your own role. Changes appear in the system log.",
+      "Opens left list + right form; center 3D stays mounted.",
+      "Click “Exit admin” to return to view mode."
+    ]
+  },
+  "systemLog": {
+    "title": "System log",
+    "control": "Admin shortcut: Ctrl + Shift + F8 (Mac: ⌘ + Shift + F8)",
+    "points": [
+      "Sign in as an administrator and press the shortcut. Press Esc, Close, or the same shortcut to return.",
+      "Events are grouped by day in the selected time zone. The newest day opens first. Select a date or Expand all. Access shows the account, source IP and time of each successful sign-in.",
+      "Assets lists device changes, cabling and deletions. Import shows merges and replacements with inventory totals.",
+      "Monitoring records Zabbix sync outages and recoveries. Each continuous outage produces one failure event.",
+      "Select Open log walkthrough to practice in the log window. Combine categories and date ranges with account, IP, event or detail keywords. Select More for long details.",
+      "A + beside a date means more entries may be available for that day. Use Load older events or Search older to check up to 250 more records per search. Refresh retrieves the latest events."
+    ]
+  },
+  "adminLayout": {
+    "title": "Admin layout",
+    "control": "Left / center / right",
+    "points": [
+      "Left: tabs + lists + “+ New”.",
+      "Center: 3D select/drag.",
+      "Right: forms + selection path.",
+      "Header: undo/redo, export/import JSON."
+    ]
+  },
+  "rooms": {
+    "title": "Rooms tab",
+    "control": "Left “Rooms”",
+    "points": [
+      "List rooms; edit / delete.",
+      "“+ New” clears the form for create.",
+      "Fields: name, width / depth / height (m).",
+      "Click a row to switch the 3D room.",
+      "Delete cascades racks and devices (confirm)."
+    ]
+  },
+  "racks": {
+    "title": "Racks tab",
+    "control": "Left “Racks”",
+    "points": [
+      "Each rack lists its room, device count, free units and largest contiguous space.",
+      "Form: room, name, X/Y, height U, rotation."
+    ]
+  },
+  "devices": {
+    "title": "Devices tab",
+    "control": "Left “Devices” + right form",
+    "points": [
+      "Floor list: click to edit + 3D select.",
+      "“+ New” enters create mode.",
+      "Placement: in a rack or on the floor.",
+      "Rack: start U, model, name, Zabbix host IDs.",
+      "Floor: room, coordinates, rotation, optional stack.",
+      "Optional custom size overrides.",
+      "Pick Zabbix hosts keeps selections visible during search. Set the primary host, order the VMs, apply, then save the device.",
+      "Use Order in Operations to set shared inspection positions. Save the order or reset to location.",
+      "3D pick jumps here and loads the form."
+    ]
+  },
+  "elevation": {
+    "title": "Rack elevation",
+    "control": "Devices tab after rack filter",
+    "points": [
+      "Shows occupied vs empty U slots.",
+      "Click empty slot to prefill start U.",
+      "Drag to preview the target range. A 2U device at U2–U3 can move one unit to U3–U4. Overlapping devices may shift to make room. Release to save or use Undo to return."
+    ]
+  },
+  "models": {
+    "title": "Models & ports",
+    "control": "Left “Models”",
+    "points": [
+      "Type, height U, default dimensions.",
+      "Power in/out and network port counts.",
+      "Per group: face, rows, optional cols.",
+      "Drives 3D markers and cable exits."
+    ]
+  },
+  "zabbixAdmin": {
+    "title": "Zabbix tab",
+    "control": "Left “Zabbix”",
+    "points": [
+      "Practice with simulated groups, tags and sample IPs in Demo Lab before connecting. A configured API uses its own host directory.",
+      "Filter by group or tag. Both the directory and host picker accept a display name, original name, IP, DNS or ID.",
+      "Select by CSV matches hostid, host, name or ip locally. Only unique matches are retained. Refine the list before importing real hosts.",
+      "Bulk import previews exact matches. Other selected hosts go into new racks by device height. Review physical placement and confirm up to 100 hosts at once.",
+      "Diagnostics & metric keys checks read access and version. Override CPU, RAM and disk usage keys globally or leave blank for automatic detection.",
+      "Select a host and choose Rename under Host details. The shared local name is backed up with the inventory. The original remains visible and Zabbix stays unchanged. Use Reset or save a blank name to restore the original.",
+      "Open Zabbix API, enter the HTTPS URL and a read-only token, then test access. Verify and save applies the connection immediately. Server-managed credentials are read-only here.",
+      "Save the interval, timeout and batch size for the next sync.",
+      "Force sync / refresh host list.",
+      "Binding is usually done on the device form."
+    ]
+  },
+  "importExport": {
+    "title": "JSON export / import",
+    "control": "Admin header · Export / Import",
+    "points": [
+      "Admin exports in v3.0 include rooms, racks, floor and rack devices, models, contracts, notes, cables and snack poses.",
+      "Backups include reminder days, device order, guide edits, Zabbix bindings, sync options, pinned metrics, sources and custom tables.",
+      "Back up the destination before replacing. Review the counts of added, changed and removed entries. A v3.0 restore verifies the file and written data before committing. Merge keeps local settings. Legacy files lack settings and checksums.",
+      "Accounts, credentials, logs, bug reports, live caches and external models are excluded. Copy model files separately and check Zabbix host IDs when moving servers."
+    ]
+  },
+  "undo": {
+    "title": "Undo / redo",
+    "control": "Admin header ↩ / ↪",
+    "points": [
+      "Session-scoped (may clear on reload).",
+      "3D/slot drag and cabling steps can undo.",
+      "Errors surface in an alert."
+    ]
+  },
+  "drag3d": {
+    "title": "3D drag edit",
+    "control": "Devices in admin 3D",
+    "points": [
+      "Floor devices: drag to move.",
+      "Rack devices: vertical drag changes U.",
+      "Orbit pauses while dragging.",
+      "Pointer-up saves; undo supported.",
+      "Select Place and click the floor, rack top or device. Aim above equipment from either side. Hold still for half a second before releasing for a steadier landing. Flick to tip the bag.",
+      "Select Collect and click markers in succession. Press Esc or Collect to stop. A device installed over a bag removes it."
+    ]
+  },
+  "context": {
+    "title": "Selection path",
+    "control": "Right “Selected” card",
+    "points": [
+      "Path: Room › Rack (or floor) › Device › Model.",
+      "Click a step to edit that object.",
+      "Port counts summary underneath."
+    ]
+  }
+}

@@ -1,13 +1,14 @@
+import { commonText } from '../i18n/common';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
 import { useLanguage } from './LanguageContext';
 import { withDeadline } from '../lib/request';
 
 const errors = {
-  invalid: { zh: '帳號或密碼錯誤。', en: 'Invalid username or password.' },
-  offline: { zh: '暫時無法連線到登入服務，請稍後再試。', en: 'Sign-in service unavailable. Please try again.' },
-  expired: { zh: '登入已逾時，請重新登入。', en: 'Session expired. Please sign in again.' },
-  logout: { zh: '登出失敗，請再試一次。', en: 'Could not log out. Please try again.' },
+  invalid: commonText.pair('authContext.invalidUsernameOrPassword'),
+  offline: commonText.pair('authContext.signInServiceUnavailablePleaseTryAgain'),
+  expired: commonText.pair('authContext.sessionExpiredPleaseSignInAgain'),
+  logout: commonText.pair('authContext.couldNotLogOutPleaseTryAgain'),
 };
 
 async function session(response: Response): Promise<User | null> {

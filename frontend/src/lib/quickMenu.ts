@@ -1,3 +1,4 @@
+import { commonText } from '../i18n/common';
 import type { MouseEvent } from 'react';
 import { notify } from './feedback';
 import css from './quickMenu.module.css';
@@ -23,8 +24,8 @@ export function copyAction(zh: boolean, label: string, value: string): Action {
           if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
         }
       }
-      notify(zh ? '已複製' : 'Copied');
-    } catch { notify(zh ? '無法複製，請檢查剪貼簿權限' : 'Check clipboard permissions', '', true); }
+      notify(commonText(zh, 'quickMenu.copied'));
+    } catch { notify(commonText(zh, 'quickMenu.checkClipboardPermissions'), '', true); }
   } };
 }
 

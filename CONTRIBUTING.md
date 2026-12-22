@@ -88,3 +88,13 @@ retain original PNGs and their checkpoint manifest.
 The publication check uses an explicit list of allowed files and scans both the working tree and the Git index. For a new file, add only the path or narrow pattern required. Demo screenshots must come from a fresh, disconnected installation. Check every visible label and remove any personal metadata. After reviewing the image, update its SHA-256 entry in [the checker](scripts/check-public.mjs). Never add a general binary or screenshot exception.
 
 Review `git diff --cached` before publishing. The checker cannot establish that a screenshot, free-text note or previous commit is safe to disclose.
+
+## Localizing the interface
+
+Edit the same namespace in `frontend/src/i18n/zh-TW` and `frontend/src/i18n/en`. Use stable semantic keys and interpolate dynamic data with named placeholders. For example, call `monitoringText(language, 'contract.upcoming', { count: days })` and define both `contract.upcoming_one` and `contract.upcoming_other`. Pass user-entered names and monitoring data as values. Keep protocol keys, units and host IDs intact.
+
+Import the typed catalog from the feature that uses it. Each feature ships with both languages, so switching languages needs no translation request. Keep initial dashboard actions in `adminShell` and editor-only labels in `admin` or `zabbix`. Use the shared numeric and timestamp formatters for display. The `app_language` preference still stores `zh` or `en`.
+
+The handbook stores structured articles separately from UI labels. Its IDs are also used for saved administrator edits and must stay stable. Keep access rules and navigation targets in TypeScript.
+
+Run `npm run check:i18n --prefix frontend`, the frontend build and the test suite before submitting. The operator browser test also covers live language changes in the admin editor, help, reload and log shortcuts.

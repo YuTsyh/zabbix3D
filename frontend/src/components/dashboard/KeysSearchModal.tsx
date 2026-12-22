@@ -1,3 +1,5 @@
+import type { CommonTranslator } from '../../context/LanguageContext';
+import { monitoringText } from '../../i18n/monitoring';
 import MetricHistory from './MetricHistory';
 import { useState } from 'react';
 import { OrderDialog } from '../OrderDialog';
@@ -9,7 +11,7 @@ export interface KeysSearchModalProps {
   selectedDevice: DeviceData;
   initialKey?: string;
   language: 'en' | 'zh';
-  t: (key: string) => string;
+  t: CommonTranslator;
   keysSearchQuery: string;
   setKeysSearchQuery: (q: string) => void;
   pinnedKeys: string[];
@@ -44,35 +46,35 @@ export default function KeysSearchModal({
   return <OrderDialog title={t('zabbixStatusKeyValuePairs')} close={onClose} wide>
     <p>{selectedDevice.name}{host && host !== selectedDevice.name && ' · ' + host}</p>
     {pinError && <p role="alert">{pinError}</p>}
-    <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={zh ? '搜尋監控項目' : 'Search metrics'}
-      placeholder={zh ? '搜尋名稱、Key 或數值' : 'Search name, key or value'}
+    <input data-tour="metric-search" type="search" autoFocus={!initialKey && !window.matchMedia?.('(pointer: coarse)')?.matches} value={keysSearchQuery} aria-label={monitoringText(zh, 'keysSearchModal.searchMetrics')}
+      placeholder={monitoringText(zh, 'keysSearchModal.searchNameKeyOrValue')}
       onChange={event => { setKeysSearchQuery(event.target.value); setLimit(50); }} />
     <header>
       <p role="status">{results.length} / {items.length}
-        {!!skipped && (zh ? ' · 同步時略過 ' : ' · Skipped at sync ') + skipped}
+        {!!skipped && (monitoringText(zh, 'keysSearchModal.skippedAtSync')) + skipped}
       </p>
       <button type="button" data-tour="metric-only" aria-pressed={pinnedOnly} onClick={() => setPinnedOnly(!pinnedOnly)}>
-        {pinnedOnly ? '★ ' : '☆ '}{zh ? '只看釘選' : 'Pinned only'}
+        {pinnedOnly ? '★ ' : '☆ '}{monitoringText(zh, 'keysSearchModal.pinnedOnly')}
       </button>
     </header>
     {history && <MetricHistory key={JSON.stringify([selectedDevice.id, history.key])} zh={zh} device={selectedDevice.id}
       item={history} close={() => setHistoryKey('')} />}
-    {!results.length && <p>{zh ? '沒有符合的監控項目' : 'No matching items'}</p>}
+    {!results.length && <p>{monitoringText(zh, 'keysSearchModal.noMatchingItems')}</p>}
     <ul className={css.list}>
       {results.slice(0, limit).map(item => {
         const pinned = pinnedKeys.includes(item.key);
         return <li key={item.key}>
-          <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(zh ? '釘選 ' : 'Pin ') + (item.name || item.key)}
+          <button type="button" data-tour="metric-star" aria-pressed={pinned} aria-label={(monitoringText(zh, 'deviceVMList.pin')) + (item.name || item.key)}
             onClick={() => togglePinKey(item.key)}>{pinned ? '★' : '☆'}</button>
           <span>{item.name}<small>{item.key}</small></span>
           {item.numeric ? <button type="button" className={css.value} aria-pressed={historyKey === item.key}
-            aria-label={(zh ? '歷史趨勢 ' : 'History ') + item.name}
+            aria-label={(monitoringText(zh, 'keysSearchModal.history')) + item.name}
             onClick={() => setHistoryKey(historyKey === item.key ? '' : item.key)}>
             {formatMetricDisplay(item.value, item.units)} ↗</button> : <b className={css.value}>{formatMetricDisplay(item.value, item.units)}</b>}
         </li>;
       })}
       {results.length > limit && <li><button type="button" onClick={() => setLimit(limit + 50)}>
-        {zh ? '顯示更多' : 'Show more'} · +{results.length - limit}
+        {monitoringText(zh, 'keysSearchModal.showMore')} · +{results.length - limit}
       </button></li>}
     </ul>
   </OrderDialog>;

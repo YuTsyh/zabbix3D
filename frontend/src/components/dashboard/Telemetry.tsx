@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import {zoneLabel} from '../../lib/displayTime';
 import { ZabbixWeb, eventLink } from './viewLinks';
 import { useContext, useState } from 'react';
@@ -8,17 +9,17 @@ import css from './Telemetry.module.css';
 export type Metrics = Partial<NonNullable<DeviceData['metrics']>>;
 type Alarm = NonNullable<Metrics['problems']>[number];
 const severityNames = [
-  ['未分類', 'Unclassified'], ['資訊', 'Info'], ['警告', 'Warning'],
-  ['中度', 'Average'], ['嚴重', 'High'], ['災難', 'Disaster'],
+  monitoringText.tuple('telemetry.unclassified'), monitoringText.tuple('telemetry.info'), monitoringText.tuple('telemetry.warning'),
+  monitoringText.tuple('telemetry.average'), monitoringText.tuple('telemetry.high'), monitoringText.tuple('telemetry.disaster'),
 ];
 
 export { Usage } from './Usage';
 
 function elapsed(clock: number, zh: boolean) {
   const minutes = Math.max(0, Math.floor((Date.now() / 1000 - clock) / 60));
-  if (minutes < 60) return minutes + (zh ? ' 分' : 'm');
-  if (minutes < 1440) return Math.floor(minutes / 60) + (zh ? ' 小時' : 'h');
-  return Math.floor(minutes / 1440) + (zh ? ' 天' : 'd');
+  if (minutes < 60) return minutes + (monitoringText(zh, 'telemetry.m'));
+  if (minutes < 1440) return Math.floor(minutes / 60) + (monitoringText(zh, 'telemetry.h'));
+  return Math.floor(minutes / 1440) + (monitoringText(zh, 'telemetry.d'));
 }
 
 export function AlarmList({ problems, zh, vms, onOpen, preview }: {
@@ -42,12 +43,15 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
     ? (groups.critical.length ? 'critical' : groups.warning.length ? 'warning' : 'info')
     : groups[filter].length ? filter : 'alerts';
   const entries = groups[active].sort((a, b) => b.severity - a.severity || b.clock - a.clock);
-  const labels = zh ? { critical: '嚴重', warning: '警告', info: '資訊' }
-    : { critical: 'Critical', warning: 'Warning', info: 'Info' };
+  const labels = {
+    critical: monitoringText(zh, 'telemetry.critical'),
+    warning: monitoringText(zh, 'telemetry.warning'),
+    info: monitoringText(zh, 'telemetry.info'),
+  };
   return <section className={css.alarms}>
     {(problems.length > 1 || groups.info.length > 0 || preview) && <>
     <div className={css.line}>
-      <strong>{zh ? '告警' : 'Alerts'} · {groups.alerts.length}</strong>
+      <strong>{monitoringText(zh, 'telemetry.alerts')} · {groups.alerts.length}</strong>
       {(['critical', 'warning', 'info'] as const).map(key => !!groups[key].length &&
         <button key={key} type="button" data-level={key} aria-pressed={active === key}
           onClick={() => { setFilter(active === key ? 'alerts' : key); setLimit(2); }}>
@@ -58,7 +62,7 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
       {(['pending', 'ack', 'muted', 'maintenance'] as const).map((key,i) => !!groups[key].length &&
         <button key={key} type="button" aria-pressed={active === key}
           onClick={() => { setFilter(active === key ? 'alerts' : key); setLimit(2); }}>
-          {(zh ? ['待處理', '已確認', '已抑制', '維護中'] : ['Pending', 'Acknowledged', 'Suppressed', 'Maintenance'])[i]} {groups[key].length}
+          {([monitoringText(zh, 'telemetry.pending'), monitoringText(zh, 'telemetry.acknowledged'), monitoringText(zh, 'telemetry.suppressed'), monitoringText(zh, 'telemetry.maintenance')])[i]} {groups[key].length}
         </button>)}
     </div>}
     </>}
@@ -75,9 +79,9 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
           </time>}
         </div>
         <div>{p.name} {href && <a className={css.link} href={href} rel="noreferrer" target="_blank">Zabbix ↗</a>}</div>
-        {p.acknowledged && <small>{zh ? '已確認 ' : 'Acknowledged '}</small>}
-        {p.maintenance && <small>{zh ? '主機維護中 ' : 'Host in maintenance '}</small>}
-        {p.suppressed && <small>{zh ? '已抑制' : 'Suppressed'}</small>}
+        {p.acknowledged && <small>{monitoringText(zh, 'telemetry.acknowledged2')}</small>}
+        {p.maintenance && <small>{monitoringText(zh, 'telemetry.hostInMaintenance')}</small>}
+        {p.suppressed && <small>{monitoringText(zh, 'telemetry.suppressed')}</small>}
         {jump ? <button className={css.link} type="button" onClick={() => onOpen(p._hostId!)}>
           {host} ↘
         </button> : host && <small>{host}</small>}
@@ -85,8 +89,8 @@ export function AlarmList({ problems, zh, vms, onOpen, preview }: {
     })}
     {entries.length > 2 && <button type="button" className={css.link}
       onClick={() => setLimit(limit < entries.length ? limit + 10 : 2)}>
-      {limit < entries.length ? (zh ? '顯示更多' : 'Show more') + ' · +' + (entries.length - limit)
-        : zh ? '收合' : 'Show less'}
+      {limit < entries.length ? (monitoringText(zh, 'keysSearchModal.showMore')) + ' · +' + (entries.length - limit)
+        : monitoringText(zh, 'telemetry.showLess')}
     </button>}
   </section>;
 }

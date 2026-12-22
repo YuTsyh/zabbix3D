@@ -1,3 +1,5 @@
+import { localTimestamp } from '../i18n/format';
+import { dashboardText } from '../i18n/dashboard';
 /** Load / Zabbix sync banners for DashboardView */
 
 export function LoadErrorBanner(props: {
@@ -29,11 +31,11 @@ export function LoadErrorBanner(props: {
       <span>{message}</span>
       <span style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn-cyber" onClick={onRetry}>
-          {language === 'zh' ? '重試' : 'Retry'}
+          {dashboardText(language, 'dashboardBanners.retry')}
         </button>
         {isAdmin && (
           <button type="button" className="btn-cyber" onClick={onLoadDemo}>
-            {language === 'zh' ? '載入示範機房' : 'Load demo room'}
+            {dashboardText(language, 'dashboardBanners.loadDemoRoom')}
           </button>
         )}
       </span>
@@ -81,12 +83,10 @@ export function ZabbixSyncBanner(props: {
     >
       <span>
         {lastError === 'unavailable'
-          ? (language === 'zh' ? '無法確認同步狀態' : 'Sync status unavailable')
-          : language === 'zh' ? 'Zabbix 同步失敗，保留上次取得的資料。' : 'Zabbix sync failed. Showing the last available data.'}
+          ? (dashboardText(language, 'dashboardBanners.syncStatusUnavailable'))
+          : dashboardText(language, 'dashboardBanners.zabbixSyncFailedShowingTheLastAvailable')}
         {lastSuccessAt
-          ? language === 'zh'
-            ? `（上次成功時間：${new Date(lastSuccessAt).toLocaleString()}）`
-            : ` (last success: ${new Date(lastSuccessAt).toLocaleString()})`
+          ? dashboardText(language, 'dashboardBanners.lastSuccess', { lastSuccessAt: localTimestamp(language, lastSuccessAt, true) })
           : ''}
       </span>
       {isAdmin && (

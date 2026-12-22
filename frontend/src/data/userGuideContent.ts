@@ -1,3 +1,4 @@
+import { guideText } from '../i18n/guide';
 /** Default operator guide — points are the source of truth for detailed steps. */
 
 export type GuideMode = 'view' | 'edit';
@@ -79,7 +80,7 @@ export async function fetchGuideOverrides(): Promise<GuideOverridesMap | null> {
   }
 }
 
-export async function putGuideOverrides(map: GuideOverridesMap): Promise<GuideApiResult> {
+export async function putGuideOverrides(map: GuideOverridesMap, language = 'zh'): Promise<GuideApiResult> {
   try {
     const res = await fetch('/api/guide/overrides', {
       method: 'PUT',
@@ -92,17 +93,17 @@ export async function putGuideOverrides(map: GuideOverridesMap): Promise<GuideAp
       return { ok: true, overrides: data.overrides };
     }
     const data = await res.json().catch(() => ({}));
-    let error = data.error || res.statusText || 'Save failed';
+    let error = data.error || res.statusText || guideText(language, 'save.failed');
     if (res.status === 404) {
-      error = 'API 不存在 (404)：請重新建置並重啟 backend（需含 /api/guide）';
+      error = guideText(language, 'save.missing');
     } else if (res.status === 401) {
-      error = '未登入或工作階段過期，請重新登入';
+      error = guideText(language, 'save.signIn');
     } else if (res.status === 403) {
-      error = '需要 ADMIN 角色';
+      error = guideText(language, 'save.denied');
     }
     return { ok: false, status: res.status, error };
   } catch (e: any) {
-    return { ok: false, status: 0, error: e?.message || 'Network error' };
+    return { ok: false, status: 0, error: e?.message || guideText(language, 'save.network') };
   }
 }
 

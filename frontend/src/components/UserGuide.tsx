@@ -1,3 +1,6 @@
+import { localTimestamp } from '../i18n/format';
+import { commonText } from '../i18n/common';
+import { guideText } from '../i18n/guide';
 import { confirmAction } from '../lib/feedback';
 import { usePanelDialog } from './usePanelDialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -42,19 +45,19 @@ interface UserGuideProps {
 }
 
 const STATUS_LABELS: Record<string, { zh: string; en: string }> = {
-  open: { zh: '待處理', en: 'Open' },
-  in_progress: { zh: '處理中', en: 'In progress' },
-  resolved: { zh: '已解決', en: 'Resolved' },
-  closed: { zh: '已關閉', en: 'Closed' },
+  open: guideText.pair('userGuide.open'),
+  in_progress: guideText.pair('userGuide.inProgress'),
+  resolved: guideText.pair('userGuide.resolved'),
+  closed: guideText.pair('userGuide.closed'),
 };
 
 const AREA_LABELS: Record<string, { zh: string; en: string }> = {
-  general: { zh: '一般', en: 'General' },
-  view: { zh: '一般模式', en: 'View mode' },
-  edit: { zh: '編輯模式', en: 'Edit mode' },
-  '3d': { zh: '3D 場景', en: '3D scene' },
+  general: guideText.pair('userGuide.general'),
+  view: guideText.pair('userGuide.viewMode'),
+  edit: guideText.pair('userGuide.editMode'),
+  '3d': guideText.pair('userGuide.3dScene'),
   zabbix: { zh: 'Zabbix', en: 'Zabbix' },
-  other: { zh: '其他', en: 'Other' },
+  other: guideText.pair('userGuide.other'),
 };
 
 export default function UserGuide({
@@ -176,7 +179,7 @@ export default function UserGuide({
       },
     };
     setSaving(true);
-    const result = await putGuideOverrides(next);
+    const result = await putGuideOverrides(next, language);
     setSaving(false);
     if (!result.ok) {
       setStatusMsg(result.error);
@@ -184,13 +187,13 @@ export default function UserGuide({
     }
     setOverrides(next);
     setEditing(false);
-    setStatusMsg(language === 'zh' ? '已寫入資料庫' : 'Saved to database');
+    setStatusMsg(guideText(language, 'userGuide.savedToDatabase'));
   };
 
   const submitBug = async () => {
     const title = bugTitle.trim();
     if (!title) {
-      setStatusMsg(language === 'zh' ? '請填寫標題' : 'Title is required');
+      setStatusMsg(guideText(language, 'userGuide.titleIsRequired'));
       return;
     }
     setSaving(true);
@@ -207,14 +210,14 @@ export default function UserGuide({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setStatusMsg(data.error || (language === 'zh' ? '送出失敗' : 'Submit failed'));
+        setStatusMsg(data.error || (guideText(language, 'userGuide.submitFailed')));
         setSaving(false);
         return;
       }
       setBugTitle('');
       setBugDesc('');
       setBugArea('general');
-      setStatusMsg(language === 'zh' ? 'Bug 已記錄' : 'Bug recorded');
+      setStatusMsg(guideText(language, 'userGuide.bugRecorded'));
       await loadBugs();
     } catch (e: any) {
       setStatusMsg(e?.message || 'Network error');
@@ -237,7 +240,7 @@ export default function UserGuide({
         const data = await res.json().catch(() => ({}));
         setStatusMsg(data.error || 'Update failed');
       } else {
-        setStatusMsg(language === 'zh' ? '狀態已更新' : 'Status updated');
+        setStatusMsg(guideText(language, 'userGuide.statusUpdated'));
         await loadBugs();
       }
     } catch (e: any) {
@@ -250,8 +253,8 @@ export default function UserGuide({
   const deleteBug = async (id: string) => {
     if (!canEdit) return;
     const zh = language === 'zh';
-    if (!await confirmAction(zh ? '刪除問題回報？' : 'Delete this bug report?',
-      selectedBug?.title ?? '', zh ? '刪除回報' : 'Delete report')) return;
+    if (!await confirmAction(guideText(zh, 'userGuide.deleteThisBugReport'),
+      selectedBug?.title ?? '', guideText(zh, 'userGuide.deleteReport'))) return;
     setSaving(true);
     try {
       const res = await fetch(`/api/guide/bugs/${id}`, {
@@ -263,7 +266,7 @@ export default function UserGuide({
         setStatusMsg(data.error || 'Delete failed');
       } else {
         if (selectedBugId === id) setSelectedBugId(null);
-        setStatusMsg(language === 'zh' ? '已刪除' : 'Deleted');
+        setStatusMsg(guideText(language, 'userGuide.deleted'));
         await loadBugs();
       }
     } catch (e: any) {
@@ -283,47 +286,47 @@ export default function UserGuide({
   const selectedBug = bugs.find((b) => b.id === selectedBugId) || null;
 
   const statusLabel = (s: string) =>
-    (STATUS_LABELS[s] || { zh: s, en: s })[language === 'zh' ? 'zh' : 'en'];
+    (STATUS_LABELS[s] || { zh: s, en: s })[language];
   const areaLabel = (a: string) =>
-    (AREA_LABELS[a] || { zh: a, en: a })[language === 'zh' ? 'zh' : 'en'];
+    (AREA_LABELS[a] || { zh: a, en: a })[language];
 
   return (
-    <dialog data-fullscreen="" ref={dialog} className={styles.overlay} aria-label={language === 'zh' ? '使用說明' : 'Help guide'}
+    <dialog data-fullscreen="" ref={dialog} className={styles.overlay} aria-label={guideText(language, 'userGuide.helpGuide')}
       onCancel={onCancel}>
       <div data-panel-sheet="" className={styles.modal}>
         <header className={styles.header}>
           <div>
             <h2 className={styles.title}>
-              {language === 'zh' ? '使用說明' : 'Help guide'}
+              {guideText(language, 'userGuide.helpGuide')}
             </h2>
-            {isGuide && loading && <p className={styles.subtitle}>{language === 'zh' ? '載入中…' : 'Loading…'}</p>}
+            {isGuide && loading && <p className={styles.subtitle}>{guideText(language, 'userGuide.loading')}</p>}
           </div>
           <div className={styles.headerActions}>
             {canEdit && isGuide && !editing && (
               <button type="button" className={styles.secondaryBtn} onClick={startEdit} disabled={saving || loading || guideError}>
-                <EditIcon size={12} /> {language === 'zh' ? '編輯此頁' : 'Edit page'}
+                <EditIcon size={12} /> {guideText(language, 'userGuide.editPage')}
               </button>
             )}
             {canEdit && isGuide && editing && (
               <>
                 <button type="button" className={styles.primaryBtn} onClick={() => void saveEdit()} disabled={saving}>
                   {saving
-                    ? (language === 'zh' ? '儲存中…' : 'Saving…')
-                    : (language === 'zh' ? '儲存給所有人' : 'Save for everyone')}
+                    ? (guideText(language, 'userGuide.saving'))
+                    : (guideText(language, 'userGuide.saveForEveryone'))}
                 </button>
                 <button type="button" className={styles.secondaryBtn} onClick={cancelEdit} disabled={saving}>
-                  {language === 'zh' ? '取消' : 'Cancel'}
+                  {commonText(language, 'cancel')}
                 </button>
               </>
             )}
             <a className={styles.repository} href="https://github.com/YuTsyh/zabbix3D"
               target="_blank" rel="noopener noreferrer"
-              aria-label={language === 'zh' ? 'GitHub 原始碼（另開分頁）' : 'GitHub source code (opens in a new tab)'}>
+              aria-label={guideText(language, 'userGuide.githubSourceCodeOpensInANew')}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.11.81-.25.81-.57v-2.2c-3.29.72-3.99-1.4-3.99-1.4-.53-1.37-1.31-1.73-1.31-1.73-1.07-.74.08-.72.08-.72 1.18.08 1.8 1.22 1.8 1.22 1.05 1.81 2.75 1.29 3.43.99.11-.76.41-1.28.75-1.57-2.62-.3-5.38-1.31-5.38-5.84 0-1.29.46-2.35 1.22-3.17-.12-.3-.53-1.5.12-3.13 0 0 .99-.32 3.25 1.21a11.3 11.3 0 0 1 5.91 0c2.26-1.53 3.25-1.21 3.25-1.21.65 1.63.24 2.83.12 3.13.76.82 1.22 1.88 1.22 3.17 0 4.54-2.76 5.54-5.39 5.83.42.37.8 1.09.8 2.2v3.22c0 .32.21.69.82.57A11.8 11.8 0 0 0 12 .5Z" />
               </svg>
             </a>
-            <button type="button" className={styles.closeBtn} onClick={dismiss} aria-label={language === 'zh' ? '關閉說明' : 'Close guide'}>
+            <button type="button" className={styles.closeBtn} onClick={dismiss} aria-label={guideText(language, 'userGuide.closeGuide')}>
               <CloseIcon size={16} />
             </button>
           </div>
@@ -331,17 +334,17 @@ export default function UserGuide({
 
         {guideError && isGuide && (
           <div role="alert" className={styles.headerActions}>
-            {language === 'zh' ? '無法讀取最新說明，暫停編輯。' : 'Could not load the latest guide. Editing paused.'}
+            {guideText(language, 'userGuide.couldNotLoadTheLatestGuideEditing')}
             <button type="button" className={styles.secondaryBtn} disabled={loading} onClick={() => setRetry(n => n + 1)}>
-              {language === 'zh' ? '重試' : 'Retry'}
+              {guideText(language, 'userGuide.retry')}
             </button>
           </div>
         )}
         <div className={styles.modeTabs}>
           {([
-            ['view', '一般模式', 'View mode'],
-            ['edit', '編輯模式（管理）', 'Edit mode (Admin)'],
-            ['bugs', '問題回報', 'Bug reports'],
+            ['view', ...guideText.tuple('userGuide.viewMode')],
+            ['edit', ...guideText.tuple('userGuide.editModeAdmin')],
+            ['bugs', ...guideText.tuple('userGuide.bugReports')],
           ] as const).map(([tab, zh, en]) => (
             <button type="button" key={tab} data-guide-tab={tab} aria-pressed={topTab === tab}
               className={`${styles.modeTab} ${topTab === tab ? styles.modeTabActive : ''}`}
@@ -383,7 +386,7 @@ export default function UserGuide({
                     <div className={styles.detailIconLarge} aria-hidden>{active.glyph}</div>
                     <h3 className={styles.detailTitle}>{title}</h3>
                     <div className={styles.controlChip}>
-                      {language === 'zh' ? '操作位置' : 'Where'}: {control}
+                      {guideText(language, 'userGuide.where')}: {control}
                     </div>
                     <ul className={styles.pointsList}>
                       {(points || []).map((p, i) => (
@@ -393,12 +396,12 @@ export default function UserGuide({
                     {canEdit && active.id === 'systemLog' && (
                       <button type="button" className={styles.primaryBtn}
                         onClick={() => window.dispatchEvent(new Event('guide:open-system-log'))}>
-                        {language === 'zh' ? '開啟日誌導覽' : 'Open log walkthrough'}
+                        {guideText(language, 'userGuide.openLogWalkthrough')}
                       </button>
                     )}
                     {onStartSpotlightTour && active.id === 'overview' && <button type="button" data-tour="tour-replay"
                       className={styles.primaryBtn} onClick={() => onStartSpotlightTour('overview', true)}>
-                      {language === 'zh' ? '重播入門教學' : 'Replay introduction'}
+                      {guideText(language, 'userGuide.replayIntroduction')}
                     </button>}
                     {onStartSpotlightTour && hasSpotlightTour(active.id) && (
                       <div style={{ marginTop: 14 }}>
@@ -409,22 +412,21 @@ export default function UserGuide({
                           disabled={(tourNeedsAdmin(active.id) && !canEdit) || (active.id === 'cable3d' && !!cableNotice)}
                           title={
                             tourNeedsAdmin(active.id) && !canEdit
-                              ? (language === 'zh' ? '需管理員帳號' : 'Admin account required')
+                              ? (guideText(language, 'userGuide.adminAccountRequired'))
                               : undefined
                           }
                         >
-                          {active.id === 'nav3d' ? (language === 'zh' ? '開始實際操作' : 'Practice in 3D') : language === 'zh' ? '在畫面中顯示' : 'Show on screen'}
+                          {active.id === 'nav3d' ? (guideText(language, 'userGuide.practiceIn3d')) : guideText(language, 'userGuide.showOnScreen')}
                         </button>
                         <p style={{ margin: '8px 0 0', fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                          {active.id === 'nav3d' ? (language === 'zh' ? '在目前機房練習三種手勢，按 Esc 還原視角。' : 'Practice three gestures in this room. Esc restores your view.')
+                          {active.id === 'nav3d' ? (guideText(language, 'userGuide.practiceThreeGesturesInThisRoomEsc'))
                             : active.id === 'cable3d'
-                            ? cableNotice || (language === 'zh' ? '用一條實際接線示範如何選取孔位、辨識兩端與解除固定。'
-                              : 'Use a real connection to locate a port, trace both ends and unpin the cable.')
-                            : language === 'zh' ? '點亮框或「下一步」跟著示範，按 Esc 結束。導覽不會修改資料。' : 'Click the highlight or Next to follow along. Esc exits. No data is changed.'}
+                            ? cableNotice || (guideText(language, 'userGuide.useARealConnectionToLocateA'))
+                            : guideText(language, 'userGuide.clickTheHighlightOrNextToFollow')}
                           {active.id === 'cable3d' && retryCables && <button type="button" className={styles.secondaryBtn}
-                            onClick={retryCables}>{language === 'zh' ? '重新載入接線' : 'Retry connections'}</button>}
+                            onClick={retryCables}>{guideText(language, 'userGuide.retryConnections')}</button>}
                           {tourNeedsAdmin(active.id)
-                            ? (language === 'zh' ? '（需 admin）' : ' (admin)')
+                            ? (guideText(language, 'userGuide.admin'))
                             : ''}
                         </p>
                       </div>
@@ -433,7 +435,7 @@ export default function UserGuide({
                 ) : (
                   <div className={styles.editForm}>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '標題（中）' : 'Title (zh)'}
+                      {guideText(language, 'userGuide.titleZh')}
                       <input
                         className={styles.editInput}
                         value={draft.titleZh || ''}
@@ -441,7 +443,7 @@ export default function UserGuide({
                       />
                     </label>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '標題（英）' : 'Title (en)'}
+                      {guideText(language, 'userGuide.titleEn')}
                       <input
                         className={styles.editInput}
                         value={draft.titleEn || ''}
@@ -449,7 +451,7 @@ export default function UserGuide({
                       />
                     </label>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '操作位置（中）' : 'Where (zh)'}
+                      {guideText(language, 'userGuide.whereZh')}
                       <input
                         className={styles.editInput}
                         value={draft.controlZh || ''}
@@ -457,7 +459,7 @@ export default function UserGuide({
                       />
                     </label>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '操作位置（英）' : 'Where (en)'}
+                      {guideText(language, 'userGuide.whereEn')}
                       <input
                         className={styles.editInput}
                         value={draft.controlEn || ''}
@@ -465,7 +467,7 @@ export default function UserGuide({
                       />
                     </label>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '分點說明（中，一行一點）' : 'Bullets (zh, one per line)'}
+                      {guideText(language, 'userGuide.bulletsZhOnePerLine')}
                       <textarea
                         className={styles.editTextarea}
                         rows={10}
@@ -476,7 +478,7 @@ export default function UserGuide({
                       />
                     </label>
                     <label className={styles.editLabel}>
-                      {language === 'zh' ? '分點說明（英，一行一點）' : 'Bullets (en, one per line)'}
+                      {guideText(language, 'userGuide.bulletsEnOnePerLine')}
                       <textarea
                         className={styles.editTextarea}
                         rows={10}
@@ -496,7 +498,7 @@ export default function UserGuide({
             <div className={styles.bugListPane}>
               <div className={styles.bugListHeader}>
                 <span>
-                  {language === 'zh' ? '紀錄列表' : 'Reports'}
+                  {guideText(language, 'userGuide.reports')}
                   {bugsLoading ? '…' : bugsError ? '' : ` (${bugs.length})`}
                 </span>
                 <button
@@ -505,18 +507,18 @@ export default function UserGuide({
                   onClick={() => void loadBugs()}
                   disabled={bugsLoading}
                 >
-                  {language === 'zh' ? '重新整理' : 'Refresh'}
+                  {guideText(language, 'userGuide.refresh')}
                 </button>
               </div>
               <div className={styles.bugListScroll}>
                 {bugsError && !bugsLoading && (
                   <div role="alert" className={styles.bugEmpty}>
-                    {language === 'zh' ? '無法更新回報，請重新整理。' : 'Could not update reports. Try Refresh.'}
+                    {guideText(language, 'userGuide.couldNotUpdateReportsTryRefresh')}
                   </div>
                 )}
                 {bugs.length === 0 && !bugsLoading && !bugsError && (
                   <div className={styles.bugEmpty}>
-                    {language === 'zh' ? '尚無回報' : 'No bug reports yet'}
+                    {guideText(language, 'userGuide.noBugReportsYet')}
                   </div>
                 )}
                 {bugs.map((b) => (
@@ -541,19 +543,19 @@ export default function UserGuide({
             <div className={styles.bugDetailPane}>
               <section className={styles.bugFormSection}>
                 <h3 className={styles.detailTitle}>
-                  {language === 'zh' ? '新增 Bug' : 'New bug'}
+                  {guideText(language, 'userGuide.newBug')}
                 </h3>
                 <label className={styles.editLabel}>
-                  {language === 'zh' ? '標題' : 'Title'}
+                  {guideText(language, 'userGuide.title')}
                   <input
                     className={styles.editInput}
                     value={bugTitle}
                     onChange={(e) => setBugTitle(e.target.value)}
-                    placeholder={language === 'zh' ? '簡短描述問題' : 'Short summary'}
+                    placeholder={guideText(language, 'userGuide.shortSummary')}
                   />
                 </label>
                 <label className={styles.editLabel}>
-                  {language === 'zh' ? '分類' : 'Area'}
+                  {guideText(language, 'userGuide.area')}
                   <select
                     className={styles.editInput}
                     value={bugArea}
@@ -567,16 +569,14 @@ export default function UserGuide({
                   </select>
                 </label>
                 <label className={styles.editLabel}>
-                  {language === 'zh' ? '詳細說明' : 'Description'}
+                  {guideText(language, 'userGuide.description')}
                   <textarea
                     className={styles.editTextarea}
                     rows={4}
                     value={bugDesc}
                     onChange={(e) => setBugDesc(e.target.value)}
                     placeholder={
-                      language === 'zh'
-                        ? '重現步驟、預期結果、實際結果…'
-                        : 'Steps to reproduce, expected vs actual…'
+                      guideText(language, 'userGuide.stepsToReproduceExpectedVsActual')
                     }
                   />
                 </label>
@@ -587,7 +587,7 @@ export default function UserGuide({
                   disabled={saving}
                   style={{ alignSelf: 'flex-start' }}
                 >
-                  {language === 'zh' ? '送出紀錄' : 'Submit'}
+                  {guideText(language, 'userGuide.submit')}
                 </button>
               </section>
 
@@ -595,26 +595,26 @@ export default function UserGuide({
                 <section className={styles.bugSelectedSection}>
                   <h3 className={styles.detailTitle}>{selectedBug.title}</h3>
                   <div className={styles.bugMetaGrid}>
-                    <span>{language === 'zh' ? '狀態' : 'Status'}</span>
+                    <span>{guideText(language, 'userGuide.status')}</span>
                     <span className={`${styles.bugStatus} ${styles[`bugStatus_${selectedBug.status}`] || ''}`}>
                       {statusLabel(selectedBug.status)}
                     </span>
-                    <span>{language === 'zh' ? '分類' : 'Area'}</span>
+                    <span>{guideText(language, 'userGuide.area')}</span>
                     <span>{areaLabel(selectedBug.area)}</span>
-                    <span>{language === 'zh' ? '回報者' : 'By'}</span>
+                    <span>{guideText(language, 'userGuide.by')}</span>
                     <span>{selectedBug.createdBy || '—'}</span>
-                    <span>{language === 'zh' ? '時間' : 'When'}</span>
+                    <span>{guideText(language, 'userGuide.when')}</span>
                     <span className={styles.bugTime}>
-                      {new Date(selectedBug.createdAt).toLocaleString()}
+                      {localTimestamp(language, selectedBug.createdAt, true)}
                     </span>
                   </div>
                   <p className={styles.bugDescription}>
-                    {selectedBug.description || (language === 'zh' ? '（無詳細說明）' : '(No description)')}
+                    {selectedBug.description || (guideText(language, 'userGuide.noDescription'))}
                   </p>
                   {canEdit && (
                     <div className={styles.bugAdminActions}>
                       <label className={styles.editLabel} style={{ flex: 1, margin: 0 }}>
-                        {language === 'zh' ? '變更狀態' : 'Set status'}
+                        {guideText(language, 'userGuide.setStatus')}
                         <select
                           className={styles.editInput}
                           value={selectedBug.status}
@@ -632,7 +632,7 @@ export default function UserGuide({
                         onClick={() => void deleteBug(selectedBug.id)}
                         disabled={saving}
                       >
-                        {language === 'zh' ? '刪除' : 'Delete'}
+                        {guideText(language, 'userGuide.delete')}
                       </button>
                     </div>
                   )}
@@ -646,20 +646,12 @@ export default function UserGuide({
           <span role="status" className={styles.footerStatus}>{statusMsg || ''}</span>
           {canEdit && isGuide && (
             <span className={styles.footerHint}>
-              {language === 'zh'
-                ? '管理員：右上「編輯此頁」→ 改完按「儲存給所有人」'
-                : 'Admin: “Edit page” (top-right) → “Save to DB”'}
+              {guideText(language, 'userGuide.adminEditPageTopRightSaveTo')}
             </span>
           )}
           {topTab === 'bugs' && (
             <span className={styles.footerHint}>
-              {language === 'zh'
-                ? canEdit
-                  ? '所有登入者可新增；Admin 可改狀態／刪除'
-                  : '登入後可新增問題回報'
-                : canEdit
-                  ? 'Anyone signed in can file; Admin can update status / delete'
-                  : 'Sign in to file a bug report'}
+              {canEdit ? guideText(language, 'userGuide.anyoneSignedInCanFileAdminCan') : guideText(language, 'userGuide.signInToFileABugReport')}
             </span>
           )}
         </footer>

@@ -1,3 +1,4 @@
+import { cablingText } from '../i18n/cabling';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Edge } from '../lib/connectionGraph';
 import type { Operations } from '../lib/operations';
@@ -167,10 +168,10 @@ export function WireMap(props: Props) {
   const [hover, setHover] = useState('');
   const warnings = useMemo(() => new Map(inventory?.filter(r =>
     r.status === 'CRITICAL' || r.status === 'WARNING').map(r => [r.id, r.status])), [inventory]);
-  const describe = (edge: Edge) => edge.kind === 'network' ? t('網路互連','Network peer')
-    : edge.kind === 'feed' ? t('供電來源','Power source') : t('受電設備','Powered device');
+  const describe = (edge: Edge) => edge.kind === 'network' ? t(...cablingText.tuple('wireMap.networkPeer'))
+    : edge.kind === 'feed' ? t(...cablingText.tuple('wireMap.powerSource')) : t(...cablingText.tuple('wireMap.poweredDevice'));
   const ports = (edge: Edge, direct = true) => {
-    const local = (direct ? t('本機 ','Local ') : '') + edge.local;
+    const local = (direct ? t(...cablingText.tuple('wireMap.local')) : '') + edge.local;
     return edge.kind === 'feed' ? edge.peer + ' → ' + local
       : local + (edge.kind === 'network' ? ' ↔ ' : ' → ') + edge.peer;
   };
@@ -178,7 +179,7 @@ export function WireMap(props: Props) {
     const word = name(current).match(/^\S+\s+/)?.[0];
     return word && layout.nodes.every(n => name(n.id).startsWith(word)) ? word : '';
   }, [layout, current, name]);
-  if (!layout.depth) return <p role="status">{t('此分類沒有線路。','No links in this category.')}</p>;
+  if (!layout.depth) return <p role="status">{t(...cablingText.tuple('wireMap.noLinksInThisCategory'))}</p>;
   if (list) return <div className={css.linkList} data-tour="graph" data-list="true">
     {graph.get(current)?.filter(edge => matches(edge, filter)).map((edge, i) => {
       const key = JSON.stringify([edge.id,edge.local,edge.peer,i]);
@@ -218,16 +219,16 @@ export function WireMap(props: Props) {
   }
   return <div className={css.explorer} data-tour="graph" data-list="false" data-depth={depth}>
     <div className={css.zoom}>
-      <span>{t('圖中 ','Map ')}{active.length}{t(' 台',' devices')}</span>
-      <button type="button" aria-label={t('縮小線路圖','Zoom map out')} onClick={() => schedule(zoom(.61))}>−</button>
-      <button type="button" aria-label={t('重設線路圖','Reset map')} onClick={() => schedule()}>{Math.max(1,Math.round(z*100))}%</button>
-      <button type="button" aria-label={t('放大線路圖','Zoom map in')} onClick={() => schedule(zoom(1/.61))}>＋</button>
-      <button type="button" onClick={() => schedule(all)}>{t('全圖','Fit all')}</button>
+      <span>{t(...cablingText.tuple('wireMap.map'))}{active.length}{t(...cablingText.tuple('wireMap.devices'))}</span>
+      <button type="button" aria-label={t(...cablingText.tuple('wireMap.zoomMapOut'))} onClick={() => schedule(zoom(.61))}>−</button>
+      <button type="button" aria-label={t(...cablingText.tuple('wireMap.resetMap'))} onClick={() => schedule()}>{Math.max(1,Math.round(z*100))}%</button>
+      <button type="button" aria-label={t(...cablingText.tuple('wireMap.zoomMapIn'))} onClick={() => schedule(zoom(1/.61))}>＋</button>
+      <button type="button" onClick={() => schedule(all)}>{t(...cablingText.tuple('wireMap.fitAll'))}</button>
     </div>
     {filter === 'power' && layout.sources.length > 0 && <div className={css.sources}>
-      {t('已知上游源頭','Recorded upstream sources')} · {layout.sources.map(name).join(t('、', ', '))}
+      {t(...cablingText.tuple('wireMap.recordedUpstreamSources'))} · {layout.sources.map(name).join(t('、', ', '))}
     </div>}
-    <div className={css.plane} ref={plane} tabIndex={0} role="group" aria-label={t('線路圖，可拖曳或用方向鍵平移','Connections, drag or use arrow keys to pan')}
+    <div className={css.plane} ref={plane} tabIndex={0} role="group" aria-label={t(...cablingText.tuple('wireMap.connectionsDragOrUseArrowKeysTo'))}
       onDoubleClick={e => {
         if ((e.target as Element).closest('button')) return;
         const rect = e.currentTarget.getBoundingClientRect();
@@ -271,7 +272,7 @@ export function WireMap(props: Props) {
         const edge = node.direct[0] ?? node.via?.edge;
         const root = !node.depth;
         const label = name(node.id);
-        const kind = root ? t('本機','Selected') : node.via ? t('經 ','Via ') + name(node.via.parent) : edge ? describe(edge) : '';
+        const kind = root ? t(...cablingText.tuple('wireMap.selected')) : node.via ? t(...cablingText.tuple('wireMap.via')) + name(node.via.parent) : edge ? describe(edge) : '';
         const text = node.via ? ports(node.via.edge,false) : node.direct.map(e=>ports(e)).join(' · ');
         const compactPorts = node.direct.length > 1 && node.direct.every(e => e.kind === 'feed')
           ? node.direct.map(e => e.peer + ' → ' + e.local.replace(/^Power Input /, 'IN ')).join(' · ')

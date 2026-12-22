@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { adminShellText } from '../i18n/adminShell';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import styles from './AdminEditor.module.css';
 import { WarningIcon } from './Icons';
@@ -10,15 +11,23 @@ import {
   EMPTY_RACK_FORM,
   EMPTY_ROOM_FORM,
 } from './admin/emptyForms';
-import { RoomsLeft, RoomsRight } from './admin/RoomsTab';
-import { RacksLeft, RacksRight } from './admin/RacksTab';
-import { DevicesLeft } from './admin/DevicesLeft';
-import { DevicesRight } from './admin/DevicesRight';
-import { ModelsLeft, ModelsRight } from './admin/ModelsTab';
-import { ZabbixLeft, ZabbixRight } from './admin/ZabbixTab';
-import { BindHostModal } from './admin/BindHostModal';
-import { FocusBreadcrumb } from './admin/FocusBreadcrumb';
 import { createAdminEditorHandlers } from './admin/useAdminEditorHandlers';
+
+// Resolve both sidebars from one chunk without suspending the 3D viewport.
+const loadPanels = () => import('./admin/panels');
+const RoomsLeft = lazy(() => loadPanels().then(m => ({ default: m.RoomsLeft })));
+const RoomsRight = lazy(() => loadPanels().then(m => ({ default: m.RoomsRight })));
+const RacksLeft = lazy(() => loadPanels().then(m => ({ default: m.RacksLeft })));
+const RacksRight = lazy(() => loadPanels().then(m => ({ default: m.RacksRight })));
+const DevicesLeft = lazy(() => loadPanels().then(m => ({ default: m.DevicesLeft })));
+const DevicesRight = lazy(() => loadPanels().then(m => ({ default: m.DevicesRight })));
+const ModelsLeft = lazy(() => loadPanels().then(m => ({ default: m.ModelsLeft })));
+const ModelsRight = lazy(() => loadPanels().then(m => ({ default: m.ModelsRight })));
+const ZabbixLeft = lazy(() => loadPanels().then(m => ({ default: m.ZabbixLeft })));
+const ZabbixRight = lazy(() => loadPanels().then(m => ({ default: m.ZabbixRight })));
+const BindHostModal = lazy(() => loadPanels().then(m => ({ default: m.BindHostModal })));
+const FocusBreadcrumb = lazy(() => loadPanels().then(m => ({ default: m.FocusBreadcrumb })));
+
 
 export type { AdminEditorProps } from './admin/adminTypes';
 
@@ -47,6 +56,7 @@ export default function AdminEditor({
   const deviceEditSnapshotRef = useRef<any | null>(null);
 
   const { t, language } = useLanguage();
+  const loading = <span role="status">{t('loading')}</span>;
   const [currentTab, setActiveTab] = useState<AdminTab>('rooms');
   useEffect(() => {
     if (newRoomRequest) setActiveTab('rooms');
@@ -302,13 +312,13 @@ export default function AdminEditor({
         }}
       >
         <div className={styles.adminHeader}>
-          <h2 className={styles.adminTitle}>{language === 'zh' ? '管理設定' : 'Admin'}</h2>
+          <h2 className={styles.adminTitle}>{adminShellText(language, 'adminEditor.admin')}</h2>
           <div className={styles.history}>
             <button
               className={styles.btnSmall}
               disabled={!canUndo || historyBusy}
               onClick={() => onUndo?.()}
-              title={language === 'zh' ? '復原上一步' : 'Undo last change'}
+              title={adminShellText(language, 'adminEditor.undoLastChange')}
               type="button"
               data-tour="admin-undo"
             >
@@ -318,18 +328,18 @@ export default function AdminEditor({
               className={styles.btnSmall}
               disabled={!canRedo || historyBusy}
               onClick={() => onRedo?.()}
-              title={language === 'zh' ? '重做' : 'Redo'}
+              title={adminShellText(language, 'adminEditor.redo')}
               type="button"
               data-tour="admin-redo"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2" /></svg>
             </button>
-            <button type="button" data-tour="admin-export-json" className={styles.btnSmall} onClick={handleExportJSON} title={language === 'zh' ? '匯出備份（含線路與備註）' : 'Export backup (cables & notes)'}><span aria-hidden="true">↓</span>{language === 'zh' ? '匯出' : 'Export'}</button>
-            <button type="button" data-tour="admin-import-json" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={handleImportJSON} title={language === 'zh' ? '匯入備份（可整批還原）' : 'Import backup (replace or merge)'}><span aria-hidden="true">↑</span>{language === 'zh' ? '匯入' : 'Import'}</button>
+            <button type="button" data-tour="admin-export-json" className={styles.btnSmall} onClick={handleExportJSON} title={adminShellText(language, 'adminEditor.exportBackupCablesNotes')}><span aria-hidden="true">↓</span>{adminShellText(language, 'adminEditor.export')}</button>
+            <button type="button" data-tour="admin-import-json" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={handleImportJSON} title={adminShellText(language, 'adminEditor.importBackupReplaceOrMerge')}><span aria-hidden="true">↑</span>{adminShellText(language, 'adminEditor.import')}</button>
           </div>
         </div>
 
-        <div className={styles.tabBar} lang={language} role="group" aria-label={language === 'zh' ? '管理分類' : 'Admin sections'}>
+        <div className={styles.tabBar} lang={language} role="group" aria-label={adminShellText(language, 'adminEditor.adminSections')}>
           {tabs.map(tabItem => (
             <button
               key={tabItem.key}
@@ -364,72 +374,74 @@ export default function AdminEditor({
         )}
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          {showAdmin && activeTab === 'rooms' && (
-            <div data-tour="admin-rooms-list">
-              <RoomsLeft
-                rooms={rooms}
-                selectedRoomId={selectedRoomId}
-                editingRoomId={editingRoomId}
-                onSelectRoomId={onSelectRoomId}
-                onStartEditRoom={handleStartEditRoom}
-                onDeleteRoom={handleDeleteRoom}
-                onNew={() => { setActiveTab('rooms'); resetRoomForm(); }}
+          <Suspense fallback={loading}>
+            {showAdmin && activeTab === 'rooms' && (
+              <div data-tour="admin-rooms-list">
+                <RoomsLeft
+                  rooms={rooms}
+                  selectedRoomId={selectedRoomId}
+                  editingRoomId={editingRoomId}
+                  onSelectRoomId={onSelectRoomId}
+                  onStartEditRoom={handleStartEditRoom}
+                  onDeleteRoom={handleDeleteRoom}
+                  onNew={() => { setActiveTab('rooms'); resetRoomForm(); }}
+                />
+              </div>
+            )}
+            {showAdmin && activeTab === 'racks' && (
+              <div data-tour="admin-racks-list">
+                <RacksLeft
+                  allRacks={allRacks}
+                  editingRackId={editingRackId}
+                  onSelectRack={(rack) => {
+                    setSelectedRackId(rack.id);
+                    handleStartEditRack(rack);
+                  }}
+                  onDeleteRack={handleDeleteRack}
+                  onNew={() => { setActiveTab('racks'); resetRackForm(); }}
+                />
+              </div>
+            )}
+            {showAdmin && activeTab === 'devices' && (
+              <div data-tour="admin-devices-list">
+                <DevicesLeft
+                  deviceForm={visibleForm}
+                  setDeviceForm={setDeviceForm}
+                  selectedRackId={selectedRackId}
+                  allRacks={allRacks}
+                  freestandingDevices={freestandingDevices}
+                  focusDeviceId={focusDeviceId}
+                  onNew={() => {
+                    setActiveTab('devices');
+                    clearDeviceFocus();
+                    setDeviceForm(prev => ({ ...prev, placeMode: prev.placeMode || 'FLOOR' }));
+                  }}
+                  onFocusDevice={focusDevice}
+                  onDeleteDevice={handleDeleteDevice}
+                  onDragMoveDevice={handleDragMoveDevice}
+                />
+              </div>
+            )}
+            {showAdmin && activeTab === 'models' && (
+              <ModelsLeft
+                assetModels={assetModels}
+                onStartEditModel={handleStartEditModel}
+                onDeleteModel={handleDeleteModel}
+                onNew={() => { setActiveTab('models'); resetModelForm(); }}
               />
-            </div>
-          )}
-          {showAdmin && activeTab === 'racks' && (
-            <div data-tour="admin-racks-list">
-              <RacksLeft
-                allRacks={allRacks}
-                editingRackId={editingRackId}
-                onSelectRack={(rack) => {
-                  setSelectedRackId(rack.id);
-                  handleStartEditRack(rack);
-                }}
-                onDeleteRack={handleDeleteRack}
-                onNew={() => { setActiveTab('racks'); resetRackForm(); }}
-              />
-            </div>
-          )}
-          {showAdmin && activeTab === 'devices' && (
-            <div data-tour="admin-devices-list">
-              <DevicesLeft
-                deviceForm={visibleForm}
-                setDeviceForm={setDeviceForm}
-                selectedRackId={selectedRackId}
-                allRacks={allRacks}
-                freestandingDevices={freestandingDevices}
-                focusDeviceId={focusDeviceId}
-                onNew={() => {
-                  setActiveTab('devices');
-                  clearDeviceFocus();
-                  setDeviceForm(prev => ({ ...prev, placeMode: prev.placeMode || 'FLOOR' }));
-                }}
-                onFocusDevice={focusDevice}
-                onDeleteDevice={handleDeleteDevice}
-                onDragMoveDevice={handleDragMoveDevice}
-              />
-            </div>
-          )}
-          {showAdmin && activeTab === 'models' && (
-            <ModelsLeft
-              assetModels={assetModels}
-              onStartEditModel={handleStartEditModel}
-              onDeleteModel={handleDeleteModel}
-              onNew={() => { setActiveTab('models'); resetModelForm(); }}
-            />
-          )}
-          {showAdmin && activeTab === 'zabbix' && (
-            <div data-tour="admin-zabbix-list">
-              <ZabbixLeft rooms={rooms} refresh={onRefresh} hostState={hostState}
-                zabbixHosts={zabbixHosts}
-                zabbixSearch={zabbixSearch}
-                setZabbixSearch={setZabbixSearch}
-                selectedZabbixHostId={selectedZabbixHostId}
-                setSelectedZabbixHostId={setSelectedZabbixHostId}
-              />
-            </div>
-          )}
+            )}
+            {showAdmin && activeTab === 'zabbix' && (
+              <div data-tour="admin-zabbix-list">
+                <ZabbixLeft rooms={rooms} refresh={onRefresh} hostState={hostState}
+                  zabbixHosts={zabbixHosts}
+                  zabbixSearch={zabbixSearch}
+                  setZabbixSearch={setZabbixSearch}
+                  selectedZabbixHostId={selectedZabbixHostId}
+                  setSelectedZabbixHostId={setSelectedZabbixHostId}
+                />
+              </div>
+            )}
+          </Suspense>
         </div>
       </aside>
 
@@ -447,110 +459,114 @@ export default function AdminEditor({
           display: showAdmin ? 'flex' : 'none',
         }}
       >
-        {showAdmin && breadcrumbDevice && (
-          <div data-tour="admin-breadcrumb">
-            <FocusBreadcrumb
-              rooms={rooms}
-              assetModels={assetModels}
-              editingDeviceObj={breadcrumbDevice}
-              onEditRoom={handleStartEditRoom}
-              onEditRack={handleStartEditRack}
-              onEditDevice={handleStartEdit}
-              onEditModel={handleStartEditModel}
-              setActiveTab={setActiveTab}
+        <Suspense fallback={loading}>
+          {showAdmin && breadcrumbDevice && (
+            <div data-tour="admin-breadcrumb">
+              <FocusBreadcrumb
+                rooms={rooms}
+                assetModels={assetModels}
+                editingDeviceObj={breadcrumbDevice}
+                onEditRoom={handleStartEditRoom}
+                onEditRack={handleStartEditRack}
+                onEditDevice={handleStartEdit}
+                onEditModel={handleStartEditModel}
+                setActiveTab={setActiveTab}
+              />
+            </div>
+          )}
+          {showAdmin && activeTab === 'rooms' && (
+            <div data-tour="admin-rooms-form">
+              <RoomsRight
+                roomForm={roomForm}
+                setRoomForm={setRoomForm}
+                editingRoomId={editingRoomId}
+                onCreateRoom={handleCreateRoom}
+                onResetRoomForm={resetRoomForm}
+              />
+            </div>
+          )}
+          {showAdmin && activeTab === 'racks' && (
+            <div data-tour="admin-racks-form">
+              <RacksRight
+                rooms={rooms}
+                rackForm={rackForm}
+                setRackForm={setRackForm}
+                editingRackId={editingRackId}
+                onCreateRack={handleCreateRack}
+                onResetRackForm={resetRackForm}
+              />
+            </div>
+          )}
+          {showAdmin && activeTab === 'devices' && (
+            <div data-tour="admin-devices-form">
+              <DevicesRight
+                rooms={rooms}
+                allRacks={allRacks}
+                assetModels={assetModels}
+                deviceForm={visibleForm}
+                setDeviceForm={setDeviceForm}
+                selectedRackId={selectedRackId}
+                setSelectedRackId={setSelectedRackId}
+                editingDeviceId={editingDeviceId}
+                zabbixHosts={zabbixHosts}
+                fetchZabbixHosts={fetchZabbixHosts}
+                setBindSelectedIds={setBindSelectedIds}
+                setBindSearch={setBindSearch}
+                setShowBindModal={setShowBindModal}
+                onCreateDevice={handleCreateDevice}
+                onClearDeviceFocus={clearDeviceFocus}
+              />
+            </div>
+          )}
+          {showAdmin && activeTab === 'models' && (
+            <ModelsRight
+              modelForm={modelForm}
+              setModelForm={setModelForm}
+              editingModelId={editingModelId}
+              onCreateModel={handleCreateModel}
+              onResetModelForm={resetModelForm}
             />
-          </div>
-        )}
-        {showAdmin && activeTab === 'rooms' && (
-          <div data-tour="admin-rooms-form">
-            <RoomsRight
-              roomForm={roomForm}
-              setRoomForm={setRoomForm}
-              editingRoomId={editingRoomId}
-              onCreateRoom={handleCreateRoom}
-              onResetRoomForm={resetRoomForm}
-            />
-          </div>
-        )}
-        {showAdmin && activeTab === 'racks' && (
-          <div data-tour="admin-racks-form">
-            <RacksRight
-              rooms={rooms}
-              rackForm={rackForm}
-              setRackForm={setRackForm}
-              editingRackId={editingRackId}
-              onCreateRack={handleCreateRack}
-              onResetRackForm={resetRackForm}
-            />
-          </div>
-        )}
-        {showAdmin && activeTab === 'devices' && (
-          <div data-tour="admin-devices-form">
-            <DevicesRight
-              rooms={rooms}
-              allRacks={allRacks}
-              assetModels={assetModels}
-              deviceForm={visibleForm}
-              setDeviceForm={setDeviceForm}
-              selectedRackId={selectedRackId}
-              setSelectedRackId={setSelectedRackId}
-              editingDeviceId={editingDeviceId}
-              zabbixHosts={zabbixHosts}
-              fetchZabbixHosts={fetchZabbixHosts}
-              setBindSelectedIds={setBindSelectedIds}
-              setBindSearch={setBindSearch}
-              setShowBindModal={setShowBindModal}
-              onCreateDevice={handleCreateDevice}
-              onClearDeviceFocus={clearDeviceFocus}
-            />
-          </div>
-        )}
-        {showAdmin && activeTab === 'models' && (
-          <ModelsRight
-            modelForm={modelForm}
-            setModelForm={setModelForm}
-            editingModelId={editingModelId}
-            onCreateModel={handleCreateModel}
-            onResetModelForm={resetModelForm}
-          />
-        )}
-        {showAdmin && activeTab === 'zabbix' && (
-          <div data-tour="admin-zabbix-form">
-            <ZabbixRight syncConfigured={syncConfigured}
-              onConnection={enabled => {
-                setSelectedZabbixHostId(null);
-                setZabbixHosts([]);
-                setZabbixSearch('');
-                onConnection?.(enabled);
-                void fetchZabbixHosts();
-              }}
-              rooms={rooms}
-              zabbixHosts={zabbixHosts}
-              selectedZabbixHostId={selectedZabbixHostId}
-              onAliasSaved={(id, scope, alias) => {
-                setZabbixHosts(previous => previous.map(host => String(host.hostid) === id && host.aliasScope === scope
-                  ? { ...host, alias } : host));
-                onRefresh();
-              }}
-              onSyncZabbix={handleSyncZabbix}
-              onRefreshHosts={fetchZabbixHosts}
-            />
-          </div>
-        )}
+          )}
+          {showAdmin && activeTab === 'zabbix' && (
+            <div data-tour="admin-zabbix-form">
+              <ZabbixRight syncConfigured={syncConfigured}
+                onConnection={enabled => {
+                  setSelectedZabbixHostId(null);
+                  setZabbixHosts([]);
+                  setZabbixSearch('');
+                  onConnection?.(enabled);
+                  void fetchZabbixHosts();
+                }}
+                rooms={rooms}
+                zabbixHosts={zabbixHosts}
+                selectedZabbixHostId={selectedZabbixHostId}
+                onAliasSaved={(id, scope, alias) => {
+                  setZabbixHosts(previous => previous.map(host => String(host.hostid) === id && host.aliasScope === scope
+                    ? { ...host, alias } : host));
+                  onRefresh();
+                }}
+                onSyncZabbix={handleSyncZabbix}
+                onRefreshHosts={fetchZabbixHosts}
+              />
+            </div>
+          )}
+        </Suspense>
       </aside>
 
       {/* Quick Bind Zabbix Host search modal */}
-      {showBindModal && (
-        <BindHostModal deviceForm={deviceForm} hostState={hostState} retry={fetchZabbixHosts}
-          zabbixHosts={zabbixHosts}
-          bindSearch={bindSearch}
-          setBindSearch={setBindSearch}
-          bindSelectedIds={bindSelectedIds}
-          setBindSelectedIds={setBindSelectedIds}
-          setDeviceForm={setDeviceForm}
-          onClose={() => setShowBindModal(false)}
-        />
-      )}
+      <Suspense fallback={loading}>
+        {showBindModal && (
+          <BindHostModal deviceForm={deviceForm} hostState={hostState} retry={fetchZabbixHosts}
+            zabbixHosts={zabbixHosts}
+            bindSearch={bindSearch}
+            setBindSearch={setBindSearch}
+            bindSelectedIds={bindSelectedIds}
+            setBindSelectedIds={setBindSelectedIds}
+            setDeviceForm={setDeviceForm}
+            onClose={() => setShowBindModal(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

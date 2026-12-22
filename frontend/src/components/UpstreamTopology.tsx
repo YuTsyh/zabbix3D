@@ -1,3 +1,4 @@
+import { cablingText } from '../i18n/cabling';
 import { usePanelBody } from './PanelBody';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
@@ -10,7 +11,7 @@ import {
 import { CableIcon, LightningIcon } from './Icons';
 import { indexDeviceConnections, type ConnectionIndex, type DeviceConnectionRow } from '../lib/connectionIndex';
 import css from './dashboard/Telemetry.module.css';
-import ConnectionMap from './ConnectionMap';
+import ConnectionMap from './LazyConnectionMap';
 import styles from './DashboardView.module.css';
 
 interface UpstreamTopologyProps {
@@ -101,9 +102,9 @@ export default function UpstreamTopology({
       viaLocalPort: edge.local, viaPeerPort: edge.peer, kind: 'power' as const,
     }]), [body.present, deviceId, directory, index]);
   const sections = [
-    { title: language === 'zh' ? '供電來源' : 'Power sources', chains: powerChains, kind: 'feed' },
-    { title: language === 'zh' ? '受電設備' : 'Powered devices', chains: loads, kind: 'load' },
-    { title: language === 'zh' ? '網路鄰居' : 'Network peers', chains: netChains, kind: 'network' },
+    { title: cablingText(language, 'upstreamTopology.powerSources'), chains: powerChains, kind: 'feed' },
+    { title: cablingText(language, 'upstreamTopology.poweredDevices'), chains: loads, kind: 'load' },
+    { title: cablingText(language, 'upstreamTopology.networkPeers'), chains: netChains, kind: 'network' },
   ];
   const relatedIds = useMemo(() => Array.from(new Set(
     [...powerChains, ...loads, ...netChains].flat().map(hop => hop.deviceId)
@@ -120,16 +121,16 @@ export default function UpstreamTopology({
     <div className={css.row}>
       <button type="button" className={css.disclosure} aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>
-        {language === 'zh' ? '連接關係' : 'Connections'} {body.present && <small>{relatedIds.length}</small>}
+        {cablingText(language, 'upstreamTopology.connections')} {body.present && <small>{relatedIds.length}</small>}
       </button>
       <button type="button" data-tour="open-map" className={css.mapButton} onClick={() => setMapOpen(true)}>
-        {language === 'zh' ? '2D 線路圖' : '2D map'}
+        {cablingText(language, 'upstreamTopology.2dMap')}
       </button>
     </div>
     {mapOpen && <ConnectionMap zh={language === 'zh'} id={deviceId} index={index} cables={connections}
       connectionIndex={directory} close={() => setMapOpen(false)} locate={onLocateDeviceId ?? onSelectDeviceId} />}
     {body.present && <div {...body.props}><div>
-      {!relatedIds.length && <p>{language === 'zh' ? '無法判斷連接埠類型' : 'Unknown port types'}</p>}
+      {!relatedIds.length && <p>{cablingText(language, 'upstreamTopology.unknownPortTypes')}</p>}
       {sections.map(({ title, chains, kind }) => chains.length ? (
         <div className={styles.topoSection} key={kind}>
           <div className={styles.topoSectionTitle}>

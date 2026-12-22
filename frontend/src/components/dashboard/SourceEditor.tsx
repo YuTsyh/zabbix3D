@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { monitoringText } from '../../i18n/monitoring';
 import { TableEditor } from './TableEditor';
 import { compile, draft, itemLabel, type Item, type Definition, type Draft } from './tableReadings';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,9 +27,8 @@ export default function SourceEditor({ startTables = false, device, hostId, name
   const [busy, saving] = useState(false);
   const [error, fail] = useState('');
   const [total, chooseTotal] = useState(false);
-  const t = (a: string, b: string) => zh ? a : b;
   const path = '/api/admin/devices/' + encodeURIComponent(device) + '/sources/' + encodeURIComponent(hostId);
-  const labels = { cpu: 'CPU', memory: t('記憶體','Memory'), disk: t('磁碟','Disk'), netIn: t('接收','Inbound'), netOut: t('傳送','Outbound'), custom: t('自訂項目','Custom') };
+  const labels = { cpu: 'CPU', memory: commonText(zh, 'memoryUsage'), disk: commonText(zh, 'diskSpace'), netIn: monitoringText(zh, 'sourceEditor.inbound'), netOut: monitoringText(zh, 'sourceEditor.outbound'), custom: monitoringText(zh, 'sourceEditor.custom') };
   const fields = Object.keys(labels) as Field[];
   useEffect(() => {
     const controller = new AbortController();
@@ -86,69 +87,69 @@ export default function SourceEditor({ startTables = false, device, hostId, name
       if (!res.ok) {
         const message = await res.json().catch(() => ({}));
         if (message.error === 'unknownItem') {
-          setShowTables(true); fail(t('項目已失效，請重新選擇。','A reading is unavailable. Select another item.'));
+          setShowTables(true); fail(monitoringText(zh, 'sourceEditor.aReadingIsUnavailableSelectAnotherItem'));
         } else if (res.status === 413) {
-          fail(t('表格內容太大，請減少項目。','Tables too large. Remove some entries.'));
+          fail(monitoringText(zh, 'sourceEditor.tablesTooLargeRemoveSomeEntries'));
         } else if (message.fields?.length) {
           navigate(message.fields[0]);
-          fail(t('來源已失效或單位不符，請重新選擇或恢復預設。','Source unavailable or incompatible. Choose another or reset.'));
-        } else fail(t('未儲存，請確認連線後重試。','Not saved. Check connection and retry.'));
+          fail(monitoringText(zh, 'sourceEditor.sourceUnavailableOrIncompatibleChooseAnotherOr'));
+        } else fail(monitoringText(zh, 'sourceEditor.notSavedCheckConnectionAndRetry'));
         return;
       }
       saved();
-    } catch { fail(t('儲存失敗，請重試。','Save failed. Retry.')); }
+    } catch { fail(monitoringText(zh, 'sourceEditor.saveFailedRetry')); }
     finally { saving(false); }
   }
-  const current = rule ? item?.name || t('來源暫無資料','Unavailable') : items.find(i => i.key === catalog?.sources[field]?.key)?.name;
-  return <OrderDialog wide title={name + t(' · 指標來源',' · Metric sources')} close={close} busy={busy}>
-    {!catalog ? <p role="status">{catalog === null ? <>{t('無法載入來源','Could not load sources')}
-      <button type="button" onClick={() => { setCatalog(undefined); reload(retry + 1); }}>{t('重試','Retry')}</button></> : t('讀取可用數值…','Loading numeric items…')}</p> :
+  const current = rule ? item?.name || monitoringText(zh, 'sourceEditor.unavailable') : items.find(i => i.key === catalog?.sources[field]?.key)?.name;
+  return <OrderDialog wide title={name + monitoringText(zh, 'sourceEditor.metricSources')} close={close} busy={busy}>
+    {!catalog ? <p role="status">{catalog === null ? <>{monitoringText(zh, 'sourceEditor.couldNotLoadSources')}
+      <button type="button" onClick={() => { setCatalog(undefined); reload(retry + 1); }}>{monitoringText(zh, 'metricHistory.retry')}</button></> : monitoringText(zh, 'sourceEditor.loadingNumericItems')}</p> :
       <fieldset disabled={busy} className={css.editor}>
-        <small>{t('只套用到這台主機，所有使用者共用。未指定的欄位沿用系統預設。','Shared for this host only. Unset fields inherit system defaults.')}</small>
+        <small>{monitoringText(zh, 'sourceEditor.sharedForThisHostOnlyUnsetFields')}</small>
         <div className={css.tabs}>
           {fields.map(f => <button type="button" key={f} data-field={f} aria-pressed={!showTables && f === field} onClick={() => navigate(f)}>
             {labels[f]}{rules[f] ? ' •' : ''}</button>)}
           <button type="button" data-field="tables" aria-pressed={showTables} onClick={() => { setShowTables(true); fail(''); }}>
-            {t('數值表格','Tables')}{tables.length ? ' · ' + tables.length : ''}
+            {monitoringText(zh, 'sourceEditor.tables')}{tables.length ? ' · ' + tables.length : ''}
           </button>
         </div>
         {showTables ? <TableEditor key={revision} tables={tables} change={setTables} items={items} result={compiled} zh={zh}/> : <>
         <div className={css.line}>
-          <span>{rule ? t('指定','Selected') : t('預設','Default')} · <b>{current || '—'}</b></span>
-          {rule && <button type="button" onClick={() => { change(); navigate(field); }}>{t('恢復此欄','Reset field')}</button>}
+          <span>{rule ? monitoringText(zh, 'sourceEditor.selected') : monitoringText(zh, 'sourceEditor.default')} · <b>{current || '—'}</b></span>
+          {rule && <button type="button" onClick={() => { change(); navigate(field); }}>{monitoringText(zh, 'sourceEditor.resetField')}</button>}
         </div>
-        {rule && custom && <input value={rule.label ?? ''} maxLength={32} aria-label={t('自訂名稱','Custom label')}
-          placeholder={t('顯示名稱，留空沿用項目名稱','Optional display name')} onChange={e => change({ ...rule, label: e.target.value })} />}
+        {rule && custom && <input value={rule.label ?? ''} maxLength={32} aria-label={monitoringText(zh, 'sourceEditor.customLabel')}
+          placeholder={monitoringText(zh, 'sourceEditor.optionalDisplayName')} onChange={e => change({ ...rule, label: e.target.value })} />}
         {rule && !custom && <div className={css.line}>
-          {!network && <select aria-label={t('計算方式','Transform')} value={rule.mode} onChange={e => {
+          {!network && <select aria-label={monitoringText(zh, 'sourceEditor.transform')} value={rule.mode} onChange={e => {
             change({ key: rule.key, mode: e.target.value as Rule['mode'] }); navigate(field);
           }}>
-            {(!item?.units || item.units === '%') && <><option value="used">{t('已用 %','Used %')}</option><option value="free">{t('剩餘 %','Free %')}</option></>}
-            {item?.units !== '%' && <><option value="ratio">{t('用量 ÷ 總量','Used / total')}</option><option value="available">{t('剩餘量 ÷ 總量，反算已用','Free / total, inverted')}</option></>}
+            {(!item?.units || item.units === '%') && <><option value="used">{monitoringText(zh, 'sourceEditor.used')}</option><option value="free">{monitoringText(zh, 'sourceEditor.free')}</option></>}
+            {item?.units !== '%' && <><option value="ratio">{monitoringText(zh, 'sourceEditor.usedTotal')}</option><option value="available">{monitoringText(zh, 'sourceEditor.freeTotalInverted')}</option></>}
           </select>}
           <button type="button" aria-pressed={total} onClick={() => navigate(field,!total)}>
-            {network ? t('頻寬','Speed') : t('總量','Total')} · {rule.totalKey ? items.find(i => i.key === rule.totalKey)?.name || t('來源暫無資料','Unavailable') : ratio ? t('必選','Required') : t('選用','Optional')}
+            {network ? monitoringText(zh, 'sourceEditor.speed') : monitoringText(zh, 'sourceEditor.total')} · {rule.totalKey ? items.find(i => i.key === rule.totalKey)?.name || monitoringText(zh, 'sourceEditor.unavailable') : ratio ? monitoringText(zh, 'sourceEditor.required') : monitoringText(zh, 'sourceEditor.optional')}
           </button>
-          {rule.totalKey && <button type="button" onClick={() => { change({ ...rule, totalKey: undefined }); navigate(field); }}>{t('移除總量','Clear total')}</button>}
+          {rule.totalKey && <button type="button" onClick={() => { change({ ...rule, totalKey: undefined }); navigate(field); }}>{monitoringText(zh, 'sourceEditor.clearTotal')}</button>}
         </div>}
-        <input type="search" value={query} aria-label={t('搜尋來源','Search sources')} placeholder={total ? t('選擇總量項目','Select total') : t('搜尋名稱、Key 或單位','Search name, key or unit')}
+        <input type="search" value={query} aria-label={monitoringText(zh, 'sourceEditor.searchSources')} placeholder={total ? monitoringText(zh, 'sourceEditor.selectTotal') : monitoringText(zh, 'sourceEditor.searchNameKeyOrUnit')}
           onChange={e => { search(e.target.value); more(35); }} />
         <div className={css.results} key={field + query + total}>
-          {!matches.length && <p>{t('沒有符合的數值項目','No matching numeric items')}</p>}
+          {!matches.length && <p>{monitoringText(zh, 'sourceEditor.noMatchingNumericItems')}</p>}
           {matches.slice(0,limit).map(i => <button type="button" key={i.key} aria-pressed={i.key === (total ? rule?.totalKey : rule?.key)}
             onClick={() => select(i)}><span title={i.key}>{i.name}</span><b>{formatMetricDisplay(i.value, i.units)}</b></button>)}
-          {matches.length > limit && <button type="button" onClick={() => more(limit+35)}>{t('顯示更多','Show more')}</button>}
+          {matches.length > limit && <button type="button" onClick={() => more(limit+35)}>{monitoringText(zh, 'keysSearchModal.showMore')}</button>}
         </div>
         {catalog.unavailable.includes(field) && rule?.key === catalog.rules[field]?.key && <small role="status">
-          {t('目前無法使用這個來源，請重新選擇或恢復預設。','This source is unavailable. Choose another or reset.')}
+          {monitoringText(zh, 'sourceEditor.thisSourceIsUnavailableChooseAnotherOr')}
         </small>}
         </>}
-        {!showTables && !!compiled.issues.length && <div role="alert">{t('請檢查數值表格。','Check table entries.')}</div>}
+        {!showTables && !!compiled.issues.length && <div role="alert">{monitoringText(zh, 'sourceEditor.checkTableEntries')}</div>}
         {error && <div role="alert">{error}</div>}
         <footer>
-          {showTables ? <button type="button" disabled={!dirty} onClick={() => { setTables((catalog.rules.tables ?? []).map(draft)); resetEditor(n => n+1); fail(''); }}>{t('還原表格','Undo table edits')}</button> :
-          <button type="button" disabled={!Object.keys(rules).length} onClick={() => { update({}); navigate(field); }}>{t('全部恢復預設','Reset all')}</button>}
-          <button type="button" className={css.save} disabled={!dirty || incomplete || !!compiled.issues.length} onClick={save}>{busy ? t('儲存中…','Saving…') : t('儲存設定','Save changes')}</button>
+          {showTables ? <button type="button" disabled={!dirty} onClick={() => { setTables((catalog.rules.tables ?? []).map(draft)); resetEditor(n => n+1); fail(''); }}>{monitoringText(zh, 'sourceEditor.undoTableEdits')}</button> :
+          <button type="button" disabled={!Object.keys(rules).length} onClick={() => { update({}); navigate(field); }}>{monitoringText(zh, 'sourceEditor.resetAll')}</button>}
+          <button type="button" className={css.save} disabled={!dirty || incomplete || !!compiled.issues.length} onClick={save}>{busy ? monitoringText(zh, 'deviceInfoPanel.saving') : monitoringText(zh, 'sourceEditor.saveChanges')}</button>
         </footer>
       </fieldset>}
   </OrderDialog>;

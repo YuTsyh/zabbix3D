@@ -1,3 +1,4 @@
+import { toursText } from '../../i18n/tours';
 import { usePanelDialog } from '../usePanelDialog';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CableExample } from './cableExample';
@@ -95,35 +96,35 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
   }, [stage, sample, socket, first, choosing, fullPath, available]);
 
   const next = () => failed || fullPath ? dismiss() : onStage(first ? 'port' : 'trace');
-  const nextLabel = failed || fullPath ? (zh ? '完成' : 'Done')
-    : first ? (zh ? '找接線' : 'Find a cable') : (zh ? '固定高亮' : 'Pin cable');
-  const title = failed ? (zh ? '接線資料已變更' : 'Connection unavailable')
-    : first ? (zh ? '從已接線的設備開始' : 'Start with a connected device')
-    : choosing ? (zh ? '選取一條接線' : 'Select one cable')
-    : stage === 'trace' ? (zh ? '沿著亮線看兩端' : 'Follow the highlighted cable')
-    : (zh ? '已解除固定' : 'Cable unpinned');
+  const nextLabel = failed || fullPath ? (toursText(zh, 'cableWalkthrough.done'))
+    : first ? (toursText(zh, 'cableWalkthrough.findACable')) : (toursText(zh, 'cableWalkthrough.pinCable'));
+  const title = failed ? (toursText(zh, 'cableWalkthrough.connectionUnavailable'))
+    : first ? (toursText(zh, 'cableWalkthrough.startWithAConnectedDevice'))
+    : choosing ? (toursText(zh, 'cableWalkthrough.selectOneCable'))
+    : stage === 'trace' ? (toursText(zh, 'cableWalkthrough.followTheHighlightedCable'))
+    : (toursText(zh, 'cableWalkthrough.cableUnpinned'));
   const body = failed
-    ? (zh ? '目前無法顯示這條接線。請結束導覽，重新載入接線資料後再試。' : 'Close the walkthrough and reload the connections to try again.')
+    ? (toursText(zh, 'cableWalkthrough.closeTheWalkthroughAndReloadTheConnections'))
     : first ? socket
-      ? (zh ? '選取插座排後，綠色編號表示有接線紀錄。點選框內區域，查看其中一孔。' : 'Select a bank to see connected sockets in green. Choose the highlighted area to inspect one.')
-      : (zh ? '選取設備後，點「接線與連接埠」展開清單，查看已連接的埠。' : 'After selecting a device, open Cables and ports to see its connections.')
+      ? (toursText(zh, 'cableWalkthrough.selectABankToSeeConnectedSockets'))
+      : (toursText(zh, 'cableWalkthrough.afterSelectingADeviceOpenCablesAnd'))
     : choosing ? socket
-      ? (zh ? `點選框內的第 ${port.split(' ')[1]} 孔，固定這條線。其他線路會淡化。` : `Choose ${port} in the frame to pin its cable and fade the others.`)
-      : (zh ? `點選框內的 ${port} 固定接線。平常也能直接點選 3D 線路。` : `Select ${port} to pin this connection. You can also click its cable in 3D.`)
+      ? toursText(zh, 'cableWalkthrough.socket', { outlet: port.split(' ')[1] })
+      : (toursText(zh, 'cableWalkthrough.pinConnection', { port }))
     : stage === 'trace'
-      ? (zh ? 'A 是選取的孔位，B 是對端。試按「解除固定」比較差異。平常也可以再點一次線路或空白地板。' : 'Both ends are now in view. Click the same cable or empty floor to unpin it.')
-      : (zh ? '線路已恢復一般顯示。試試重新固定，比較前後的差異。' : 'All connections are back to normal. Pin the cable again to compare.');
+      ? (toursText(zh, 'cableWalkthrough.bothEndsAreNowInViewClick'))
+      : (toursText(zh, 'cableWalkthrough.allConnectionsAreBackToNormalPin'));
 
   return <dialog data-fullscreen="" ref={dialog} className={styles.overlay} data-tour="cable-walkthrough"
     aria-labelledby="trace-title" aria-describedby="trace-body"
     onCancel={onCancel}>
     {!failed && layout?.spot && <button className={styles.spot} type="button" style={layout.spot}
-      aria-label={zh ? '點選框選位置' : 'Use highlighted control'} onClick={next} />}
+      aria-label={toursText(zh, 'cableWalkthrough.useHighlightedControl')} onClick={next} />}
     {(!layout?.spot || failed) && <div className={styles.shade} />}
     <section ref={card} className={styles.card} style={layout?.card} data-stage={stage}>
       <div className={styles.top}>
-        <span>3D {zh ? '線路' : 'cables'}　{first ? 1 : choosing ? 2 : 3} / 3</span>
-        <button type="button" onClick={dismiss}>{zh ? '結束導覽' : 'Exit tour'}</button>
+        <span>3D {toursText(zh, 'cableWalkthrough.cables')}　{first ? 1 : choosing ? 2 : 3} / 3</span>
+        <button type="button" onClick={dismiss}>{toursText(zh, 'cableWalkthrough.exitTour')}</button>
       </div>
       <div aria-live="polite" aria-atomic="true">
         <h3 id="trace-title">{title}</h3>
@@ -135,9 +136,9 @@ export default function CableWalkthrough({ zh, sample, device, peer, room, stage
         <p id="trace-body">{body}</p>
       </div>
       <div className={styles.actions}>
-        {!first && !failed && <button type="button" onClick={() => onStage(choosing ? 'device' : 'port')}>{zh ? '上一步' : 'Back'}</button>}
+        {!first && !failed && <button type="button" onClick={() => onStage(choosing ? 'device' : 'port')}>{toursText(zh, 'cableWalkthrough.back')}</button>}
         {fullPath && !failed && <button type="button" onClick={() => onStage(stage === 'trace' ? 'compare' : 'trace')}>
-          {stage === 'trace' ? (zh ? '解除固定' : 'Unpin') : (zh ? '重新固定' : 'Pin again')}
+          {stage === 'trace' ? (toursText(zh, 'cableWalkthrough.unpin')) : (toursText(zh, 'cableWalkthrough.pinAgain'))}
         </button>}
         <button className={styles.primary} type="button" ref={primary} onClick={next}>{nextLabel}</button>
       </div>

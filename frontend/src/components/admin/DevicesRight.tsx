@@ -1,3 +1,5 @@
+import { adminText } from '../../i18n/admin';
+import { commonText } from '../../i18n/common';
 import type { Dispatch, SetStateAction } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { splitHostIds } from '../../utils/hostIds';
@@ -52,13 +54,13 @@ export function DevicesRight({
         </span>
         <span className={editingDeviceId ? styles.modeBadgeEdit : styles.modeBadgeCreate}>
           {editingDeviceId
-            ? (language === 'zh' ? '編輯中' : 'Editing')
-            : (language === 'zh' ? '新增模式' : 'Create mode')}
+            ? (adminText(language, 'devicesRight.editing'))
+            : (adminText(language, 'devicesRight.createMode'))}
         </span>
       </div>
       <div className={styles.formGroup}>
         <div className={styles.formHelpText}>
-          <strong>{language === 'zh' ? '設備型號' : 'Model'}</strong>: {language === 'zh' ? '決定外觀尺寸與類型。' : 'Sets size and type.'}
+          <strong>{adminText(language, 'devicesRight.model')}</strong>: {adminText(language, 'devicesRight.setsSizeAndType')}
         </div>
         <select
           className={styles.formSelect}
@@ -80,12 +82,12 @@ export function DevicesRight({
         </select>
 
         <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
-          <strong>{t('deviceName')}</strong>: {language === 'zh' ? '會顯示在 3D 畫面中。' : 'Shown in the 3D view.'}
+          <strong>{t('deviceName')}</strong>: {adminText(language, 'devicesRight.shownInThe3dView')}
         </div>
-        <input className={styles.formInput} placeholder={language === 'zh' ? '例如：資料庫伺服器 01' : 'e.g. DB Server 01'} value={deviceForm.name} onChange={e => setDeviceForm({ ...deviceForm, name: e.target.value })} />
+        <input className={styles.formInput} placeholder={adminText(language, 'devicesRight.eGDbServer01')} value={deviceForm.name} onChange={e => setDeviceForm({ ...deviceForm, name: e.target.value })} />
 
         <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
-          <strong>{language === 'zh' ? '擺放方式' : 'Placement'}</strong>
+          <strong>{adminText(language, 'devicesRight.placement')}</strong>
         </div>
         <select
           className={styles.formSelect}
@@ -100,16 +102,16 @@ export function DevicesRight({
             });
           }}
         >
-          <option value="RACK">{language === 'zh' ? '放在機櫃裡' : 'In a rack'}</option>
-          <option value="FLOOR">{language === 'zh' ? '放在地板上' : 'On the floor'}</option>
+          <option value="RACK">{adminText(language, 'devicesRight.inARack')}</option>
+          <option value="FLOOR">{adminText(language, 'devicesRight.onTheFloor')}</option>
         </select>
 
         {deviceForm.placeMode === 'RACK' ? (
           <>
             <div className={styles.formHelpText} style={{ marginTop: '10px' }}>
-              <strong>{language === 'zh' ? '目標機櫃' : 'Target rack'}</strong>
+              <strong>{adminText(language, 'devicesRight.targetRack')}</strong>
               {': '}
-              {language === 'zh' ? '選擇後左側顯示該機櫃插槽圖，可點空槽填 U 位。' : 'Left panel shows elevation; click empty slots for U.'}
+              {adminText(language, 'devicesRight.leftPanelShowsElevationClickEmptySlots')}
             </div>
             <select
               className={styles.formSelect}
@@ -119,7 +121,7 @@ export function DevicesRight({
                 setDeviceForm(prev => ({ ...prev, rackId: e.target.value, placeMode: 'RACK' }));
               }}
             >
-              <option value="">-- {language === 'zh' ? '請選擇機櫃' : 'Select Rack'} --</option>
+              <option value="">-- {adminText(language, 'devicesRight.selectRack')} --</option>
               {allRacks.map((r: any) => (
                 <option key={r.id} value={r.id}>{r.name} ({r.roomName})</option>
               ))}
@@ -127,41 +129,41 @@ export function DevicesRight({
 
             <div className={styles.formRow} style={{ marginTop: '8px' }}>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? '起始 U 位' : 'U Slot'}</div>
-                <input className={styles.formInput} data-tour="device-slot" placeholder="U" type="number" min="1" max={lastSlot} aria-label={language === 'zh' ? '起始 U 位' : 'First rack slot'} value={deviceForm.uPosition} onChange={e => setDeviceForm({ ...deviceForm, uPosition: e.target.value })} />
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.uSlot')}</div>
+                <input className={styles.formInput} data-tour="device-slot" placeholder="U" type="number" min="1" max={lastSlot} aria-label={adminText(language, 'devicesRight.firstRackSlot')} value={deviceForm.uPosition} onChange={e => setDeviceForm({ ...deviceForm, uPosition: e.target.value })} />
               </div>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? 'Zabbix 主機 ID' : 'Zabbix Host ID'}</div>
-                <input className={styles.formInput} placeholder="401,402" value={deviceForm.zabbixHostId} onChange={e => setDeviceForm({ ...deviceForm, zabbixHostId: e.target.value })} title={language === 'zh' ? '可綁定多台，以逗號分隔' : 'Comma-separated for multi-host'} />
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.zabbixHostId')}</div>
+                <input className={styles.formInput} placeholder="401,402" value={deviceForm.zabbixHostId} onChange={e => setDeviceForm({ ...deviceForm, zabbixHostId: e.target.value })} title={adminText(language, 'devicesRight.commaSeparatedForMultiHost')} />
               </div>
             </div>
           </>
         ) : (
           <>
             <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
-              <strong>{language === 'zh' ? '所屬機房' : 'Room Location'}</strong>
+              <strong>{adminText(language, 'devicesRight.roomLocation')}</strong>
             </div>
             <select className={styles.formSelect} value={deviceForm.roomId} onChange={e => setDeviceForm({ ...deviceForm, roomId: e.target.value })}>
               {rooms.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
 
             <div className={styles.formHelpText} style={{ marginTop: '10px' }}>
-              <strong>{language === 'zh' ? '地板座標' : 'Floor Position'}</strong>
+              <strong>{adminText(language, 'devicesRight.floorPosition')}</strong>
             </div>
             <div className={styles.formRow}>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? '座標 X (m)' : 'X (m)'}</div>
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.xM')}</div>
                 <input className={styles.formInput} type="number" step="0.05" value={deviceForm.x} onChange={e => setDeviceForm({ ...deviceForm, x: e.target.value })} />
               </div>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? '座標 Y (m)' : 'Y (m)'}</div>
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.yM')}</div>
                 <input className={styles.formInput} type="number" step="0.05" value={deviceForm.y} onChange={e => setDeviceForm({ ...deviceForm, y: e.target.value })} />
               </div>
             </div>
 
             <div className={styles.formRow} style={{ marginTop: '4px' }}>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? '放置高度 Z (m)' : 'Place Height Z (m)'}</div>
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.placeHeightZM')}</div>
                 <input
                   className={styles.formInput}
                   type="number"
@@ -169,11 +171,11 @@ export function DevicesRight({
                   min="0"
                   value={deviceForm.z}
                   onChange={e => setDeviceForm({ ...deviceForm, z: e.target.value })}
-                  title={language === 'zh' ? '相對地板高度，堆疊時設為下方設備頂部高度' : 'Height above floor; set to top of base device when stacking'}
+                  title={adminText(language, 'devicesRight.heightAboveFloorSetToTopOf')}
                 />
               </div>
               <div className={styles.formField}>
-                <div className={styles.formHelpText}>{language === 'zh' ? '旋轉角度' : 'Rotation'}</div>
+                <div className={styles.formHelpText}>{adminText(language, 'devicesRight.rotation')}</div>
                 <select className={styles.formSelect} value={deviceForm.rotation} onChange={e => setDeviceForm({ ...deviceForm, rotation: e.target.value })}>
                   <option value="0">0°</option>
                   <option value="90">90°</option>
@@ -184,11 +186,9 @@ export function DevicesRight({
             </div>
 
             <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
-              <strong>{language === 'zh' ? '疊放在（可選）' : 'Stack on (optional)'}</strong>
+              <strong>{adminText(language, 'devicesRight.stackOnOptional')}</strong>
               {': '}
-              {language === 'zh'
-                ? '選下方另一台地板設備，自動把 Z 設為其頂部，實現堆疊。'
-                : 'Pick another floor device; Z is set to its top for stacking.'}
+              {adminText(language, 'devicesRight.pickAnotherFloorDeviceZIsSet')}
             </div>
             <select
               className={styles.formSelect}
@@ -211,7 +211,7 @@ export function DevicesRight({
                 });
               }}
             >
-              <option value="">{language === 'zh' ? '— 不疊放 / 手動設定 Z —' : '— No stack / set Z manually —'}</option>
+              <option value="">{adminText(language, 'devicesRight.noStackSetZManually')}</option>
               {(rooms.find(r => r.id === (deviceForm.roomId || rooms[0]?.id))?.devices || [])
                 .filter((d: any) => d.id !== editingDeviceId)
                 .map((d: any) => {
@@ -226,11 +226,11 @@ export function DevicesRight({
             </select>
 
             <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
-              <strong>{language === 'zh' ? 'Zabbix 主機 ID' : 'Zabbix Host ID'}</strong>
+              <strong>{adminText(language, 'devicesRight.zabbixHostId')}</strong>
             </div>
             <input
               className={styles.formInput}
-              placeholder={language === 'zh' ? '主機 ID（多台用逗號：401,402）' : 'Host ID (multi: 401,402)'}
+              placeholder={adminText(language, 'devicesRight.hostIdMulti401402')}
               value={deviceForm.zabbixHostId}
               onChange={e => setDeviceForm({ ...deviceForm, zabbixHostId: e.target.value })}
             />
@@ -238,22 +238,22 @@ export function DevicesRight({
         )}
 
         <div className={styles.formHelpText} style={{ marginTop: '10px' }}>
-          <strong>{language === 'zh' ? '自訂外形尺寸（可選）' : 'Custom dimensions (optional)'}</strong>
-          {language === 'zh' ? ' — 留空則用型號預設' : ' — leave blank to inherit model'}
+          <strong>{adminText(language, 'devicesRight.customDimensionsOptional')}</strong>
+          {adminText(language, 'devicesRight.leaveBlankToInheritModel')}
         </div>
         <div className={styles.formRow}>
           <div className={styles.formField}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '寬度 (m)' : 'Width (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'devicesRight.widthM')}</div>
             <input className={styles.formInput} placeholder="0.6" type="number" step="0.01" min="0.01" value={deviceForm.width} onChange={e => setDeviceForm({ ...deviceForm, width: e.target.value })} />
           </div>
           <div className={styles.formField}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '深度 (m)' : 'Depth (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'devicesRight.depthM')}</div>
             <input className={styles.formInput} placeholder="0.8" type="number" step="0.01" min="0.01" value={deviceForm.depth} onChange={e => setDeviceForm({ ...deviceForm, depth: e.target.value })} />
           </div>
         </div>
         <div className={styles.formRow} style={{ marginTop: '4px' }}>
           <div className={styles.formField}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '自訂高度 (m)' : 'Custom Height (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'devicesRight.customHeightM')}</div>
             <input className={styles.formInput} placeholder="1.8" type="number" step="0.01" min="0.01" value={deviceForm.height} onChange={e => setDeviceForm({ ...deviceForm, height: e.target.value })} />
           </div>
           <div className={styles.formField} style={{ visibility: 'hidden' }} aria-hidden>
@@ -265,13 +265,11 @@ export function DevicesRight({
         <div className={styles.formHelpText} style={{ marginTop: '8px' }}>
           <strong>{t('zabbixHostName')}</strong>
           {': '}
-          {language === 'zh'
-            ? '多台請用「選擇 Zabbix 主機」，第一台為主機。此欄保留綁定時的名稱，共用顯示名稱請到「管理 → Zabbix」更名。'
-            : 'Pick hosts to bind multiple VMs. The first is primary. This field keeps the binding names. Set shared display names in Admin → Zabbix.'}
+          {adminText(language, 'devicesRight.pickHostsToBindMultipleVmsThe')}
         </div>
         <input
           className={styles.formInput}
-          placeholder={language === 'zh' ? '例: lab-01;;vm-a;;vm-b' : 'e.g. lab-01;;vm-a;;vm-b'}
+          placeholder={adminText(language, 'devicesRight.eGLab01VmAVm')}
           value={deviceForm.zabbixHostName}
           onChange={e => setDeviceForm({ ...deviceForm, zabbixHostName: e.target.value })}
         />
@@ -300,12 +298,12 @@ export function DevicesRight({
             setShowBindModal(true);
           }}
         >
-          {t('browseZabbixHosts')} · {language === 'zh' ? '已選' : 'Selected'} {splitHostIds(deviceForm.zabbixHostId).length}
+          {t('browseZabbixHosts')} · {adminText(language, 'devicesRight.selected')} {splitHostIds(deviceForm.zabbixHostId).length}
         </button>
 
         <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
           <button className={`${styles.btnSmall} ` + styles.btnPrimary} data-tour="device-submit" onClick={onCreateDevice} style={{ flex: 1 }}>
-            {editingDeviceId ? (language === 'zh' ? '儲存' : 'Save') : `+ ${t('addDevice')}`}
+            {editingDeviceId ? (commonText(language, 'saveChanges')) : `+ ${t('addDevice')}`}
           </button>
           {editingDeviceId && (
             <button
@@ -314,7 +312,7 @@ export function DevicesRight({
               onClick={() => onClearDeviceFocus()}
               type="button"
             >
-              {language === 'zh' ? '改為新增' : 'New instead'}
+              {adminText(language, 'devicesRight.newInstead')}
             </button>
           )}
         </div>

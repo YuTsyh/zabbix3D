@@ -1,3 +1,4 @@
+import { dashboardText } from '../i18n/dashboard';
 import { useEffect, useId, useRef, type PointerEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -16,7 +17,7 @@ export function PendantLamp({ login = false }: { login?: boolean }) {
   const grip = useRef<HTMLSpanElement>(null);
   const drag = useRef<Pull | null>(null);
   const ignoreClick = useRef(false);
-  const label = light ? (zh ? '切換至深色模式' : 'Switch to dark mode') : (zh ? '切換至亮色模式' : 'Switch to light mode');
+  const label = light ? (dashboardText(zh, 'pendantLamp.switchToDarkMode')) : (dashboardText(zh, 'pendantLamp.switchToLightMode'));
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const motion = useRef(0);
@@ -113,7 +114,7 @@ export function PendantLamp({ login = false }: { login?: boolean }) {
 
   return <button type="button" className={styles.lamp} data-tour="header-theme" data-login={login}
     aria-label={label} aria-pressed={light}
-    aria-description={zh ? '任意方向拉動燈繩或點一下吊燈' : 'Pull the cord in any direction or tap the lamp'}
+    aria-description={dashboardText(zh, 'pendantLamp.pullTheCordInAnyDirectionOr')}
     onPointerDown={start} onPointerMove={e => move(e)} onPointerUp={e => move(e,true)}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => {

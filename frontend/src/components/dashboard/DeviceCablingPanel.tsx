@@ -1,3 +1,6 @@
+import type { CommonTranslator } from '../../context/LanguageContext';
+import { cablingText } from '../../i18n/cabling';
+import { commonText } from '../../i18n/common';
 import type { ConnectionIndex } from '../../lib/connectionIndex';
 import { linkKind } from '../../lib/connectionGraph';
 import { useMemo, useState } from 'react';
@@ -45,14 +48,7 @@ export function buildCreateArgs(
 }
 
 function typeLabel(type: PairPortType, language: 'en' | 'zh') {
-  if (language === 'zh') {
-    if (type === 'INPUT') return '電源輸入';
-    if (type === 'OUTLET') return '電源輸出';
-    return '網路';
-  }
-  if (type === 'INPUT') return 'Power in';
-  if (type === 'OUTLET') return 'Power out';
-  return 'Network';
+  return cablingText(language, type === 'INPUT' ? 'port.in' : type === 'OUTLET' ? 'port.out' : 'port.network');
 }
 
 function TypeIcon({ type }: { type: PairPortType }) {
@@ -65,7 +61,7 @@ export interface DeviceCablingPanelProps {
   canManage: boolean;
   selectedDevice: any;
   language: 'en' | 'zh';
-  t: (key: string) => string;
+  t: CommonTranslator;
   rooms: any[];
   selectedRoom: any | null;
   connectionIndex: ConnectionIndex;
@@ -139,7 +135,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
     return compatiblePeers(roomDevices, pairingSource, connectionIndex).map(({ device: d, freePorts }) => ({
       id: d.id, name: d.name as string, freePorts,
       place: d.placement === 'FLOOR'
-        ? (language === 'zh' ? '地板' : 'Floor')
+        ? (cablingText(language, 'deviceCablingPanel.floor'))
         : [d.rackName, d.uPosition != null ? `U${d.uPosition}` : ''].filter(Boolean).join(' '),
     }));
   }, [pairingSource, selectedDevice.id, selectedRoom, rooms, connectionIndex, language]);
@@ -223,7 +219,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
         <div>
           <div style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>
-            {language === 'zh' ? '連接模式' : 'Connect mode'}
+            {cablingText(language, 'deviceCablingPanel.connectMode')}
           </div>
           <div>
             <strong style={{ color: 'var(--color-neon)' }}>{pairingSource.deviceName}</strong>
@@ -231,16 +227,10 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
           </div>
           <div style={{ marginTop: 6, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
             {isPairingHere
-              ? (language === 'zh'
-                ? `請點下方可連設備或 3D 點 B，再到 B 上按「接上」。`
-                : `Click a target below or in 3D, then press Link on B.`)
+              ? (cablingText(language, 'deviceCablingPanel.clickATargetBelowOrIn3d'))
               : peerFinishCount > 0
-                ? (language === 'zh'
-                  ? `請在下方按相容空埠的「接上」（需 ${typeLabel(needType!, language)}）。`
-                  : `Press Link on a free ${typeLabel(needType!, 'en')} port.`)
-                : (language === 'zh'
-                  ? `此設備沒有可用的「${typeLabel(needType!, language)}」空埠，請換一台或取消。`
-                  : `No free ${typeLabel(needType!, 'en')} port here — pick another device or Cancel.`)}
+                ? (cablingText(language, 'deviceCablingPanel.linkFreePort', { portType: typeLabel(needType!, language) }))
+                : (cablingText(language, 'deviceCablingPanel.noFreePort', { portType: typeLabel(needType!, language) }))}
           </div>
         </div>
         <button
@@ -249,22 +239,18 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
           style={{ padding: '4px 10px', fontSize: '0.65rem', flexShrink: 0 }}
           onClick={() => setPairingSource(null)}
         >
-          {language === 'zh' ? '取消' : 'Cancel'}
+          {commonText(language, 'cancel')}
         </button>
       </div>
 
       {isPairingHere && (
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-            {language === 'zh'
-              ? `可連接的設備（尚有 ${typeLabel(needType!, language)} 空埠）`
-              : `Devices with free ${typeLabel(needType!, 'en')} ports`}
+            {cablingText(language, 'deviceCablingPanel.availableDevices', { portType: typeLabel(needType!, language) })}
           </div>
           {pairingTargets.length === 0 && (
             <div style={{ color: 'var(--color-warning)', fontSize: '.78rem' }}>
-              {language === 'zh'
-                ? '此機房沒有其他可接的設備'
-                : 'No other devices with free matching ports in this room'}
+              {cablingText(language, 'deviceCablingPanel.noOtherDevicesWithFreeMatchingPorts')}
             </div>
           )}
           {pairingTargets.map((d) => (
@@ -301,11 +287,11 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: 2 }}>
                   {d.place}
                   {d.freePorts.length > 0
-                    ? ` · ${language === 'zh' ? '空埠' : 'free'}: ${d.freePorts.slice(0, 4).join(', ')}${d.freePorts.length > 4 ? '…' : ''}`
+                    ? ` · ${cablingText(language, 'deviceCablingPanel.free')}: ${d.freePorts.slice(0, 4).join(', ')}${d.freePorts.length > 4 ? '…' : ''}`
                     : ''}
                 </div>
                 <div style={{ fontSize: '.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                  {language === 'zh' ? '點名稱選取，或右側直接「接上」' : 'Click name to select, or Link'}
+                  {cablingText(language, 'deviceCablingPanel.clickNameToSelectOrLink')}
                 </div>
               </button>
               {d.freePorts.length > 0 && (
@@ -320,7 +306,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                   }}
                   onClick={() => { void linkToTargetFirstFree(d.id, d.freePorts); }}
                 >
-                  {language === 'zh' ? '接上' : 'Link'}
+                  {cablingText(language, 'deviceCablingPanel.link')}
                 </button>
               )}
             </div>
@@ -338,9 +324,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
       <div>
         {pairingBanner}
         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 6 }}>
-          {language === 'zh'
-            ? '此型號尚未設定接線埠。請在管理 → 型號 設定電源輸入／輸出與網路埠數量。'
-            : 'No ports on this model. Set counts under Admin → Models.'}
+          {cablingText(language, 'deviceCablingPanel.noPortsOnThisModelSetCounts')}
         </div>
       </div>
     );
@@ -351,7 +335,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
       {pairingBanner}
       {canFold && <button type="button" className="btn-cyber" aria-expanded={showFree}
         style={{ padding: '6px 10px', fontSize: '.74rem', justifySelf: 'start' }} onClick={() => setShowFree(!showFree)}>
-        {language === 'zh' ? (showFree ? '隱藏空埠' : '顯示空埠') : (showFree ? 'Hide free ports' : 'Show free ports')} · {freeCount}
+        {cablingText(language, showFree ? 'port.hideFree' : 'port.showFree')} · {freeCount}
       </button>}
       {/* Full port list — peer mode: finishable ports first so「接上」is easy to find on PDUs */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -423,10 +407,10 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                     }}
                   >
                     {canFinish
-                      ? (language === 'zh' ? '接上' : 'Link')
+                      ? (cablingText(language, 'deviceCablingPanel.link'))
                       : isActivePair
-                        ? (language === 'zh' ? '取消' : 'Cancel')
-                        : (language === 'zh' ? '連接' : 'Connect')}
+                        ? (commonText(language, 'cancel'))
+                        : (cablingText(language, 'deviceCablingPanel.connect'))}
                   </button>
                 )}
               </div>
@@ -464,7 +448,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                         fontSize: '.78rem',
                       }}
                       data-tour="cable-connection" data-wire={conn.id} aria-pressed={pinned}
-                      title={language === 'zh' ? '點一下在 3D 固定高亮' : 'Pin highlight in 3D'}
+                      title={cablingText(language, 'deviceCablingPanel.pinHighlightIn3d')}
                       disabled={!conn.id}
                       onClick={() => onPinnedCableChange(pinned ? null : conn.id ?? null)}
                     >
@@ -486,7 +470,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                       }}
                       onClick={() => onSelectDeviceById(peer.peerId)}
                     >
-                      {language === 'zh' ? '查看' : 'Open'}
+                      {cablingText(language, 'deviceCablingPanel.open')}
                     </button>
                     {canManage && (<button
                       type="button"
@@ -498,7 +482,7 @@ export default function DeviceCablingPanel(props: DeviceCablingPanelProps) {
                         display: 'flex',
                         padding: 2,
                       }}
-                      title={language === 'zh' ? '解除線路' : 'Remove cable'}
+                      title={cablingText(language, 'useDeviceConnections.removeCable')}
                       disabled={!conn.id}
                       onClick={() => { if (conn.id) void onDeleteConnection(conn.id); }}
                     >

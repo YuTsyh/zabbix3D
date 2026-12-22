@@ -16,6 +16,8 @@
 !frontend/src/**/*.ts
 !frontend/src/**/*.tsx
 !frontend/src/**/*.css
+!frontend/src/i18n/zh-TW/*.json
+!frontend/src/i18n/en/*.json
 **/node_modules
 **/dist
 **/.env*

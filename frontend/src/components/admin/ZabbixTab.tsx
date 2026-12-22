@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { zabbixText } from '../../i18n/zabbix';
 import MonitoringTools from './MonitoringTools';
 import ZabbixSettings from './ZabbixSettings';
 import HostImport from './HostImport';
@@ -66,25 +68,23 @@ export function ZabbixLeft({ rooms, refresh, hostState,
 
   return (
     <div>
-      <div className={styles.sectionTitle}>{language === 'zh' ? 'Zabbix 主機清單' : 'Zabbix Hosts'}</div>
+      <div className={styles.sectionTitle}>{zabbixText(language, 'zabbixTab.zabbixHosts')}</div>
       <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
-        {sample ? (zh ? '示範主機 · 模擬資料，不需 API 連線。' : 'Simulated hosts · No API connection required.') : language === 'zh'
-          ? '從 Zabbix API 載入。點選主機可在右側查看綁定設備。'
-          : 'Loaded from Zabbix API. Click a host to see bound devices on the right.'}
+        {sample ? (zabbixText(zh, 'zabbixTab.simulatedHostsNoApiConnectionRequired')) : zabbixText(language, 'zabbixTab.loadedFromZabbixApiClickAHost')}
       </div>
       <input
         className={`${styles.formInput} ${styles.zabbixSearch}`}
-        placeholder={language === 'zh' ? '搜尋顯示名稱、原名、IP、標籤或 ID…' : 'Search alias, name, IP, tag or ID…'}
+        placeholder={zabbixText(language, 'zabbixTab.searchAliasNameIpTagOrId')}
         value={zabbixSearch}
         onChange={(e) => setZabbixSearch(e.target.value)}
       />
       {hostState === 'ready' && zabbixHosts.length > 0 && <div className={styles.hostFilters}>
-        {!!groupNames.length && <select className={styles.formInput} aria-label={zh ? '主機群組' : 'Host group'} value={group} onChange={e => setGroup(e.target.value)}>
-          <option value="">{zh ? '所有群組' : 'All groups'}</option>
+        {!!groupNames.length && <select className={styles.formInput} aria-label={zabbixText(zh, 'zabbixTab.hostGroup')} value={group} onChange={e => setGroup(e.target.value)}>
+          <option value="">{zabbixText(zh, 'zabbixTab.allGroups')}</option>
           {groupNames.map(n => <option key={n}>{n}</option>)}
         </select>}
-        {!!tagNames.length && <select className={styles.formInput} aria-label={zh ? '標籤' : 'Tag'} value={tag} onChange={e => setTag(e.target.value)}>
-          <option value="">{zh ? '所有標籤' : 'All tags'}</option>
+        {!!tagNames.length && <select className={styles.formInput} aria-label={zabbixText(zh, 'zabbixTab.tag')} value={tag} onChange={e => setTag(e.target.value)}>
+          <option value="">{zabbixText(zh, 'zabbixTab.allTags')}</option>
           {tagNames.map(n => <option key={n}>{n}</option>)}
         </select>}
         <input hidden type="file" accept=".csv,text/csv" ref={file} data-tour="host-csv" onChange={e => {
@@ -93,31 +93,28 @@ export function ZabbixLeft({ rooms, refresh, hostState,
           if (source) void loadCSV(source);
         }}/>
         <button type="button" className={styles.btnSmall}
-          title={zh ? 'UTF-8，欄位 hostid、host、name 或 ip' : 'UTF-8 with hostid, host, name or ip'}
-          onClick={() => file.current?.click()}>{zh ? 'CSV 選取' : 'Select by CSV'}</button>
+          title={zabbixText(zh, 'zabbixTab.utf8WithHostidHostNameOr')}
+          onClick={() => file.current?.click()}>{zabbixText(zh, 'zabbixTab.selectByCsv')}</button>
         {csv && <button type="button" className={styles.btnSmall} onClick={() => setCsv(undefined)}>
-          {zh ? '清除' : 'Clear'} CSV ×</button>}
-        {csvError && <small role="alert">{zh ? '請選 UTF-8 CSV，1 MB 以內，首列至少含一欄 hostid、host、name 或 ip。'
-          : 'Use a UTF-8 CSV up to 1 MB with a hostid, host, name or ip header.'}</small>}
-        {csv && <small role="status">{zh ? '已匹配 ' : 'Matched '}{csv.ids.size}
-          {csv.skipped.length > 0 && (zh ? ' · 重複或無法唯一匹配的列 ' : ' · Duplicate or unmatched rows ') + csv.skipped.slice(0,10).join(', ')}
+          {zabbixText(zh, 'hostImport.clear')} CSV ×</button>}
+        {csvError && <small role="alert">{zabbixText(zh, 'zabbixTab.useAUtf8CsvUpTo')}</small>}
+        {csv && <small role="status">{zabbixText(zh, 'zabbixTab.matched')}{csv.ids.size}
+          {csv.skipped.length > 0 && (zabbixText(zh, 'zabbixTab.duplicateOrUnmatchedRows')) + csv.skipped.slice(0,10).join(', ')}
           {csv.skipped.length > 10 && '…'}
         </small>}
         {!sample && !csvError && <HostImport hosts={zabbixHosts} visible={filteredZabbixHosts} zh={zh} rooms={rooms} refresh={refresh} />}
       </div>}
       <div className={styles.formHelpText} style={{ marginBottom: '6px' }}>
-        {language === 'zh'
-          ? `顯示 ${filteredZabbixHosts.length} / ${zabbixHosts.length}`
-          : `Showing ${filteredZabbixHosts.length} / ${zabbixHosts.length}`}
+        {zabbixText(language, 'zabbixTab.showingHosts', { filteredZabbixHosts: filteredZabbixHosts.length, zabbixHosts: zabbixHosts.length })}
       </div>
       <div className={styles.zabbixHostList}>
-         {hostState !== 'ready' ? <p role="status">{hostState === 'loading' ? (zh ? '讀取中…' : 'Loading…')
-          : (zh ? '無法載入，請重新整理主機清單。' : 'Could not load hosts. Refresh to retry.')}</p>
+         {hostState !== 'ready' ? <p role="status">{hostState === 'loading' ? (zabbixText(zh, 'zabbixTab.loading'))
+          : (zabbixText(zh, 'zabbixTab.couldNotLoadHostsRefreshToRetry'))}</p>
           : filteredZabbixHosts.length === 0 ? (
           <div className={styles.emptyMessage}>
             {zabbixHosts.length === 0
-              ? (language === 'zh' ? '找不到任何 Zabbix 主機。' : 'No Zabbix hosts found.')
-              : (language === 'zh' ? '沒有符合搜尋的主機。' : 'No hosts match the search.')}
+              ? (zabbixText(language, 'zabbixTab.noZabbixHostsFound'))
+              : (zabbixText(language, 'zabbixTab.noHostsMatchTheSearch'))}
           </div>
         ) : (
           filteredZabbixHosts.map((host: any) => (
@@ -177,7 +174,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
       });
       if (!res.ok) {
         if (res.status === 409 || res.status === 404) {
-          setError(zh ? '主機或來源已變更，請更新主機清單。' : 'Host or source changed. Refresh hosts.');
+          setError(zabbixText(zh, 'zabbixTab.hostOrSourceChangedRefreshHosts'));
           return;
         }
         throw new Error();
@@ -185,7 +182,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
       saved(String(host.hostid), host.aliasScope, alias);
       close();
     } catch {
-      setError(zh ? '無法儲存顯示名稱，請檢查連線後重試。' : 'Could not save. Check the connection and retry.');
+      setError(zabbixText(zh, 'zabbixTab.couldNotSaveCheckTheConnectionAnd'));
     } finally { setBusy(false); }
   }
   if (draft === null) return <div className={styles.hostHeading}>
@@ -195,7 +192,7 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
         <small>{host.alias ? originalLabel(host) : host.host}</small>}
     </div>
     <button type="button" className={styles.btnSmall} ref={edit} onClick={() => setDraft(host.alias || '')}>
-      <EditIcon size={14} /> {zh ? '更名' : 'Rename'}
+      <EditIcon size={14} /> {zabbixText(zh, 'zabbixTab.rename')}
     </button>
   </div>;
   return <form className={styles.aliasForm} onSubmit={event => { event.preventDefault(); void save(draft.trim()); }}
@@ -205,19 +202,19 @@ function HostNameEditor({ host, zh, saved }: { host: Host; zh: boolean; saved: S
         if (!busy) close();
       }
     }}>
-    <label>{zh ? '顯示名稱' : 'Display name'}
+    <label>{zabbixText(zh, 'zabbixTab.displayName')}
       <input autoFocus disabled={busy} className={styles.formInput} maxLength={80} value={draft}
         onChange={e => setDraft(e.target.value)} placeholder={host.name || host.host} />
     </label>
-    <small>{zh ? '原名' : 'Original'} · {originalLabel(host)}</small>
-    <small>{zh ? '僅變更本站顯示，留空恢復原名。' : 'Local display only. Leave blank to reset.'}</small>
+    <small>{zabbixText(zh, 'zabbixTab.original')} · {originalLabel(host)}</small>
+    <small>{zabbixText(zh, 'zabbixTab.localDisplayOnlyLeaveBlankToReset')}</small>
     {error && <span role="alert">{error}</span>}
     <div>
       {host.alias && <button type="button" className={styles.btnSmall} disabled={busy}
-        onClick={() => void save('')}>{zh ? '恢復原名' : 'Reset'}</button>}
-      <button type="button" className={styles.btnSmall} disabled={busy} onClick={close}>{zh ? '取消' : 'Cancel'}</button>
+        onClick={() => void save('')}>{zabbixText(zh, 'zabbixTab.reset')}</button>}
+      <button type="button" className={styles.btnSmall} disabled={busy} onClick={close}>{commonText(zh, 'cancel')}</button>
       <button className={styles.btnSmall + ' ' + styles.btnPrimary} disabled={busy} type="submit">
-        {busy ? (zh ? '儲存中…' : 'Saving…') : (zh ? '儲存' : 'Save')}
+        {busy ? (zabbixText(zh, 'zabbixSettings.saving')) : (commonText(zh, 'saveChanges'))}
       </button>
     </div>
   </form>;
@@ -253,7 +250,7 @@ export function ZabbixRight({
       for (const d of r.devices || []) {
         const ids = splitHostIds(d.zabbixHostId);
         if (ids.includes(hid) || d.zabbixHostName === hid) {
-          out.push({ ...d, position: ids.indexOf(hid), roomName: r.name, placement: language === 'zh' ? '地板' : 'Floor' });
+          out.push({ ...d, position: ids.indexOf(hid), roomName: r.name, placement: zabbixText(language, 'zabbixTab.floor') });
         }
       }
       for (const rk of r.racks || []) {
@@ -279,24 +276,24 @@ export function ZabbixRight({
 
   return (
     <div>
-      <div className={styles.sectionTitle}>{language === 'zh' ? '資料同步控制' : 'Data Synchronization'}</div>
+      <div className={styles.sectionTitle}>{zabbixText(language, 'zabbixTab.dataSynchronization')}</div>
       <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
         <button className={`${styles.btnSmall} ${styles.btnPrimary} ${styles.syncButton}`} disabled={!syncConfigured} onClick={onSyncZabbix}>
-          <><RefreshIcon size={14} /> {language === 'zh' ? '同步數據' : 'Sync data'}</>
+          <><RefreshIcon size={14} /> {zabbixText(language, 'zabbixTab.syncData')}</>
         </button>
         <button className={`${styles.btnSmall} ${styles.syncButton}`} data-tour="host-refresh" disabled={!syncConfigured} onClick={onRefreshHosts}>
-          <><RefreshIcon size={14} /> {language === 'zh' ? '更新主機' : 'Refresh hosts'}</>
+          <><RefreshIcon size={14} /> {zabbixText(language, 'zabbixTab.refreshHosts')}</>
         </button>
       </div>
 
       <ZabbixSettings onConnection={onConnection} zh={language === 'zh'} />
       <MonitoringTools key={String(syncConfigured) + zabbixHosts.length} configured={syncConfigured} zh={language === 'zh'} />
       <div className={styles.sectionTitle} style={{ marginTop: 20 }}>
-        {language === 'zh' ? '主機簡易資訊' : 'Host details'}
+        {zabbixText(language, 'zabbixTab.hostDetails')}
       </div>
       {!selectedZabbixHost ? (
         <div className={styles.formHelpText}>
-          {language === 'zh' ? '請在左側點選一台 Zabbix 主機。' : 'Select a Zabbix host on the left.'}
+          {zabbixText(language, 'zabbixTab.selectAZabbixHostOnTheLeft')}
         </div>
       ) : (
         <>
@@ -304,7 +301,7 @@ export function ZabbixRight({
             <HostNameEditor key={selectedZabbixHost.aliasScope + ':' + selectedZabbixHost.hostid}
               host={selectedZabbixHost} zh={language === 'zh'} saved={onAliasSaved} />
             <div className={styles.zabbixMetaRow}>
-              <span>{language === 'zh' ? '主機 ID' : 'Host ID'}</span>
+              <span>{zabbixText(language, 'zabbixTab.hostId')}</span>
               <span>{selectedZabbixHost.hostid}</span>
             </div>
             {!!groups(selectedZabbixHost).length && <p>{groups(selectedZabbixHost).join(' · ')}</p>}
@@ -313,20 +310,20 @@ export function ZabbixRight({
               <small key={i} style={{ display: 'block', overflowWrap: 'anywhere' }}>{[n.ip,n.dns].filter(Boolean).join(' · ')}</small>)}
             {selectedZabbixHost.status != null && (
               <div className={styles.zabbixMetaRow}>
-                <span>{language === 'zh' ? '監控狀態' : 'Monitoring'}</span>
+                <span>{zabbixText(language, 'zabbixTab.monitoring')}</span>
                 <span>{String(selectedZabbixHost.status) === '0'
-                  ? (language === 'zh' ? '已啟用' : 'Enabled') : (language === 'zh' ? '已停用' : 'Disabled')}</span>
+                  ? (zabbixText(language, 'zabbixTab.enabled')) : (zabbixText(language, 'bindHostModal.disabled'))}</span>
               </div>
             )}
           </div>
 
           <div className={styles.sectionTitle} style={{ marginTop: 16 }}>
-            {language === 'zh' ? '已綁定設備' : 'Bound devices'}
+            {zabbixText(language, 'zabbixTab.boundDevices')}
           </div>
           <div className={styles.zabbixBoundList}>
             {devicesBoundToZabbix.length === 0 ? (
               <div className={styles.formHelpText}>
-                {language === 'zh' ? '尚無設備綁定此主機 ID。' : 'No twin devices bound to this host id.'}
+                {zabbixText(language, 'zabbixTab.noTwinDevicesBoundToThisHost')}
               </div>
             ) : (
               devicesBoundToZabbix.map((d: any) => (
@@ -338,8 +335,8 @@ export function ZabbixRight({
                   </div>
                   <div className={styles.zabbixMetaRow}>
                     <span>{d.assetModel?.name || '—'}</span>
-                    {d.position >= 0 && <span>{d.position === 0 ? (language === 'zh' ? '主機' : 'Primary')
-                      : (language === 'zh' ? '虛擬機 ' : 'VM ') + d.position}</span>}
+                    {d.position >= 0 && <span>{d.position === 0 ? (zabbixText(language, 'bindHostModal.primary'))
+                      : (zabbixText(language, 'zabbixTab.vm')) + d.position}</span>}
                   </div>
                 </div>
               ))

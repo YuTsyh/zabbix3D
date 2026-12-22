@@ -124,6 +124,51 @@ try {
     await expect(mobile ? page.locator('[data-sheet-handle]') : page.getByText('維運總覽', { exact: true })).toBeVisible();
     return { page, context };
   }
+  async function verifyLanguages(page) {
+    const tour = key => page.locator('[data-tour="' + key + '"]');
+    const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(name => /\.(js|css)$/.test(name)));
+    const initial = await loaded();
+    assert(!initial.some(name => /\/(panels|UserGuide|LogWindow|ConnectionMap|Accounts)-.*\.js$/.test(name)), 'Unexpected early feature load');
+    const canvas = await page.locator('canvas').first().elementHandle();
+    await tour('header-lang').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    await tour('admin-toggle').click();
+    await expect(tour('admin-tab-rooms')).toContainText('Rooms');
+    await tour('admin-tab-rooms').click();
+    await expect(tour('admin-rooms-list')).toBeVisible();
+    await tour('header-lang').click();
+    await expect(tour('admin-tab-rooms')).toContainText('機房');
+    await tour('header-lang').click();
+    for (const tab of ['racks','devices','models','zabbix']) {
+      await tour('admin-tab-' + tab).click();
+      if (tab !== 'models') await expect(tour('admin-' + tab + '-list')).toBeVisible();
+      else await expect(page.locator('[data-tour=admin-right] input').first()).toBeVisible();
+    }
+    await tour('admin-toggle').click();
+    assert(await canvas.evaluate(el => el.isConnected));
+    console.log('PASS switch languages inside admin, all tabs and persistent 3D canvas');
+    await tour('header-help').click();
+    await expect(page.getByRole('button', {name:'Close guide'})).toBeVisible();
+    await expect(page.locator('dialog[open]')).toContainText('UI overview');
+    await page.getByRole('button', {name:'Close guide'}).click();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+F8');
+    await expect(page.locator('#system-log')).toBeVisible();
+    await page.keyboard.press('Control+Shift+F8');
+    await expect(page.locator('#system-log')).toHaveCount(0);
+    await page.reload();
+    await expect(tour('header-help')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    await tour('header-lang').click();
+    await expect(page.getByText('維運總覽',{exact:true})).toBeVisible();
+    await tour('header-help').click();
+    await expect(page.getByRole('button',{name:'關閉說明'})).toBeVisible();
+    await page.getByRole('button', { name: '關閉說明' }).click();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    assert.deepEqual(errors, []);
+    console.log('PASS on-demand handbook and admin log, language persistence after reload, no browser errors');
+  }
+
   async function switchTrend(page) {
     const search = page.getByRole('combobox', { name: /搜尋設備/ });
     await search.fill('Demo Switch-B');
@@ -264,6 +309,7 @@ try {
 
   const adminSession = await session(admin);
   const { page, context } = adminSession;
+  await verifyLanguages(page);
   assert.equal((await context.request.post('/api/admin/accounts', { data: { ...reader, role: 'VIEWER' } })).status(), 201);
   const start = await switchTrend(page);
   const picker = start.dialog.getByRole('group', { name: '網路介面' });

@@ -1,3 +1,4 @@
+import { commonText } from '../i18n/common';
 import { PendantLamp } from './PendantLamp';
 import { useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -15,8 +16,8 @@ export default function LoginView() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [invalid, setInvalid] = useState<'username' | 'password' | null>(null);
-  const message = invalid === 'username' ? (zh ? '請輸入帳號。' : 'Enter your username.')
-    : invalid === 'password' ? (zh ? '請輸入密碼。' : 'Enter your password.') : error;
+  const message = invalid === 'username' ? (commonText(zh, 'loginView.enterYourUsername'))
+    : invalid === 'password' ? (commonText(zh, 'loginView.enterYourPassword')) : error;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,9 +50,9 @@ export default function LoginView() {
         <div className={styles.cornerBottomRight} />
 
         <button type="button" className={styles.languageButton} lang={zh ? 'en' : 'zh-Hant'}
-          aria-label={zh ? 'Switch to English' : '切換為繁體中文'}
+          aria-label={commonText(zh, 'loginView.switchLanguage')}
           onClick={() => setLanguage(zh ? 'en' : 'zh')}>
-          {zh ? 'EN' : '繁中'}
+          {commonText(zh, 'loginView.languageCode')}
         </button>
 
         <div className={styles.loginHeader}>
@@ -59,14 +60,14 @@ export default function LoginView() {
             {import.meta.env.VITE_APP_TITLE?.trim() || 'Zabbix 3D Twin'}
           </h1>
           <p className={styles.loginSubtitle}>
-            {zh ? '機房維運入口' : 'Datacenter Operations Portal'}
+            {commonText(zh, 'loginView.datacenterOperationsPortal')}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className={styles.loginForm} noValidate aria-busy={submitting}>
           <div className="glass-input-group">
             <label htmlFor="username" className="glass-label">
-              {zh ? '帳號' : 'Username'}
+              {commonText(zh, 'loginView.username')}
             </label>
             <input ref={usernameField} id="username" name="username"
               type="text" autoComplete="username" required
@@ -80,7 +81,7 @@ export default function LoginView() {
 
           <div className={`glass-input-group ${styles.passwordGroup}`}>
             <label htmlFor="password" className="glass-label">
-              {zh ? '密碼' : 'Password'}
+              {commonText(zh, 'loginView.password')}
             </label>
             <input ref={passwordField} id="password" name="password"
               type="password" autoComplete="current-password" required
@@ -95,7 +96,7 @@ export default function LoginView() {
           {message && <div id="login-error" role="alert" className={styles.errorMessage}>{message}</div>}
 
           <button type="submit" className={`btn-cyber ${styles.submitButton}`} aria-disabled={submitting}>
-            {submitting ? (zh ? '登入中…' : 'Signing in…') : (zh ? '登入' : 'Sign in')}
+            {submitting ? (commonText(zh, 'loginView.signingIn')) : (commonText(zh, 'loginView.signIn'))}
           </button>
         </form>
       </div>

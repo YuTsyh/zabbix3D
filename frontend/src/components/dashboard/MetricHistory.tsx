@@ -1,3 +1,5 @@
+import { numericFormat } from '../../i18n/format';
+import { monitoringText } from '../../i18n/monitoring';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { linearTicks, logAxis } from './historyScale';
 import { readingTime, type ReadingTime } from './sampleTime';
@@ -30,7 +32,7 @@ export function nearestPoint(points: Point[], time: number) {
   return lo > 0 && time - points[lo - 1][0] <= points[lo][0] - time ? lo - 1 : lo;
 }
 
-function makePlot(points: Point[], units: string, log: boolean) {
+function makePlot(points: Point[], units: string, log: boolean, zh: boolean) {
   const first = points[0][0], last = points[points.length - 1][0];
   let low = 0, high = 0;
   points.forEach(([, value], i) => {
@@ -53,8 +55,8 @@ function makePlot(points: Point[], units: string, log: boolean) {
   const y = (v: number) => axis ? axis.y(v / divisor) : span ? 100 * (ticks[0] - v / divisor) / span : 50;
   const rough = (max - min) / divisor / 4;
   const digits = rough ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(rough)))) : 3;
-  const logFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
-  const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: Math.max(2, digits) });
+  const logFormat = numericFormat(zh, 'log');
+  const format = numericFormat(zh, Math.max(2, digits));
   const value = (n: number) => {
     const scaled = n / divisor;
     const label = scaled && Math.abs(scaled) < .001 ? scaled.toExponential(3) : format.format(scaled);
@@ -77,7 +79,7 @@ function TimeDetails({ times, zh, stamp }: { stamp: ReadingTime; times: { label:
     else grouped.set(when.iso, { when, labels: [label] });
   }
   return <details className={css.timeDetails}>
-    <summary aria-label={(zh ? '查看取樣時間 ' : 'Sample time ') + stamp.full}>
+    <summary aria-label={(monitoringText(zh, 'metricHistory.sampleTime')) + stamp.full}>
       <time dateTime={stamp.iso}>{stamp.short}</time>
     </summary>
     <dl>{Array.from(grouped.values(), ({ labels, when }) => <div key={when.iso}>
@@ -89,7 +91,7 @@ function TimeDetails({ times, zh, stamp }: { stamp: ReadingTime; times: { label:
 
 function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series: Data; units: string; zh: boolean; pair?: Props['pair']; sampled?: ReadingTime }) {
   const { points, network } = series;
-  const { x, y, low, high, value, labels, first, last } = useMemo(() => makePlot(points, units, log), [points, units, log]);
+  const { x, y, low, high, value, labels, first, last } = useMemo(() => makePlot(points, units, log, zh), [points, units, log, zh]);
   const lines = useMemo(() => {
     return (network ? [network.incoming, network.outgoing] : [points]).map(rows =>
       rows.map(([t, v]) => x(t) + ',' + y(v)).join(' '));
@@ -113,7 +115,7 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
   }, [first, last, shortRange]);
   const when = readingTime(clock, reference, shortRange);
   const samples = network && [network.incoming, network.outgoing].map((rows, i) => {
-    const label = i ? (zh ? '↑ 傳送' : '↑ Out') : (zh ? '↓ 接收' : '↓ In');
+    const label = i ? (monitoringText(zh, 'metricHistory.out')) : (monitoringText(zh, 'metricHistory.in'));
     const sample = rows.length ? rows[nearestPoint(rows, clock)] : null;
     return {
       label, sample, text: sample ? value(sample[1]) : '—',
@@ -122,14 +124,14 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
   });
   // Preserve the exact source clock for each network direction: nearest
   // samples need not be captured at the same timestamp.
-  const aggregation = series.interval === 300 ? (zh ? '每 5 分鐘平均' : '5 min average')
-    : series.hourly ? (zh ? '每小時平均' : 'Hourly average') : '';
+  const aggregation = series.interval === 300 ? (monitoringText(zh, 'metricHistory.5MinAverage'))
+    : series.hourly ? (monitoringText(zh, 'metricHistory.hourlyAverage')) : '';
   const readout = [aggregation, when?.full, samples ? samples.map(s => [s.label, s.text,
     s.sample?.[0] !== clock && s.when?.full].filter(Boolean).join(' ')).join(' · ') : value(reading), comparison]
     .filter(Boolean).join(' · ');
   const times = [
-    { label: zh ? '目前讀值' : 'Current reading', when: sampled },
-    { label: zh ? '游標' : 'Cursor', when },
+    { label: monitoringText(zh, 'metricHistory.currentReading'), when: sampled },
+    { label: monitoringText(zh, 'metricHistory.cursor'), when },
     ...(samples?.map(({ label, when }) => ({ label, when })) ?? []),
   ];
   return <>
@@ -141,15 +143,15 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
       <strong>{value(reading)}</strong>
       {comparison && <span>{comparison}</span>}
       <span className={css.jump}>
-        {([[low, zh ? '最低' : 'Min'], [high, zh ? '最高' : 'Max'], [points.length - 1, zh ? '末筆' : 'Last']] as const)
+        {([[low, monitoringText(zh, 'metricHistory.min')], [high, monitoringText(zh, 'metricHistory.max')], [points.length - 1, monitoringText(zh, 'metricHistory.last')]] as const)
           .map(([i, label]) => <button type="button" key={label} onClick={() => select(i)}>{label} {value(points[i][1])}</button>)}
       </span>
       </>}
       <div className={css.readingTime}>
         {when && <TimeDetails times={times} stamp={when} zh={zh} />}
-        <span>{aggregation && aggregation + ' · '}{series.sample && (zh ? '模擬 · ' : 'Demo · ')}{series.count.toLocaleString()} {zh ? '筆' : 'samples'}
-          {series.truncated && (series.interval || series.hourly ? (zh ? '（部分資料）' : ' (partial data)')
-            : (zh ? '（僅最近 12,000 筆）' : ' (latest 12,000 only)'))}</span>
+        <span>{aggregation && aggregation + ' · '}{series.sample && (monitoringText(zh, 'metricHistory.demo'))}{monitoringText(zh, 'metricHistory.samples', { count: series.count, total: numericFormat(zh).format(series.count) })}
+          {series.truncated && (series.interval || series.hourly ? (monitoringText(zh, 'metricHistory.partialData'))
+            : (monitoringText(zh, 'metricHistory.latest12000Only')))}</span>
       </div>
     </div>
     <div className={css.chart}>
@@ -158,7 +160,7 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
         {labels.map(({ label },i) => <b key={i}>{label}</b>)}
       </div>
       <div className={css.plot} role="slider" tabIndex={0}
-        aria-label={zh ? '歷史取樣點' : 'History samples'} aria-valuemin={1} aria-valuemax={points.length}
+        aria-label={monitoringText(zh, 'metricHistory.historySamples')} aria-valuemin={1} aria-valuemax={points.length}
         aria-valuenow={index + 1} aria-valuetext={readout}
         onKeyDown={event => {
           const keys: Record<string,number> = { Home: 0, End: points.length - 1, ArrowLeft: index-1, ArrowDown: index-1,
@@ -172,10 +174,10 @@ function Plot({ series, units, zh, pair, sampled, log }: { log: boolean; series:
             select(next);
           }
         }}
-        onContextMenu={event => quickMenu(event, when?.short ?? (zh ? '趨勢' : 'Trend'), [
-          copyAction(zh, zh ? '複製時間與讀值' : 'Copy time and values', readout),
-          { label: zh ? '跳到第一筆' : 'First sample', run: () => select(0) },
-          { label: zh ? '跳到最後一筆' : 'Last sample', run: () => select(points.length - 1) },
+        onContextMenu={event => quickMenu(event, when?.short ?? (monitoringText(zh, 'metricHistory.trend')), [
+          copyAction(zh, monitoringText(zh, 'metricHistory.copyTimeAndValues'), readout),
+          { label: monitoringText(zh, 'metricHistory.firstSample'), run: () => select(0) },
+          { label: monitoringText(zh, 'metricHistory.lastSample'), run: () => select(points.length - 1) },
         ])}
         onPointerDown={inspect} onPointerMove={inspect}>
         {labels.map(({ top },i) => <i key={i} style={{top}} />)}
@@ -235,16 +237,16 @@ export default function MetricHistory(props: Props) {
   const [log, setLog] = useState(initialLog);
   const [hours, setHours] = useState(initialHours);
   const queryId = JSON.stringify([device, hostId, metric, item.key, item.units, outbound?.key, outbound?.units, hours]);
-  return <section className={css.trend} aria-label={zh ? '歷史趨勢' : 'History'}>
+  return <section className={css.trend} aria-label={monitoringText(zh, 'metricHistory.history')}>
     <header><b title={item.identifier}>{item.name || item.key}</b>
       <div className={css.controls}>
         <button type="button" aria-pressed={log} className={css.log}
-          aria-label={zh ? 'Log 對數刻度' : 'Log scale'}
+          aria-label={monitoringText(zh, 'metricHistory.logScale')}
           onClick={() => { setLog(!log); onLog?.(!log); }}>Log</button>
         {[1, 24, 168].map(h => <button type="button" key={h} aria-pressed={h === hours} onClick={() => {
           if (hours !== h) { setHours(h); onHours?.(h); }
         }}>{h === 168 ? '7d' : h + 'h'}</button>)}
-        {close && <button type="button" onClick={close} aria-label={zh ? '收合趨勢圖' : 'Hide chart'}>⌃</button>}
+        {close && <button type="button" onClick={close} aria-label={monitoringText(zh, 'metricHistory.hideChart')}>⌃</button>}
       </div>
     </header>
     <HistoryBody {...props} key={queryId} queryId={queryId} log={log} hours={hours} cache={props.cache ?? localCache} />
@@ -293,21 +295,21 @@ function HistoryBody({ queryId, log, hours, cache, outbound, device, item, zh, h
   }, [cached, cache, queryId, hours, retry, item.key, item.units, device, hostId, metric, outbound?.key, outbound?.units]);
   return <>
     {data?.network?.missing && <div role="alert">
-      {data.network.missing === 'in' ? (zh ? '接收資料讀取失敗' : 'Inbound unavailable') : (zh ? '傳送資料讀取失敗' : 'Outbound unavailable')}
-      <button type="button" onClick={() => { setData(undefined); setRetry(n => n + 1); }}>{zh ? '重試' : 'Retry'}</button>
+      {data.network.missing === 'in' ? (monitoringText(zh, 'metricHistory.inboundUnavailable')) : (monitoringText(zh, 'metricHistory.outboundUnavailable'))}
+      <button type="button" onClick={() => { setData(undefined); setRetry(n => n + 1); }}>{monitoringText(zh, 'metricHistory.retry')}</button>
     </div>}
     <div className={css.body}>
       {data?.points.length
         ? <Plot log={log} series={data} pair={pair} zh={zh} sampled={sampled} units={outbound ? 'bps' : item.units || ''} />
         : <div className={css.state}>
-          {data === undefined ? <p role="status">{zh ? '讀取中…' : 'Loading…'}</p>
+          {data === undefined ? <p role="status">{monitoringText(zh, 'metricHistory.loading')}</p>
             : !data ? <p role="alert">{timedOut
-              ? (zh ? 'Zabbix 查詢逾時，請稍後重試。' : 'Zabbix timed out. Try again shortly.')
-              : (zh ? '無法讀取歷史值，請檢查連線和權限。' : 'Check connection and history access.')}
-              <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{zh ? '重試' : 'Retry'}</button></p>
-            : <p>{zh ? '此期間沒有歷史值。' : 'No data for this period.'}</p>}
+              ? (monitoringText(zh, 'metricHistory.zabbixTimedOutTryAgainShortly'))
+              : (monitoringText(zh, 'metricHistory.checkConnectionAndHistoryAccess'))}
+              <button type="button" onClick={() => { setData(undefined); setRetry(v => v + 1); }}>{monitoringText(zh, 'metricHistory.retry')}</button></p>
+            : <p>{monitoringText(zh, 'metricHistory.noDataForThisPeriod')}</p>}
           {sampled && <TimeDetails stamp={sampled} zh={zh}
-            times={[{ label: zh ? '目前讀值' : 'Current reading', when: sampled }]} />}
+            times={[{ label: monitoringText(zh, 'metricHistory.currentReading'), when: sampled }]} />}
         </div>}
     </div>
   </>;

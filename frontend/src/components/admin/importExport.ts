@@ -1,3 +1,5 @@
+import { adminShellText } from '../../i18n/adminShell';
+import { commonText } from '../../i18n/common';
 import { confirmAction, notify } from '../../lib/feedback';
 import { restoreDiff } from './restoreDiff';
 import styles from '../AdminEditor.module.css';
@@ -18,9 +20,7 @@ function summary(data: any, zh: boolean) {
   const cables = (data.connections ?? data.cables ?? []).length;
   const bags = rooms.reduce((n: number, r: any) => n + (r.snacks?.length ?? 0), 0);
   const settings = data.settings?.length ?? 0;
-  return zh
-    ? `機房 ${rooms.length}、機櫃 ${racks.length}、設備 ${count}、型號 ${data.assetModels.length}、線路 ${cables}、乖乖 ${bags}、設定 ${settings}`
-    : `${rooms.length} rooms, ${racks.length} racks, ${count} devices, ${data.assetModels.length} models, ${cables} cables, ${bags} bags, ${settings} settings`;
+  return adminShellText(zh, 'importExport.backupSummary', { rooms: rooms.length, racks: racks.length, amount: count, assetModels: data.assetModels.length, cables, bags, settings });
 }
 
 export async function exportLayoutJson({language, onError}: {
@@ -36,10 +36,10 @@ export async function exportLayoutJson({language, onError}: {
     const data = JSON.parse(await blob.text());
     if (data.version !== '3.0' || !data.checksum || !Array.isArray(data.settings)) throw new Error();
     downloadBlob(blob, 'datacenter-export.json');
-    notify(zh ? '已匯出機房備份 v3.0' : 'Inventory backup v3.0 exported', summary(data, zh)
-      + (zh ? '\n不含帳號、連線憑證、日誌或外部模型檔。' : '\nExcludes accounts, credentials, logs and external model files.'));
+    notify(adminShellText(zh, 'importExport.inventoryBackupV30Exported'), summary(data, zh)
+      + (adminShellText(zh, 'importExport.excludesAccountsCredentialsLogsAndExternalModel')));
   } catch {
-    onError(zh ? '匯出失敗，請確認管理權限、伺服器版本及備份大小。' : 'Export failed. Check admin access, server version and backup size.');
+    onError(adminShellText(zh, 'importExport.exportFailedCheckAdminAccessServerVersion'));
   }
 }
 
@@ -51,20 +51,19 @@ function chooseMode(data: any, zh: boolean): Promise<string> {
     dialog.setAttribute('aria-labelledby','restore-heading');
     const title = document.createElement('h3');
     title.id = 'restore-heading';
-    title.textContent = (zh ? '匯入機房備份' : 'Import inventory') + (data.version ? ' v' + data.version : '');
+    title.textContent = (adminShellText(zh, 'importExport.importInventory')) + (data.version ? ' v' + data.version : '');
     const stats = document.createElement('p');
     stats.textContent = summary(data, zh);
     const scope = document.createElement('p');
     scope.textContent = v3
-      ? (zh ? '還原會覆蓋全部機房、設備、型號、線路與非機密設定。保留本機帳號及連線憑證。合併只更新資產，保留現有設定。'
-        : 'Restore replaces all inventory, models, cables and portable settings. Local accounts and credentials stay intact. Merge keeps local settings.')
-      : (zh ? '舊版檔案沒有設定和校驗碼。還原會覆蓋機房、設備與線路，請先備份。' : 'Legacy file without settings or checksum. Restore replaces inventory and cables. Back up first.');
+      ? (adminShellText(zh, 'importExport.restoreReplacesAllInventoryModelsCablesAnd'))
+      : (adminShellText(zh, 'importExport.legacyFileWithoutSettingsOrChecksumRestore'));
     const form = document.createElement('form');
     form.method = 'dialog';
     for (const [value, label, style] of [
-      ['cancel', zh ? '取消' : 'Cancel', ''],
-      ['merge', zh ? '合併資產' : 'Merge inventory', styles.btnPrimary],
-      ['replace', zh ? '覆蓋還原' : 'Replace', styles.btnDanger],
+      ['cancel', commonText(zh, 'cancel'), ''],
+      ['merge', adminShellText(zh, 'importExport.mergeInventory'), styles.btnPrimary],
+      ['replace', adminShellText(zh, 'importExport.replace'), styles.btnDanger],
     ]) {
       const btn = document.createElement('button');
       btn.className = styles.btnSmall + ' ' + style;
@@ -99,7 +98,7 @@ export function importLayoutJson(opts: {
       if (!Array.isArray(data?.rooms) || !Array.isArray(data?.assetModels)) throw new Error();
       if (data.version === '3.0' && (!Array.isArray(data.settings) || !data.checksum || !Array.isArray(data.connections))) throw new Error();
     } catch {
-      onError(zh ? 'JSON 格式錯誤或備份不完整。' : 'Invalid or incomplete backup.');
+      onError(adminShellText(zh, 'importExport.invalidOrIncompleteBackup'));
       return;
     }
     try {
@@ -115,12 +114,11 @@ export function importLayoutJson(opts: {
         if (!current.checksum) throw new Error();
         expectedChecksum = current.checksum;
         const {added,changed,removed} = restoreDiff(current,data);
-        preview = (zh ? '含設定 · 新增 '+added+'、修改 '+changed+'、刪除 '+removed
-          : 'Including settings · Add '+added+', change '+changed+', remove '+removed)+'\n\n';
+        preview = (adminShellText(zh, 'importExport.settingsDiff', { added, changed, removed }))+'\n\n';
       }
-      if (replace && !await confirmAction(zh ? '覆蓋現有資料？' : 'Replace current inventory?',
-        preview + (zh ? '還原前請先保留目前的備份。' : 'Keep a backup before proceeding.'),
-        zh ? '覆蓋還原' : 'Replace inventory')) return;
+      if (replace && !await confirmAction(adminShellText(zh, 'importExport.replaceCurrentInventory'),
+        preview + (adminShellText(zh, 'importExport.keepABackupBeforeProceeding')),
+        adminShellText(zh, 'importExport.replaceInventory'))) return;
       const fileConnections = data.connections ?? data.cables ?? [];
       const payload = { ...data, connections: fileConnections, mode, replace, expectedChecksum };
       const res = await fetch('/api/import/json', {
@@ -134,55 +132,41 @@ export function importLayoutJson(opts: {
         const skip = imp.skippedConnections ?? 0;
         const skipDev = imp.skippedDevices ?? 0;
         const inputN = imp.connectionsInput ?? fileConnections.length;
-        const sample = Array.isArray(imp.skipSamples) && imp.skipSamples[0]
-          ? `\n例: ${JSON.stringify(imp.skipSamples[0])}`
-          : '';
-        const devSample = Array.isArray(imp.skipDeviceSamples) && imp.skipDeviceSamples[0]
-          ? `\n設備例: ${JSON.stringify(imp.skipDeviceSamples[0])}`
-          : '';
+        const example = (samples: unknown, key: 'backup.deviceExample' | 'backup.example') =>
+          Array.isArray(samples) && samples[0] ? '\n' + adminShellText(zh, key, { sample: JSON.stringify(samples[0]) }) : '';
         const totalRooms = imp.roomsTotal ?? imp.rooms ?? 0;
         const totalRacks = imp.racksTotal ?? imp.racks ?? 0;
         const totalDevs = imp.devicesTotal ?? imp.devices ?? 0;
         const totalCables = imp.connectionsTotal ?? imp.connections ?? 0;
-        const cableMsg = language === 'zh'
-          ? `已匯入（${imp.mode || (replace ? 'replace' : 'merge')}）\n`
-            + `目前總計：機房 ${totalRooms}、機櫃 ${totalRacks}、設備 ${totalDevs}、線路 ${totalCables}`
-            + (imp.notesUpdated != null ? `\n備註寫入 ${imp.notesUpdated}` : '')
-            + (skip > 0 ? `\n略過線路 ${skip}/${inputN}` : '')
-            + (skipDev > 0 ? `\n略過設備 ${skipDev}（型號對不到等）${devSample}` : '')
-            + (inputN > 0 && (imp.connections ?? 0) === 0
-              ? `\n\n警告：檔案有 ${inputN} 條線路，寫入 0。設備對應失敗。${sample}`
-              : '')
-          : `Imported (${imp.mode || (replace ? 'replace' : 'merge')})\n`
-            + `Totals: rooms ${totalRooms}, racks ${totalRacks}, devices ${totalDevs}, cables ${totalCables}`
-            + (imp.notesUpdated != null ? `\nnotes ${imp.notesUpdated}` : '')
-            + (skip > 0 ? `\nskipped cables ${skip}/${inputN}` : '')
-            + (skipDev > 0 ? `\nskipped devices ${skipDev}${devSample}` : '')
-            + (inputN > 0 && (imp.connections ?? 0) === 0
-              ? `\n\nWarning: file had ${inputN} cables, 0 restored.${sample}`
-              : '');
+        const cableMsg = [
+          adminShellText(zh, 'backup.totals', { mode: imp.mode || (replace ? 'replace' : 'merge'), totalRooms, totalRacks, totalDevs, totalCables }),
+          imp.notesUpdated != null && adminShellText(zh, 'backup.notes', { notes: imp.notesUpdated }),
+          skip > 0 && adminShellText(zh, 'backup.skippedCables', { skip, inputN }),
+          skipDev > 0 && adminShellText(zh, 'backup.skippedDevices', { skipDev }) + example(imp.skipDeviceSamples, 'backup.deviceExample'),
+          inputN > 0 && (imp.connections ?? 0) === 0 && '\n' + adminShellText(zh, 'backup.noCables', { inputN }) + example(imp.skipSamples, 'backup.example'),
+        ].filter(Boolean).join('\n');
         if (imp.verified) {
-          await confirmAction(zh ? '還原完成，已核對機房與設定' : 'Inventory and settings verified',
-            cableMsg, zh ? '重新載入' : 'Reload', false);
+          await confirmAction(adminShellText(zh, 'importExport.inventoryAndSettingsVerified'),
+            cableMsg, commonText(zh, 'app.reload'), false);
           window.location.reload();
           return;
         }
         if (skip || skipDev || (inputN > 0 && !imp.connections)) {
-          await confirmAction(zh ? '請核對匯入結果' : 'Review import results', cableMsg, zh ? '知道了' : 'Close', false);
+          await confirmAction(adminShellText(zh, 'importExport.reviewImportResults'), cableMsg, adminShellText(zh, 'importExport.close'), false);
         } else {
-          notify(zh ? '匯入完成' : 'Import complete', cableMsg);
+          notify(adminShellText(zh, 'importExport.importComplete'), cableMsg);
         }
         onSuccess();
         onRefreshModels();
       } else {
         if (res.status===409 && expectedChecksum) {
-          onError(zh?'資料已異動，請重新預覽再還原。':'Inventory changed. Preview the restore again.'); return;
+          onError(adminShellText(zh, 'importExport.inventoryChangedPreviewTheRestoreAgain')); return;
         }
         const err = await res.json().catch(() => ({}));
-        onError(err.error || (language === 'zh' ? '匯入失敗' : 'Import failed'));
+        onError(err.error || (adminShellText(language, 'importExport.importFailed')));
       }
     } catch {
-      onError(zh ? '無法確認匯入結果，請重新整理後檢查。' : 'Could not confirm the result. Refresh and check the inventory.');
+      onError(adminShellText(zh, 'importExport.couldNotConfirmTheResultRefreshAnd'));
     }
   };
   input.click();

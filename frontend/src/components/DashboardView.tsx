@@ -1,7 +1,9 @@
+import { commonText } from '../i18n/common';
+import { dashboardText } from '../i18n/dashboard';
 import { useMobileRoom, RoomTools, SheetHandle, CameraPad } from './dashboard/MobileRoom';
 import { RackInsights } from './dashboard/RackInsights';
 import { rackView } from './dashboard/capacity';
-import ConnectionMap from './ConnectionMap';
+import ConnectionMap from './LazyConnectionMap';
 import { buildDeviceNameIndex } from '../lib/topology';
 import { applyFontScale, readFontScale } from '../lib/preferences';
 import { withDeadline } from '../lib/request';
@@ -15,7 +17,6 @@ import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { acceptReminderDays, currentReminderRevision, useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
-import { Accounts } from './Accounts';
 import accountCss from './Accounts.module.css';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -57,6 +58,7 @@ import {
   mergeSelectedDeviceFromRooms,
 } from '../lib/selectionSync';
 
+const Accounts = lazy(() => import('./Accounts').then(m => ({ default: m.Accounts })));
 const UserGuide = lazy(() => import('./UserGuide'));
 
 interface DashboardViewProps {
@@ -253,7 +255,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
     } catch (err) {
       if (sequence !== loadSequence.current) return 'superseded';
       console.error('Failed to load datacenter dashboard data', err);
-      setLoadError(language === 'zh' ? '無法更新機房資料，請檢查連線。' : 'Could not refresh rooms. Check your connection.');
+      setLoadError(dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection'));
       return 'failed';
     } finally {
       if (sequence === loadSequence.current) {
@@ -519,7 +521,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const filteredDevices = useMemo(() => !query.trim() ? [] : searchOperations(operations.inventory, query, selectedRoom?.id)
     .map(row => ({
       id: row.id, name: row.name, status: row.status, uPosition: row.uPosition,
-      rackName: [row.room.name, row.rack?.name ?? (zh ? '地板' : 'Floor')].join(' · '),
+      rackName: [row.room.name, row.rack?.name ?? (dashboardText(zh, 'dashboardView.floor'))].join(' · '),
     })), [operations, query, selectedRoom?.id, zh]);
 
   const searchMapAvailable = !!searchMapId && operations.byId.has(searchMapId)
@@ -532,11 +534,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const cableExample = useMemo(() => showUserGuide && connectionsReady && !connectionError
     ? chooseCableExample(operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId)
     : null, [showUserGuide, connectionsReady, connectionError, operations, allConnections, selectedRoom?.id, selectedDevice?.id, pinnedCableId]);
-  const cableNotice = isFallback ? (zh ? '示範機房沒有接線資料。請回到正式機房再試。' : 'The demo has no cables. Switch to a live room to try this tour.')
-    : connectionError ? (zh ? '接線資料讀取失敗，請重新載入。' : 'Could not load connections. Try again.')
-    : !connectionsReady ? (zh ? '正在載入接線資料…' : 'Loading connections…')
-    : !cableExample ? (zh ? '目前沒有兩端都在同一機房的有效接線。請管理員先在「接線與連接埠」建立接線。'
-      : 'No connections are available within one room. Ask an admin to connect two devices under Cables and ports.') : null;
+  const cableNotice = isFallback ? (dashboardText(zh, 'dashboardView.theDemoHasNoCablesSwitchTo'))
+    : connectionError ? (dashboardText(zh, 'dashboardView.couldNotLoadConnectionsTryAgain'))
+    : !connectionsReady ? (dashboardText(zh, 'dashboardView.loadingConnections'))
+    : !cableExample ? (dashboardText(zh, 'dashboardView.noConnectionsAreAvailableWithinOneRoom')) : null;
   // Keep the path stable between refreshes, but always show current device data.
   const visibleRows = useMemo(() => route ? route.ids.flatMap(id => {
     const row = operations.byId.get(id);
@@ -631,10 +632,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
   const hasSamples = operations.inventory.some(row => row.device.zabbixHostId?.includes('demo:'));
-  const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (zh ? '示範資料' : 'Sample data')
-    : isFallback ? (zh ? '示範資料' : 'Demo')
-    : zabbixSyncStatus?.configured === false ? (zh ? '未設定 Zabbix' : 'Zabbix not configured')
-    : (stale ? (zh ? '資料待更新' : 'Stale data') : lastSync ? (zh ? 'Zabbix 同步' : 'Zabbix sync') : (zh ? '等待同步' : 'Sync pending'))
+  const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (dashboardText(zh, 'dashboardView.sampleData'))
+    : isFallback ? (dashboardText(zh, 'dashboardView.demo'))
+    : zabbixSyncStatus?.configured === false ? (dashboardText(zh, 'dashboardView.zabbixNotConfigured'))
+    : (stale ? (dashboardText(zh, 'dashboardView.staleData')) : lastSync ? (dashboardText(zh, 'dashboardView.zabbixSync')) : (dashboardText(zh, 'dashboardView.syncPending')))
       + (lastSync ? ' · ' + taipeiTime(lastSync) : '');
 
   const getStatusColor = (status: string) => {
@@ -713,7 +714,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
   if (loading) {
     return (
       <div className="loading-screen">
-        <div role="status" className="loading-text">{language === 'zh' ? '正在載入機房…' : 'Loading rooms…'}</div>
+        <div role="status" className="loading-text">{dashboardText(language, 'dashboardView.loadingRooms')}</div>
       </div>
     );
   }
@@ -734,27 +735,27 @@ export default function DashboardView({ user }: DashboardViewProps) {
       <header className={styles.dashboardHeader} data-tour="header">
         <div>
           <h2 className={`glow-text-neon ${styles.headerTitle}`}>
-            {import.meta.env.VITE_APP_TITLE?.trim() || (language === 'zh' ? '機房 3D 監控' : 'Datacenter 3D Monitor')}
+            {import.meta.env.VITE_APP_TITLE?.trim() || (dashboardText(language, 'dashboardView.datacenter3dMonitor'))}
           </h2>
           <span className={styles.headerSubtitle}>
-            {hasSamples ? (zh ? '含示範資料' : 'Includes demo data')
-              : isFallback ? (language === 'zh' ? '示範' : 'Demo')
-              : stale ? (zh ? '資料待更新' : 'Stale data')
-              : (language === 'zh' ? '已連線' : 'Connected')} · <button type="button" className={accountCss.username}
-                title={zh ? '變更密碼' : 'Change password'} onClick={() => setAccounts('personal')}>{user.username}</button>
+            {hasSamples ? (dashboardText(zh, 'dashboardView.includesDemoData'))
+              : isFallback ? (dashboardText(language, 'dashboardView.demo2'))
+              : stale ? (dashboardText(zh, 'dashboardView.staleData'))
+              : (dashboardText(language, 'dashboardView.connected'))} · <button type="button" className={accountCss.username}
+                title={dashboardText(zh, 'dashboardView.changePassword')} onClick={() => setAccounts('personal')}>{user.username}</button>
           </span>
         </div>
         <PendantLamp />
-        <div className={styles.headerRight} role="group" aria-label={zh ? '工具列' : 'Toolbar'}>
+        <div className={styles.headerRight} role="group" aria-label={dashboardText(zh, 'dashboardView.toolbar')}>
           <button
             type="button"
             data-tour="header-help"
-            aria-label={zh ? '說明' : 'Help'}
+            aria-label={dashboardText(zh, 'dashboardView.help')}
             onClick={() => { setGuideLoaded(true); setShowUserGuide(true); }}
             className="btn-cyber"
           >
             <BookIcon size={16} />
-            <span>{language === 'zh' ? '說明' : 'Help'}</span>
+            <span>{dashboardText(language, 'dashboardView.help')}</span>
           </button>
           <button
             type="button"
@@ -772,17 +773,17 @@ export default function DashboardView({ user }: DashboardViewProps) {
           <button
             type="button"
             data-tour="header-lang"
-            aria-label={zh ? 'English' : '繁體中文'}
+            aria-label={dashboardText(zh, 'dashboardView.label')}
             onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
             className="btn-cyber"
           >
-            {language === 'en' ? '繁中' : 'EN'}
+            {commonText(language, 'loginView.languageCode')}
           </button>
           {isAdmin && showAdmin && <button type="button" className="btn-cyber" data-tour="header-accounts"
-            aria-label={zh ? '帳號管理' : 'Accounts'}
+            aria-label={dashboardText(zh, 'dashboardView.accounts')}
             onClick={() => setAccounts('manage')}>
             <AccountsIcon />
-            <span>{zh ? '帳號管理' : 'Accounts'}</span>
+            <span>{dashboardText(zh, 'dashboardView.accounts')}</span>
           </button>}
           {isAdmin && (
             <button
@@ -798,21 +799,25 @@ export default function DashboardView({ user }: DashboardViewProps) {
             </button>
           )}
           <button type="button" onClick={logout} className="btn-cyber" data-tour="header-logout"
-            aria-label={zh ? '登出' : 'Log out'}>
+            aria-label={dashboardText(zh, 'dashboardView.logOut')}>
             <LogoutIcon />
-            <span>{zh ? '登出' : 'Log out'}</span>
+            <span>{dashboardText(zh, 'dashboardView.logOut')}</span>
           </button>
         </div>
       </header>
-      {accounts && (isAdmin || accounts === 'personal') && <Accounts zh={zh} username={user.username}
-        personal={accounts === 'personal'} close={() => setAccounts(null)} />}
+      {accounts && (isAdmin || accounts === 'personal') && (
+        <Suspense fallback={<div role="status" className={styles.notice}>{t('loading')}</div>}>
+          <Accounts zh={zh} username={user.username}
+            personal={accounts === 'personal'} close={() => setAccounts(null)} />
+        </Suspense>
+      )}
 
       {authError && <div role="alert" className={styles.notice}>
-        {language === 'zh' ? '登出失敗，請再試一次。' : authError}
-        <button className="btn-cyber" onClick={logout}>{language === 'zh' ? '重試' : 'Retry'}</button>
+        {authError}
+        <button className="btn-cyber" onClick={logout}>{dashboardText(language, 'dashboardBanners.retry')}</button>
       </div>}
       {isFallback && <div className={styles.notice} role="status">
-        {language === 'zh' ? '示範資料 · 僅供瀏覽' : 'Demo data · Read only'}
+        {dashboardText(language, 'dashboardView.demoDataReadOnly')}
         <button className="btn-cyber" onClick={() => {
           setRooms([]);
           setSelectedRoom(null);
@@ -821,26 +826,26 @@ export default function DashboardView({ user }: DashboardViewProps) {
           setDevicesStatus({});
           setLoading(true);
           setIsFallback(false);
-        }}>{language === 'zh' ? '返回即時監控' : 'Return to monitoring'}</button>
+        }}>{dashboardText(language, 'dashboardView.returnToMonitoring')}</button>
       </div>}
       {!loadError && rooms.length === 0 && <div className={styles.notice} role="status">
-        {language === 'zh' ? '目前沒有機房資料' : 'No rooms configured'}
+        {dashboardText(language, 'dashboardView.noRoomsConfigured')}
         {firstVisit && !showAdmin && <>
-          <span>{isAdmin ? (zh ? '先建立機房，或到管理 → Zabbix 匯入主機。建立後會開啟操作教學。' : 'Create a room or import hosts in Admin → Zabbix to start the tour.')
-            : (zh ? '請管理員先建立機房，之後可從說明重播教學。' : 'Ask an admin to create a room, then replay the introduction from Help.')}</span>
-          <button className="btn-cyber" onClick={rememberTour}>{zh ? '跳過教學' : 'Skip tour'}</button>
+          <span>{isAdmin ? (dashboardText(zh, 'dashboardView.createARoomOrImportHostsIn'))
+            : (dashboardText(zh, 'dashboardView.askAnAdminToCreateARoom'))}</span>
+          <button className="btn-cyber" onClick={rememberTour}>{dashboardText(zh, 'dashboardView.skipTour')}</button>
         </>}
         {isAdmin && !showAdmin && <button className="btn-cyber" onClick={() => {
           setNewRoomRequest(n => n + 1);
           setShowAdmin(true);
-        }}>{language === 'zh' ? '新增機房' : 'Add room'}</button>}
+        }}>{dashboardText(language, 'dashboardView.addRoom')}</button>}
       </div>}
       {pinError && !showKeysModal && !isFallback && <div className={styles.notice} role="alert">
-        {pinError}<button className="btn-cyber" onClick={clearPinError}>{zh ? '關閉' : 'Dismiss'}</button>
+        {pinError}<button className="btn-cyber" onClick={clearPinError}>{dashboardText(zh, 'dashboardView.dismiss')}</button>
       </div>}
       {connectionError && !isFallback && !loadError && <div className={styles.notice} role="alert">
-        {language === 'zh' ? '無法更新接線資料' : 'Could not refresh cables'}
-        <button className="btn-cyber" onClick={refreshAllConnections}>{language === 'zh' ? '重試' : 'Retry'}</button>
+        {dashboardText(language, 'dashboardView.couldNotRefreshCables')}
+        <button className="btn-cyber" onClick={refreshAllConnections}>{dashboardText(language, 'dashboardBanners.retry')}</button>
       </div>}
       {loadError && (
         <LoadErrorBanner
@@ -854,7 +859,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 
       {!isFallback && delayed && !zabbixSyncStatus?.lastError && (
         <div className={styles.notice} role="alert">
-          {zh ? 'Zabbix 已超過 ' + maxAge + ' 秒未更新，畫面保留上次資料。' : 'Zabbix data is over ' + maxAge + ' seconds old. Showing the last snapshot.'}
+          {dashboardText(zh, 'dashboardView.staleSnapshot', { maxAge })}
         </div>
       )}
       {!isFallback && zabbixSyncStatus?.lastError && (
@@ -871,7 +876,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
       )}
 
       {invalidLink && <div role="status" className={styles.notice}>
-        {zh?'找不到唯一的設備或機房，請確認連結。':'Room or device missing or ambiguous.'}
+        {dashboardText(zh, 'dashboardView.roomOrDeviceMissingOrAmbiguous')}
         <button type="button" onClick={()=>setInvalidLink(false)}>×</button>
       </div>}
       <DashboardToolbar
@@ -1138,15 +1143,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
               <div className={styles.pairingOverlay} data-tour="pairing-banner" role="status">
                 <div>
                   <strong className={styles.pairingOverlayTitle}>
-                    {language === 'zh' ? '連接模式' : 'Connect mode'}
+                    {dashboardText(language, 'dashboardView.connectMode')}
                   </strong>
                   <span className={styles.pairingOverlayMeta}>
                     {pairingSource.deviceName} · {pairingSource.port}
                   </span>
                   <div className={styles.pairingOverlayHint}>
-                    {language === 'zh'
-                      ? '請點 3D 另一台設備，或在側欄目標列按「接上」。取消只按本列「取消」。'
-                      : 'Pick the other device in 3D, or press Link on a target in the side panel. Cancel only via Cancel here.'}
+                    {dashboardText(language, 'dashboardView.pickTheOtherDeviceIn3dOr')}
                   </div>
                 </div>
                 <button
@@ -1154,7 +1157,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   className={`btn-cyber ${styles.pairingOverlayCancel}`}
                   onClick={() => setPairingSource(null)}
                 >
-                  {language === 'zh' ? '取消' : 'Cancel'}
+                  {commonText(language, 'cancel')}
                 </button>
               </div>
             )}
@@ -1191,10 +1194,10 @@ export default function DashboardView({ user }: DashboardViewProps) {
                   {hoveredDevice.name}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  {zh ? '型號' : 'Model'} · {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
+                  {dashboardText(zh, 'dashboardView.model')} · {hoveredDevice.assetModel.name} ({hoveredDevice.assetModel.heightU}U)
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                  {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : zh ? '落地設備' : 'Floor device'}
+                  {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : dashboardText(zh, 'dashboardView.floorDevice')}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: getStatusColor(devicesStatus[hoveredDevice.id] || 'UNKNOWN'), fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                   ● {devicesStatus[hoveredDevice.id] || 'UNKNOWN'}
@@ -1234,7 +1237,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
         />
       )}
 
-      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{zh ? '載入說明中…' : 'Loading help…'}</div>}>
+      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{dashboardText(zh, 'dashboardView.loadingHelp')}</div>}>
       <UserGuide
         open={showUserGuide}
         onClose={() => setShowUserGuide(false)}
@@ -1253,7 +1256,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
               setPractice({ initial: cameraStateRef.current, full: !!replay });
               setHoveredDevice(null);
             } else setGuide({ id: tourId, index: 0, steps: [], camera: null, scroll: 0,
-              notice: zh ? '請先開啟機房再開始練習。' : 'Open a room before practicing.' });
+              notice: dashboardText(zh, 'dashboardView.openARoomBeforePracticing') });
             return;
           }
           if (tourId === 'cable3d') {
@@ -1275,11 +1278,11 @@ export default function DashboardView({ user }: DashboardViewProps) {
               ?? lists.all.find(r => r.room.id === selectedRoom?.id) ?? lists.all[0] ?? inventory[0];
             if (tourId === 'panelVm') {
               row = lists.all.find(r => r.device.metrics?.virtualMachines?.length);
-              if (!row) notice = zh ? '目前沒有回報虛擬機的主機。請在虛擬機資料同步後再試。' : 'No host reports VMs yet. Try again after VM data syncs.';
+              if (!row) notice = dashboardText(zh, 'dashboardView.noHostReportsVmsYetTryAgain');
             } else if (tourId === 'panelAlerts') {
               row = lists.all.find(r => r.device.metrics?.problems?.some(p => p.severity >= 2))
                 ?? lists.all.find(r => r.device.metrics?.problems?.length);
-              if (!row) notice = zh ? '目前沒有告警事件。有告警時，設備資訊會顯示可篩選的等級。' : 'No active events. Severity filters appear when alerts arrive.';
+              if (!row) notice = dashboardText(zh, 'dashboardView.noActiveEventsSeverityFiltersAppearWhen');
             } else if (['panelKeys', 'panelPinned', 'panelTelemetry'].includes(tourId)) {
               row = lists.all.find(({ device }) => {
                 if (tourId !== 'panelTelemetry') return !!device.metrics?.items?.length;
@@ -1287,13 +1290,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
                 return m && ([m.cpu, m.memory, m.disk].some(v => v != null) ||
                   (m.netIn != null && m.netInUnits) || (m.netOut != null && m.netOutUnits));
               });
-              if (!row) notice = zh ? '目前沒有可示範的監控數值，請確認主機綁定與同步狀態。' : 'No metrics available. Check host links and sync status.';
+              if (!row) notice = dashboardText(zh, 'dashboardView.noMetricsAvailableCheckHostLinksAnd');
             } else if (tourId === 'cabling' || tourId === 'topo') {
               const wire = cableExample;
               row = wire ? operations.byId.get(isPowerOutletPort(wire.port) ? wire.peerId : wire.deviceId) : undefined;
               if (!row) notice = cableNotice || undefined;
             }
-            if (!row) notice ??= zh ? '請先建立一台設備，再開始示範。' : 'Add a device to start the preview.';
+            if (!row) notice ??= dashboardText(zh, 'dashboardView.addADeviceToStartThePreview');
           }
           if (tourId === 'panelBasic' && !row?.room.racks.length) steps.pop();
           if (tourId === 'operations') {
@@ -1301,12 +1304,12 @@ export default function DashboardView({ user }: DashboardViewProps) {
             if (!lists.all.length) steps.splice(2, 1);
           }
           if ((tourId === 'operations' || tourId === 'statusBar') && !rooms.length)
-            notice = zh ? '建立機房後即可查看維運清單。' : 'Add a room to view the queue.';
+            notice = dashboardText(zh, 'dashboardView.addARoomToViewTheQueue');
           const slot = tourId === 'elevation' ? firstFreeSlot(rooms.flatMap(r => r.racks)) : undefined;
           if (tourId === 'elevation' && !slot && rooms.some(r => r.racks.length))
-            notice = zh ? '所有機櫃的 U 位皆已占用。請先確認可用空間。' : 'No free rack slots. Check available capacity first.';
+            notice = dashboardText(zh, 'dashboardView.noFreeRackSlotsCheckAvailableCapacity');
           if (tourId === 'elevation' && !rooms.some(r => r.racks.length))
-            notice = zh ? '先在機櫃分頁新增機櫃，即可查看 U 位。' : 'Add a rack to inspect slots.';
+            notice = dashboardText(zh, 'dashboardView.addARackToInspectSlots');
           setGuide({ id: tourId, steps, slot, index: 0, deviceId: row?.id, notice,
             camera: cameraStateRef.current, scroll: sidebar.current?.scrollTop ?? 0 });
           setHoveredDevice(null);

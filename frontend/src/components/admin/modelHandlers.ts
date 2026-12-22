@@ -1,3 +1,4 @@
+import { adminShellText } from '../../i18n/adminShell';
 import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, SetStateAction } from 'react';
 import type { HistoryAction } from '../../hooks/useLayoutHistory';
@@ -121,7 +122,7 @@ export function createModelHandlers(deps: ModelHandlerDeps) {
         onRefresh();
       } else {
         const data = await res.json().catch(() => ({}));
-        const msg = data.error || data.message || (language === 'zh' ? '儲存型號失敗' : 'Failed to save asset model');
+        const msg = data.error || data.message || (adminShellText(language, 'modelHandlers.failedToSaveAssetModel'));
         setFormError(typeof msg === 'string' ? msg : JSON.stringify(msg));
       }
     } catch (err: any) {
@@ -131,8 +132,8 @@ export function createModelHandlers(deps: ModelHandlerDeps) {
 
   const handleDeleteModel = async (id: string) => {
     const zh = language === 'zh';
-    if (!await confirmAction(zh ? '刪除設備型號？' : 'Delete model?',
-      assetModels.find(model => model.id === id)?.name ?? '', zh ? '刪除型號' : 'Delete model')) return;
+    if (!await confirmAction(adminShellText(zh, 'modelHandlers.deleteModel'),
+      assetModels.find(model => model.id === id)?.name ?? '', adminShellText(zh, 'modelHandlers.deleteModel2'))) return;
     try {
       const res = await fetch(`/api/asset-models/${id}`, { method: 'DELETE' });
       if (res.ok) {

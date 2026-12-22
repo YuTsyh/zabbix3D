@@ -1,3 +1,4 @@
+import { adminShellText } from '../../i18n/adminShell';
 import { confirmAction } from '../../lib/feedback';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { HistoryAction } from '../../hooks/useLayoutHistory';
@@ -56,12 +57,12 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
   const handleCreateDevice = async () => {
     try {
       if (!deviceForm.name.trim()) {
-        setFormError(language === 'zh' ? '設備名稱為必填' : 'Device Name is required');
+        setFormError(adminShellText(language, 'deviceHandlers.deviceNameIsRequired'));
         return;
       }
       const resolvedModelId = (deviceForm.assetModelId || '').trim() || assetModels[0]?.id;
       if (!resolvedModelId) {
-        setFormError(language === 'zh' ? '請選擇設備型號' : 'Please select an asset model');
+        setFormError(adminShellText(language, 'deviceHandlers.pleaseSelectAnAssetModel'));
         return;
       }
 
@@ -232,7 +233,7 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
         onRefresh();
       } else {
         const data = await res.json().catch(() => ({}));
-        setFormError(data.error || (language === 'zh' ? '儲存設備失敗' : 'Failed to save device'));
+        setFormError(data.error || (adminShellText(language, 'deviceHandlers.failedToSaveDevice')));
       }
     } catch (err: any) {
       setFormError(err.message || 'Network error');
@@ -359,9 +360,9 @@ export function createDeviceHandlers(deps: DeviceHandlerDeps) {
       ...(room.devices ?? []), ...(room.racks ?? []).flatMap((rack: any) => rack.devices ?? []),
     ]).find(d => d.id === id);
     const zh = language === 'zh';
-    if (!await confirmAction(zh ? '刪除設備？' : 'Delete device?',
-      [device?.name, zh ? '相關線路也會一併移除。' : 'Related cables will also be removed.'].filter(Boolean).join('\n'),
-      zh ? '刪除設備' : 'Delete device')) return;
+    if (!await confirmAction(adminShellText(zh, 'deviceHandlers.deleteDevice'),
+      [device?.name, adminShellText(zh, 'deviceHandlers.relatedCablesWillAlsoBeRemoved')].filter(Boolean).join('\n'),
+      adminShellText(zh, 'deviceHandlers.deleteDevice2'))) return;
     try {
       const res = await fetch(`/api/devices/${id}`, { method: 'DELETE' });
       if (res.ok) {

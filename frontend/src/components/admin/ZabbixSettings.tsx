@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { zabbixText } from '../../i18n/zabbix';
 import { useEffect, useState } from 'react';
 import styles from '../AdminEditor.module.css';
 import css from './ZabbixSettings.module.css';
@@ -20,7 +22,6 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
   const [busy, setBusy] = useState<'disconnect' | 'load' | 'test' | 'save' | null>('load');
   const [feedback, setFeedback] = useState<{ error?: boolean; text: string }>();
   const [reload, setReload] = useState(0);
-  const t = (a: string, b: string) => zh ? a : b;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,7 +33,7 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
       if (!body?.limits || !body?.options) throw Error();
       if (!controller.signal.aborted) { setData(body); setDraft(body.options); setAddress(body.endpoint || ''); setToken(''); setConfirm(false); }
     }).catch(() => {
-      if (!controller.signal.aborted) setFeedback({ error: true, text: zh ? '讀取設定失敗' : 'Could not load settings' });
+      if (!controller.signal.aborted) setFeedback({ error: true, text: zabbixText(zh, 'zabbixSettings.couldNotLoadSettings') });
     }).finally(() => { if (!controller.signal.aborted) setBusy(null); });
     return () => controller.abort();
   }, [reload, zh]);
@@ -63,53 +64,53 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
         : { method: test ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const result = await res.json();
       if (!res.ok) {
-        const text = result.error === 'timeout' ? t('連線逾時，請確認網路或調整逾時。', 'Timed out. Check the network or timeout.')
-          : result.error === 'denied' ? t('請確認權杖與主機讀取權限。', 'Check the token and host read access.')
-          : result.error === 'busy' ? t('同步進行中，請稍後重試。', 'Sync in progress. Retry shortly.')
-          : result.error === 'invalid' ? t('請檢查 HTTPS 網址、允許的站台及權杖格式。', 'Check the HTTPS URL, allowed origins and token format.')
-          : result.error === 'unreachable' ? t('無法連線，請確認 API 路徑、TLS 憑證及網路。', 'Check the API path, TLS certificate and network.')
-          : t('未儲存，請確認設定與登入權限。', 'Not saved. Check settings and permissions.');
+        const text = result.error === 'timeout' ? zabbixText(zh, 'zabbixSettings.timedOutCheckTheNetworkOrTimeout')
+          : result.error === 'denied' ? zabbixText(zh, 'zabbixSettings.checkTheTokenAndHostReadAccess')
+          : result.error === 'busy' ? zabbixText(zh, 'zabbixSettings.syncInProgressRetryShortly')
+          : result.error === 'invalid' ? zabbixText(zh, 'zabbixSettings.checkTheHttpsUrlAllowedOriginsAnd')
+          : result.error === 'unreachable' ? zabbixText(zh, 'zabbixSettings.checkTheApiPathTlsCertificateAnd')
+          : zabbixText(zh, 'zabbixSettings.notSavedCheckSettingsAndPermissions');
         setFeedback({ error: true, text });
       } else if (test) {
-        setFeedback({ text: t('連線成功', 'Connected') + ' · ' + result.durationMs + ' ms'
-          + (result.visible ? '' : t(' · 無可見主機', ' · No visible hosts')) });
+        setFeedback({ text: zabbixText(zh, 'zabbixSettings.connected') + ' · ' + result.durationMs + ' ms'
+          + (result.visible ? '' : zabbixText(zh, 'zabbixSettings.noVisibleHosts')) });
       } else {
         setData(result); setDraft(result.options); setAddress(result.endpoint || ''); setToken('');
         if (connection) onConnection?.(result.configured);
-        setFeedback({ text: remove ? t('已解除連線，保留設備綁定。', 'Disconnected. Device links retained.')
-          : connecting ? t('已連線並儲存', 'Connected and saved') + (result.visible ? '' : t(' · 無可見主機', ' · No visible hosts'))
-          : t('已儲存，下一輪同步生效。', 'Saved for the next sync.') });
+        setFeedback({ text: remove ? zabbixText(zh, 'zabbixSettings.disconnectedDeviceLinksRetained')
+          : connecting ? zabbixText(zh, 'zabbixSettings.connectedAndSaved') + (result.visible ? '' : zabbixText(zh, 'zabbixSettings.noVisibleHosts'))
+          : zabbixText(zh, 'zabbixSettings.savedForTheNextSync') });
       }
     } catch {
-      setFeedback({ error: true, text: t('無法取得回應，請重新載入確認。', 'No response. Reload to check.') });
+      setFeedback({ error: true, text: zabbixText(zh, 'zabbixSettings.noResponseReloadToCheck') });
     } finally { setBusy(null); }
   };
-  const names = zh ? ['同步間隔（秒）', '請求逾時（毫秒）', '每批主機數'] : ['Sync interval (s)', 'Timeout (ms)', 'Hosts per batch'];
+  const names = [zabbixText(zh, 'zabbixSettings.syncIntervalS'), zabbixText(zh, 'zabbixSettings.timeoutMs'), zabbixText(zh, 'zabbixSettings.hostsPerBatch')];
   return <details className={css.box}>
     <summary data-tour="api-settings">Zabbix API
-      <span>{data ? (data.configured ? t('已設定', 'Configured') : t('待設定', 'Setup needed')) : '…'}</span>
+      <span>{data ? (data.configured ? zabbixText(zh, 'zabbixSettings.configured') : zabbixText(zh, 'zabbixSettings.setupNeeded')) : '…'}</span>
     </summary>
     {data && draft && <>
-      {managed ? <p>{data.origin || t('未設定網址', 'No URL')} · {t('由伺服器管理，請在環境變數更新網址與權杖。', 'Server managed. Update the URL and token in the environment.')}</p>
+      {managed ? <p>{data.origin || zabbixText(zh, 'zabbixSettings.noUrl')} · {zabbixText(zh, 'zabbixSettings.serverManagedUpdateTheUrlAndToken')}</p>
         : <>
-          {data.unreadable && <p role="alert">{t('無法開啟已儲存的連線，請確認加密金鑰或重新設定。', 'Cannot load the saved connection. Check the encryption key or reconnect.')}</p>}
-          {!secure && <p role="alert">{t('請以 HTTPS 或本機網址開啟管理頁後輸入權杖。', 'Open Admin over HTTPS or on localhost to enter a token.')}</p>}
+          {data.unreadable && <p role="alert">{zabbixText(zh, 'zabbixSettings.cannotLoadTheSavedConnectionCheckThe')}</p>}
+          {!secure && <p role="alert">{zabbixText(zh, 'zabbixSettings.openAdminOverHttpsOrOnLocalhost')}</p>}
           <label className={css.credential}>
-            <span>{t('Zabbix 網址', 'Zabbix URL')}</span>
+            <span>{zabbixText(zh, 'zabbixSettings.zabbixUrl')}</span>
             <input type="url" data-tour="api-url" value={address} placeholder="https://monitor.example.org/zabbix"
               autoComplete="off" spellCheck={false} disabled={!!busy || !secure} className={styles.formInput}
               onChange={e => { setAddress(e.target.value); setFeedback(undefined); setConfirm(false); }} />
-            <small>{address.trim() ? endpoint : t('輸入 HTTPS 網址，系統會補上 /api_jsonrpc.php。', 'Enter the HTTPS base URL. We append /api_jsonrpc.php.')}</small>
+            <small>{address.trim() ? endpoint : zabbixText(zh, 'zabbixSettings.enterTheHttpsBaseUrlWeAppend')}</small>
           </label>
           <label className={css.credential}>
-            <span>{t('唯讀 API 權杖', 'Read-only API token')}</span>
+            <span>{zabbixText(zh, 'zabbixSettings.readOnlyApiToken')}</span>
             <input type="password" autoComplete="new-password" data-tour="api-token" value={token}
-              placeholder={data.hasToken && !changedUrl ? t('已設定，輸入新權杖可更換', 'Saved. Enter a new token to replace it') : t('貼上 API 權杖', 'Paste API token')}
+              placeholder={data.hasToken && !changedUrl ? zabbixText(zh, 'zabbixSettings.savedEnterANewTokenToReplace') : zabbixText(zh, 'zabbixSettings.pasteApiToken')}
               disabled={!!busy || !secure} className={styles.formInput}
               onChange={e => { setToken(e.target.value); setFeedback(undefined); setConfirm(false); }} />
           </label>
-          {changedUrl && data.hasToken && <p>{t('更換網址須重新輸入權杖。請確認新站台的主機 ID 與現有綁定一致。', 'Re-enter the token for a new URL. Verify existing host IDs match the new server.')}</p>}
-          <p>{t('測試只檢查主機讀取權限。儲存新連線前會再驗證一次。', 'Test checks host access only. New credentials are verified again on save.')}</p>
+          {changedUrl && data.hasToken && <p>{zabbixText(zh, 'zabbixSettings.reEnterTheTokenForANew')}</p>}
+          <p>{zabbixText(zh, 'zabbixSettings.testChecksHostAccessOnlyNewCredentials')}</p>
         </>}
       {fields.map((k, i) => <label key={k}>
         <span>{names[i]}<small>{data.limits[k].join(' – ')}</small></span>
@@ -120,25 +121,25 @@ export default function ZabbixSettings({ zh, onConnection }: { zh: boolean; onCo
       <div className={css.actions}>
         <button type="button" className={styles.btnSmall} data-tour="api-test"
           disabled={!!busy || (connecting ? !canConnect || !fields.every(valid) : !data.configured || !valid('timeoutMs'))} onClick={() => submit('test')}>
-          {busy === 'test' ? t('測試中…', 'Testing…') : t('測試連線', 'Test connection')}
+          {busy === 'test' ? zabbixText(zh, 'zabbixSettings.testing') : zabbixText(zh, 'zabbixSettings.testConnection')}
         </button>
         <button type="button" className={styles.btnSmall} disabled={!!busy}
-          onClick={() => { setDraft(data.defaults); setFeedback(undefined); }}>{t('載入預設', 'Defaults')}</button>
+          onClick={() => { setDraft(data.defaults); setFeedback(undefined); }}>{zabbixText(zh, 'zabbixSettings.defaults')}</button>
         <button type="button" className={styles.btnSmall + ' ' + styles.btnPrimary}
           disabled={!!busy || !dirty || !fields.every(valid) || (connecting && !canConnect)} onClick={() => submit('save')}>
-          {busy === 'save' ? t('儲存中…', 'Saving…') : connecting ? t('驗證並儲存', 'Verify and save') : t('儲存', 'Save')}
+          {busy === 'save' ? zabbixText(zh, 'zabbixSettings.saving') : connecting ? zabbixText(zh, 'zabbixSettings.verifyAndSave') : commonText(zh, 'saveChanges')}
         </button>
       </div>
       {data.source === 'web' && <div className={css.actions}>
         {confirm ? <>
-          <p>{t('移除已儲存的權杖並停止同步？設備與最後快照會保留。', 'Remove credentials and stop sync? Devices and the last snapshot will remain.')}</p>
-          <button type="button" className={styles.btnSmall} onClick={() => setConfirm(false)}>{t('取消', 'Cancel')}</button>
-          <button type="button" className={styles.btnSmall} onClick={() => submit('disconnect')}>{t('確認解除', 'Confirm disconnect')}</button>
-        </> : <button type="button" className={styles.btnSmall} disabled={!!busy} onClick={() => setConfirm(true)}>{t('解除連線', 'Disconnect')}</button>}
+          <p>{zabbixText(zh, 'zabbixSettings.removeCredentialsAndStopSyncDevicesAnd')}</p>
+          <button type="button" className={styles.btnSmall} onClick={() => setConfirm(false)}>{commonText(zh, 'cancel')}</button>
+          <button type="button" className={styles.btnSmall} onClick={() => submit('disconnect')}>{zabbixText(zh, 'zabbixSettings.confirmDisconnect')}</button>
+        </> : <button type="button" className={styles.btnSmall} disabled={!!busy} onClick={() => setConfirm(true)}>{zabbixText(zh, 'zabbixSettings.disconnect')}</button>}
       </div>}
-      {dirty && <p>{fields.every(valid) ? t('尚未儲存', 'Unsaved changes') : t('請輸入範圍內的整數。', 'Enter whole numbers in range.')}</p>}
+      {dirty && <p>{fields.every(valid) ? zabbixText(zh, 'zabbixSettings.unsavedChanges') : zabbixText(zh, 'zabbixSettings.enterWholeNumbersInRange')}</p>}
     </>}
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-    {!data && !busy && <button type="button" className={styles.btnSmall} onClick={() => setReload(n => n + 1)}>{t('重試', 'Retry')}</button>}
+    {!data && !busy && <button type="button" className={styles.btnSmall} onClick={() => setReload(n => n + 1)}>{zabbixText(zh, 'bindHostModal.retry')}</button>}
   </details>;
 }

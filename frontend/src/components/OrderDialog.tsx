@@ -1,3 +1,4 @@
+import { dashboardText } from '../i18n/dashboard';
 import { useLanguage } from '../context/LanguageContext';
 import { usePanelDialog } from './usePanelDialog';
 import { useState, type ReactNode } from 'react';
@@ -8,7 +9,7 @@ export function OrderDialog({ title, tools, close, children, wide = false, busy 
   tools?: ReactNode; title: string; close: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
 }) {
   const { language } = useLanguage();
-  const closeLabel = language === 'zh' ? '關閉' : 'Close';
+  const closeLabel = dashboardText(language, 'orderDialog.close');
   const { dialog, dismiss, onCancel } = usePanelDialog(close, true, busy);
   return <dialog className={css.dialog} data-wide={wide} ref={dialog} aria-label={title}
     onKeyDown={event => {
@@ -36,9 +37,9 @@ export function MoveButtons({ zh, name, index, length, move }: {
   zh: boolean; name: string; index: number; length: number; move: (to: number) => void;
 }) {
   return <>
-    <button type="button" disabled={!index} aria-label={(zh ? '上移 ' : 'Move up ') + name}
+    <button type="button" disabled={!index} aria-label={(dashboardText(zh, 'orderDialog.moveUp')) + name}
       onClick={() => move(index - 1)}>↑</button>
-    <button type="button" disabled={index === length - 1} aria-label={(zh ? '下移 ' : 'Move down ') + name}
+    <button type="button" disabled={index === length - 1} aria-label={(dashboardText(zh, 'orderDialog.moveDown')) + name}
       onClick={() => move(index + 1)}>↓</button>
   </>;
 }
@@ -60,19 +61,18 @@ export function InspectionOrder({ devices, zh, close, refresh }: {
       });
       if (res.status === 409) {
         await refresh();
-        setError(zh ? '設備清單已變更，請關閉後重新排序。' : 'Device list changed. Reopen to reorder.');
+        setError(dashboardText(zh, 'orderDialog.deviceListChangedReopenToReorder'));
         return;
       }
       if (!res.ok) throw new Error();
       await refresh();
       close();
     } catch {
-      setError(zh ? '無法儲存順序，請重試。' : 'Unable to save order. Please retry.');
+      setError(dashboardText(zh, 'orderDialog.unableToSaveOrderPleaseRetry'));
     } finally { setBusy(false); }
   };
-  return <OrderDialog title={zh ? '巡檢順序' : 'Inspection order'} close={close} busy={busy}>
-    <p>{zh ? '所有人共用。可指定位置或逐台移動，優先清單仍依告警等級排序。'
-      : 'Shared by everyone. Choose a position or move one step. Priority still sorts by severity.'}</p>
+  return <OrderDialog title={dashboardText(zh, 'orderDialog.inspectionOrder')} close={close} busy={busy}>
+    <p>{dashboardText(zh, 'orderDialog.sharedByEveryoneChooseAPositionOr')}</p>
     <ol className={css.list}>
       {rows.map((row, i) => {
         const move = (to: number) => {
@@ -82,7 +82,7 @@ export function InspectionOrder({ devices, zh, close, refresh }: {
           requestAnimationFrame(() => document.getElementById('inspection-' + row.id)?.scrollIntoView({ block: 'nearest' }));
         };
         return <li key={row.id} id={'inspection-' + row.id}>
-          <select aria-label={(zh ? '位置 ' : 'Position ') + row.name} value={i} disabled={busy}
+          <select aria-label={(dashboardText(zh, 'orderDialog.position')) + row.name} value={i} disabled={busy}
             onChange={event => move(Number(event.target.value))}>
             {rows.map((_, j) => <option key={j} value={j}>{j + 1}</option>)}
           </select>
@@ -94,10 +94,10 @@ export function InspectionOrder({ devices, zh, close, refresh }: {
     {error && <p role="alert">{error}</p>}
     <footer>
       <button type="button" disabled={busy || reset} onClick={() => { setRows([...devices].sort(byLocation)); setReset(true); }}>
-        {zh ? '恢復機櫃順序' : 'Reset to location'}
+        {dashboardText(zh, 'orderDialog.resetToLocation')}
       </button>
       <button type="button" className={css.save} disabled={busy} onClick={save}>
-        {busy ? '…' : zh ? '儲存順序' : 'Save order'}
+        {busy ? '…' : dashboardText(zh, 'orderDialog.saveOrder')}
       </button>
     </footer>
   </OrderDialog>;

@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import { byteLikeScale } from './deviceMetricUtils';
 
 export type Item = { originalName?: string; datastore?: string; key: string; name: string; value: string; units: string };
@@ -85,11 +86,11 @@ export function formatReading(item: Reading, digits: number) {
 export function itemLabel(item: Item, zh: boolean) {
   if (!item.datastore) return item.name;
   const mode = item.key.match(/,(p?used|p?free)\]$/i)?.[1]?.toLowerCase();
-  const suffix = mode === 'pfree' ? (zh ? '剩餘率' : 'Free %')
-    : mode === 'pused' ? (zh ? '使用率' : 'Used %')
-    : mode === 'free' ? (zh ? '剩餘空間' : 'Free space')
-    : mode === 'used' ? (zh ? '已用空間' : 'Used space')
-    : zh ? '總容量' : 'Capacity';
+  const suffix = mode === 'pfree' ? (monitoringText(zh, 'tableReadings.free'))
+    : mode === 'pused' ? (monitoringText(zh, 'tableReadings.used'))
+    : mode === 'free' ? (monitoringText(zh, 'tableReadings.freeSpace'))
+    : mode === 'used' ? (monitoringText(zh, 'tableReadings.usedSpace'))
+    : monitoringText(zh, 'tableReadings.capacity');
   return item.datastore + ' · ' + suffix;
 }
 
@@ -114,11 +115,11 @@ export function presets(items: Item[], zh: boolean): Draft[] {
   }
   const result: Draft[] = [];
   for (let i = 0; i < pools.length; i += 64) {
-    result.push({ title: (zh ? '儲存空間' : 'Datastores') + (i ? ' ' + (i / 64 + 1) : ''), digits: 4,
-      headers: zh ? ['空間名稱','總容量','剩餘空間'] : ['Datastore','Capacity','Free'], rows: pools.slice(i, i + 64) });
+    result.push({ title: (monitoringText(zh, 'tableReadings.datastores')) + (i ? ' ' + (i / 64 + 1) : ''), digits: 4,
+      headers: [monitoringText(zh, 'tableReadings.datastore'), monitoringText(zh, 'tableReadings.capacity'), monitoringText(zh, 'tableReadings.free2')], rows: pools.slice(i, i + 64) });
   }
   for (let i = 0; i < mounts.length; i += 16) {
-    result.push({ title: (zh ? '分割區使用率' : 'Partition usage') + (i ? ' ' + (i / 16 + 1) : ''), digits: 4,
+    result.push({ title: (monitoringText(zh, 'tableReadings.partitionUsage')) + (i ? ' ' + (i / 16 + 1) : ''), digits: 4,
       headers: mounts.slice(i, i + 16), rows: [values.slice(i, i + 16)] });
   }
   return result;

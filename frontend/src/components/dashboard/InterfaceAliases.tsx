@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { monitoringText } from '../../i18n/monitoring';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import styles from './InterfaceAliases.module.css';
@@ -140,18 +142,22 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, i
     setNotice(undefined);
     setFailure(undefined);
   }, [selected, identity]);
-  const group = disk ? (zh ? '磁碟與分割區' : 'Volumes') : (zh ? '網路介面' : 'Network interfaces');
-  const find = disk ? (zh ? '搜尋磁碟' : 'Find volume') : (zh ? '搜尋網卡' : 'Find interface');
-  const text = zh ? {
-    edit: '更名', alias: disk ? '磁碟別名' : '介面別名', cancel: '取消', prepare: '儲存', wait: '儲存中…', reset: '還原原名',
-    saved: '已儲存別名', original: '已還原原名', length: '請輸入 1–48 個字元，不能含控制字元。',
-    changed: '監控項目可能已更新，請重新讀取後再確認。', refresh: '重新讀取', denied: '目前沒有更名權限。',
-    failed: '未能確認別名是否儲存，請重新讀取。',
-  } : {
-    edit: 'Rename', alias: disk ? 'Disk alias' : 'Interface alias', cancel: 'Cancel', prepare: 'Save', wait: 'Saving…', reset: 'Restore original',
-    saved: 'Alias saved', original: 'Original name restored', length: 'Use 1–48 characters without control characters.',
-    changed: 'This item may have changed. Refresh before editing again.', refresh: 'Refresh', denied: 'Renaming is not permitted.',
-    failed: 'Save not confirmed. Refresh to check the current name.',
+  const group = disk ? (monitoringText(zh, 'interfaceAliases.volumes')) : (monitoringText(zh, 'interfaceAliases.networkInterfaces'));
+  const find = disk ? (monitoringText(zh, 'interfaceAliases.findVolume')) : (monitoringText(zh, 'interfaceAliases.findInterface'));
+  const text = {
+    edit: monitoringText(zh, 'interfaceAliases.rename'),
+    alias: disk ? monitoringText(zh, 'interfaceAliases.diskAlias') : monitoringText(zh, 'interfaceAliases.interfaceAlias'),
+    cancel: commonText(zh, 'cancel'),
+    prepare: commonText(zh, 'saveChanges'),
+    wait: monitoringText(zh, 'deviceInfoPanel.saving'),
+    reset: monitoringText(zh, 'interfaceAliases.restoreOriginal'),
+    saved: monitoringText(zh, 'interfaceAliases.aliasSaved'),
+    original: monitoringText(zh, 'interfaceAliases.originalNameRestored'),
+    length: monitoringText(zh, 'interfaceAliases.use148CharactersWithoutControlCharacters'),
+    changed: monitoringText(zh, 'interfaceAliases.thisItemMayHaveChangedRefreshBefore'),
+    refresh: monitoringText(zh, 'interfaceAliases.refresh'),
+    denied: monitoringText(zh, 'interfaceAliases.renamingIsNotPermitted'),
+    failed: monitoringText(zh, 'interfaceAliases.saveNotConfirmedRefreshToCheckThe'),
   };
   function close() {
     edit(undefined);
@@ -219,18 +225,18 @@ export function AliasPicker({ disk, zh, multiple, selected, options, identity, i
       {failure === 'length' ? text.length : failure === 'changed' ? text.changed : failure === 'denied' ? text.denied : text.failed}
     </small>}
     {multiple && <div className={disk ? css.volumes : css.ports} role="group" aria-label={group}>
-      {!options.length && <small role="status">{zh ? '所有介面近 24 小時皆無流量' : 'All interfaces idle for 24 hours'}</small>}
-      {!!options.length && !visible.length && <small role="status">{disk ? (zh ? '沒有符合的磁碟' : 'No matching volumes')
-        : (zh ? '沒有符合的網卡' : 'No matching interfaces')}</small>}
+      {!options.length && <small role="status">{monitoringText(zh, 'interfaceAliases.allInterfacesIdleFor24Hours')}</small>}
+      {!!options.length && !visible.length && <small role="status">{disk ? (monitoringText(zh, 'interfaceAliases.noMatchingVolumes'))
+        : (monitoringText(zh, 'interfaceAliases.noMatchingInterfaces'))}</small>}
       {visible.map(o => <div className={styles.cell} key={o.key}>
         <button type="button" title={o.hint} aria-pressed={o.key === selected} disabled={saving}
           onContextMenu={event => {
             if (editing || saving) return;
             const id = identityFor?.(o.key);
             quickMenu(event, o.alias || o.label, [
-              { label: zh ? '查看趨勢' : 'View trend', run: () => choose(o.key) },
-              copyAction(zh, zh ? '複製名稱' : 'Copy name', o.alias || o.label),
-              ...(o.alias ? [copyAction(zh, zh ? '複製原名' : 'Copy original name', o.label)] : []),
+              { label: monitoringText(zh, 'deviceInfoPanel.viewTrend'), run: () => choose(o.key) },
+              copyAction(zh, monitoringText(zh, 'interfaceAliases.copyName'), o.alias || o.label),
+              ...(o.alias ? [copyAction(zh, monitoringText(zh, 'interfaceAliases.copyOriginalName'), o.label)] : []),
               ...(id ? [{ label: text.edit, run: () => {
                 if (o.key === selected) trigger.current?.click();
                 else { pendingEdit.current = id; choose(o.key); }

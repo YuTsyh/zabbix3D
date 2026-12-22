@@ -1,3 +1,4 @@
+import { adminText } from '../../i18n/admin';
 import { hasDuplexFace } from '../../lib/devicePorts';
 import type { Dispatch, SetStateAction } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -24,9 +25,9 @@ export function ModelsLeft({
   return (
     <div data-tour="admin-models-list">
       <div className={styles.listHeaderRow}>
-        <div className={styles.sectionTitle} style={{ margin: 0 }}>{language === 'zh' ? '現有型號列表' : 'Existing Models'}</div>
+        <div className={styles.sectionTitle} style={{ margin: 0 }}>{adminText(language, 'modelsTab.existingModels')}</div>
         <button type="button" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={onNew}>
-          + {language === 'zh' ? '新增' : 'New'}
+          + {adminText(language, 'devicesLeft.new')}
         </button>
       </div>
       <div>
@@ -35,14 +36,14 @@ export function ModelsLeft({
             <div style={{ flex: 1, cursor: 'pointer' }} onClick={() => onStartEditModel(m)}>
               <div className={styles.listItemName}>{m.name}</div>
               <div className={styles.listItemMeta}>
-                {m.type} | {m.heightU}U | {m.width}x{m.depth}x{m.height}m | {language === 'zh' ? '接口' : 'Ports'}: In:{m.powerInputs}/Out:{m.powerOutlets}/Net:{m.networkPorts}
+                {m.type} | {m.heightU}U | {m.width}x{m.depth}x{m.height}m | {adminText(language, 'modelsTab.ports')}: In:{m.powerInputs}/Out:{m.powerOutlets}/Net:{m.networkPorts}
               </div>
             </div>
             <div className={styles.listActions}>
-              <button title={language === 'zh' ? '編輯' : 'Edit'} className={styles.btnSmall} onClick={() => onStartEditModel(m)}>
+              <button title={adminText(language, 'devicesLeft.edit')} className={styles.btnSmall} onClick={() => onStartEditModel(m)}>
                 <EditIcon size={14} />
               </button>
-              <button className={`${styles.btnSmall} ${styles.btnDanger}`} title={language === 'zh' ? '刪除' : 'Delete'} onClick={() => onDeleteModel(m.id)}>
+              <button className={`${styles.btnSmall} ${styles.btnDanger}`} title={adminText(language, 'devicesLeft.delete')} onClick={() => onDeleteModel(m.id)}>
                 <CloseIcon size={14} />
               </button>
             </div>
@@ -95,84 +96,82 @@ export function ModelsRight({
   };
 
   const faceOptions: { value: PortFace; label: string }[] = [
-    { value: 'front', label: language === 'zh' ? '前方 (Front)' : 'Front' },
-    { value: 'rear', label: language === 'zh' ? '後方 (Rear)' : 'Rear' },
-    { value: 'left', label: language === 'zh' ? '左側 (Left)' : 'Left' },
-    { value: 'right', label: language === 'zh' ? '右側 (Right)' : 'Right' },
+    { value: 'front', label: adminText(language, 'modelsTab.front') },
+    { value: 'rear', label: adminText(language, 'modelsTab.rear') },
+    { value: 'left', label: adminText(language, 'modelsTab.left') },
+    { value: 'right', label: adminText(language, 'modelsTab.right') },
   ];
 
   return (
     <div data-tour="admin-models-form">
       <div id="modelFormAnchor" className={styles.sectionTitle}>
-        {editingModelId ? (language === 'zh' ? '編輯型號' : 'Edit Model') : t('createModel')}
+        {editingModelId ? (adminText(language, 'modelsTab.editModel')) : t('createModel')}
       </div>
       <div className={styles.formGroup}>
         <div className={styles.formHelpText}>
-          <strong>{t('modelName')}</strong>: {language === 'zh' ? '設備廠牌與型號名稱。' : 'Brand or model name.'}
+          <strong>{t('modelName')}</strong>: {adminText(language, 'modelsTab.brandOrModelName')}
         </div>
-        <input className={styles.formInput} placeholder={language === 'zh' ? '型號名稱 (例如: Compute 2U)' : 'Model Name (e.g. Compute 2U)'} value={modelForm.name} onChange={e => setModelForm({ ...modelForm, name: e.target.value })} />
+        <input className={styles.formInput} placeholder={adminText(language, 'modelsTab.modelNameEGCompute2u')} value={modelForm.name} onChange={e => setModelForm({ ...modelForm, name: e.target.value })} />
 
         <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1.5 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '型號類別' : 'Model Category'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.modelCategory')}</div>
             <select className={styles.formSelect} value={modelForm.type} onChange={e => setModelForm({ ...modelForm, type: e.target.value })}>
-              <option value="SERVER">SERVER</option>
-              <option value="SWITCH">SWITCH</option>
-              <option value="ROUTER">ROUTER</option>
+              <option value="SERVER">{adminText(language, 'model.server')}</option>
+              <option value="SWITCH">{adminText(language, 'model.switch')}</option>
+              <option value="ROUTER">{adminText(language, 'model.router')}</option>
               <option value="UPS">UPS</option>
               <option value="PDU">PDU / {t('outletStrips')}</option>
-              <option value="OTHER">{language === 'zh' ? '其它' : 'OTHER'}</option>
+              <option value="OTHER">{adminText(language, 'modelsTab.other')}</option>
             </select>
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '高度尺寸 (U)' : 'Height size (U)'}</div>
-            <input className={styles.formInput} placeholder="Height Units" type="number" min="1" value={modelForm.heightU} onChange={e => setModelForm({ ...modelForm, heightU: e.target.value })} />
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.heightSizeU')}</div>
+            <input className={styles.formInput} placeholder={adminText(language, 'model.height')} type="number" min="1" value={modelForm.heightU} onChange={e => setModelForm({ ...modelForm, heightU: e.target.value })} />
           </div>
         </div>
 
         <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '預設寬度 (米)' : 'Default Width (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.defaultWidthM')}</div>
             <input className={styles.formInput} type="number" step="0.01" min="0.01" value={modelForm.width} onChange={e => setModelForm({ ...modelForm, width: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '預設深度 (米)' : 'Default Depth (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.defaultDepthM')}</div>
             <input className={styles.formInput} type="number" step="0.01" min="0.01" value={modelForm.depth} onChange={e => setModelForm({ ...modelForm, depth: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '預設高度 (米)' : 'Default Height (m)'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.defaultHeightM')}</div>
             <input className={styles.formInput} type="number" step="0.01" min="0.01" value={modelForm.height} onChange={e => setModelForm({ ...modelForm, height: e.target.value })} />
           </div>
         </div>
 
         <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '電源輸入' : 'Power Inputs'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.powerInputs')}</div>
             <input className={styles.formInput} type="number" min="0" value={modelForm.powerInputs} onChange={e => setModelForm({ ...modelForm, powerInputs: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '電源輸出' : 'Power Outlets'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.powerOutlets')}</div>
             <input className={styles.formInput} type="number" min="0" value={modelForm.powerOutlets} onChange={e => setModelForm({ ...modelForm, powerOutlets: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '網路埠口' : 'Network Ports'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'modelsTab.networkPorts')}</div>
             <input className={styles.formInput} type="number" min="0" data-tour="model-network" value={modelForm.networkPorts} onChange={e => setModelForm({ ...modelForm, networkPorts: e.target.value })} />
           </div>
         </div>
 
         <div data-tour="admin-models-ports">
         <div className={styles.sectionTitle} style={{ marginTop: '16px' }}>
-          {language === 'zh' ? '埠口 3D 排版與面向' : 'Port 3D Layout & Facing'}
+          {adminText(language, 'modelsTab.port3dLayoutFacing')}
         </div>
         <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
-          {language === 'zh'
-            ? '面向 = 孔在哪一面；排數 × 每排孔數 = 面板網格（例：2 排 × 6 孔 = 2×6）。同類埠口會排在一起。'
-            : 'Face = which side; Rows × Cols = panel grid (e.g. 2×6). Same-kind ports stay grouped.'}
+          {adminText(language, 'modelsTab.faceWhichSideRowsColsPanelGrid')}
         </div>
         {([
-          { key: 'powerInputs' as const, labelZh: '電源輸入', labelEn: 'Power In', count: modelForm.powerInputs },
-          { key: 'powerOutlets' as const, labelZh: '電源輸出', labelEn: 'Outlets', count: modelForm.powerOutlets },
-          { key: 'networkPorts' as const, labelZh: '網路埠', labelEn: 'Network', count: modelForm.networkPorts },
+          { key: 'powerInputs' as const, count: modelForm.powerInputs },
+          { key: 'powerOutlets' as const, count: modelForm.powerOutlets },
+          { key: 'networkPorts' as const, count: modelForm.networkPorts },
         ]).map(group => {
           const duplex = group.key === 'powerOutlets' && hasDuplexFace({
             type: modelForm.type, glbPath: null, portLayout: JSON.stringify(modelForm.portLayout),
@@ -186,12 +185,12 @@ export function ModelsRight({
           return (
             <div key={group.key} style={{ marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px dashed rgba(255,255,255,0.06)' }}>
               <div className={styles.formHelpText} style={{ marginBottom: '4px', fontWeight: 600 }}>
-                {language === 'zh' ? group.labelZh : group.labelEn}
-                {duplex ? (language === 'zh' ? '（雙聯插座，6 組 × 2 孔）' : ' (6 duplex outlets)') : count > 0 ? ` (${count} → ${rows}×${effCols})` : ''}
+                {adminText(language, `port.${group.key}`)}
+                {duplex ? (adminText(language, 'modelsTab.6DuplexOutlets')) : count > 0 ? ` (${count} → ${rows}×${effCols})` : ''}
               </div>
               <div className={styles.formRow}>
                 <div className={styles.formField}>
-                  <div className={styles.formHelpText}>{language === 'zh' ? '面向' : 'Face'}</div>
+                  <div className={styles.formHelpText}>{adminText(language, 'modelsTab.face')}</div>
                   <select
                     className={styles.formSelect}
                     value={modelForm.portLayout[group.key].face}
@@ -203,7 +202,7 @@ export function ModelsRight({
                   </select>
                 </div>
                 <div className={styles.formField}>
-                  <div className={styles.formHelpText}>{language === 'zh' ? '排數 (高)' : 'Rows'}</div>
+                  <div className={styles.formHelpText}>{adminText(language, 'modelsTab.rows')}</div>
                   <input
                     className={styles.formInput}
                     type="number"
@@ -216,13 +215,13 @@ export function ModelsRight({
               </div>
               <div className={styles.formRow} style={{ marginTop: '4px' }}>
                 <div className={styles.formField}>
-                  <div className={styles.formHelpText}>{language === 'zh' ? '每排孔數 (寬)' : 'Cols / per row'}</div>
+                  <div className={styles.formHelpText}>{adminText(language, 'modelsTab.colsPerRow')}</div>
                   <input
                     className={styles.formInput}
                     type="number"
                     min={0}
                     max={48}
-                    placeholder={language === 'zh' ? '自動' : 'auto'}
+                    placeholder={adminText(language, 'modelsTab.auto')}
                     value={cols ?? ''}
                     onChange={e => {
                       const v = e.target.value.trim();
@@ -236,9 +235,9 @@ export function ModelsRight({
                 </div>
                 <div className={styles.formField} style={{ justifyContent: 'flex-end' }}>
                   <div className={styles.formHelpText} style={{ opacity: 0.75 }}>
-                    {duplex ? (language === 'zh' ? '左右兩孔一組，由左至右編號 1–12。' : 'Six side-by-side pairs, numbered 1–12 from left to right.') : language === 'zh'
-                      ? (cols ? `固定 ${rows}×${cols}` : `自動 ${rows} 排`)
-                      : (cols ? `Fixed ${rows}×${cols}` : `Auto ${rows} row(s)`)}
+                    {duplex ? (adminText(language, 'modelsTab.sixSideBySidePairsNumbered1')) : cols
+                      ? adminText(language, 'model.fixed', { rows, cols })
+                      : adminText(language, 'model.auto', { count: Number(rows) })}
                   </div>
                 </div>
               </div>
@@ -249,7 +248,7 @@ export function ModelsRight({
 
         <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
           <button className={`${styles.btnSmall} ${styles.btnPrimary}`} data-tour="model-submit" onClick={onCreateModel} style={{ flex: 1 }}>
-            {editingModelId ? (language === 'zh' ? '儲存型號' : 'Save Model') : `+ ${language === 'zh' ? '新增型號' : 'Add Model'}`}
+            {editingModelId ? (adminText(language, 'modelsTab.saveModel')) : `+ ${adminText(language, 'modelsTab.addModel')}`}
           </button>
           {editingModelId && (
             <button
@@ -258,7 +257,7 @@ export function ModelsRight({
               style={{ flex: 1 }}
               type="button"
             >
-              {language === 'zh' ? '改為新增' : 'Switch to New'}
+              {adminText(language, 'modelsTab.switchToNew')}
             </button>
           )}
         </div>

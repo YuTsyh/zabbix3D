@@ -1,3 +1,4 @@
+import { commonText } from './i18n/common';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -21,7 +22,7 @@ function MainAppContent() {
 
   if (isLoading) {
     return <div className="loading-screen" role="status">
-      <div className="loading-text">{zh ? '正在確認登入狀態…' : 'Checking session…'}</div>
+      <div className="loading-text">{commonText(zh, 'app.checkingSession')}</div>
     </div>;
   }
 
@@ -31,15 +32,15 @@ function MainAppContent() {
         <DashboardBoundary fallback={
           <div className="loading-screen">
             <section role="alert">
-              <p>{zh ? '無法顯示機房畫面，請重新載入。' : 'Could not display the dashboard. Please reload.'}</p>
+              <p>{commonText(zh, 'app.couldNotDisplayTheDashboardPleaseReload')}</p>
               {error && <p>{error}</p>}
-              <button className="btn-cyber" onClick={() => window.location.reload()}>{zh ? '重新載入' : 'Reload'}</button>{' '}
-              <button className="btn-cyber" onClick={logout}>{zh ? '登出' : 'Sign out'}</button>
+              <button className="btn-cyber" onClick={() => window.location.reload()}>{commonText(zh, 'app.reload')}</button>{' '}
+              <button className="btn-cyber" onClick={logout}>{commonText(zh, 'app.signOut')}</button>
             </section>
           </div>
         }>
           <Suspense fallback={<div className="loading-screen" role="status">
-            <div className="loading-text">{zh ? '正在載入機房…' : 'Loading dashboard…'}</div>
+            <div className="loading-text">{commonText(zh, 'app.loadingDashboard')}</div>
           </div>}>
             <DashboardView user={user} />
             {user.role === 'ADMIN' && <SystemLog />}

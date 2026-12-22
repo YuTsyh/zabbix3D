@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import { displayTime, timeZone, zoneLabel } from '../../lib/displayTime';
 
 const offsetFormatter = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' });
@@ -33,7 +34,7 @@ export function sampleTime(item: { lastclock?: number; delay?: string } | undefi
   const stale = seconds > 0 && age > Math.max(900, seconds * 3);
   return {
     ...when, stale,
-    label: zh ? '採集' : 'Sampled',
-    warning: stale ? (zh ? '資料可能過期' : 'Possibly stale') : '',
+    label: monitoringText(zh, 'sampleTime.sampled'),
+    warning: stale ? (monitoringText(zh, 'sampleTime.possiblyStale')) : '',
   };
 }

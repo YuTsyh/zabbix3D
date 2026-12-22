@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { zabbixText } from '../../i18n/zabbix';
 import type { Dispatch, SetStateAction } from 'react';
 import { useMemo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -51,7 +53,7 @@ export function BindHostModal({
     const host = hosts.get(id);
     const original = originalFor(id);
     return [host?.alias && original, technical && host?.host !== original && host?.host,
-      id, technical && String(host?.status) === '1' && (zh ? '已停用' : 'Disabled')].filter(Boolean).join(' · ');
+      id, technical && String(host?.status) === '1' && (zabbixText(zh, 'bindHostModal.disabled'))].filter(Boolean).join(' · ');
   };
   const toggle = (id: string) => setBindSelectedIds(prev =>
     prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
@@ -59,16 +61,16 @@ export function BindHostModal({
     setDeviceForm(form => ({ ...form, zabbixHostId: joinHostIds(ids), zabbixHostName: joinHostNames(ids.map(originalFor)) }));
     onClose();
   };
-  return <OrderDialog title={zh ? '綁定 Zabbix 主機' : 'Link Zabbix hosts'} wide close={onClose}>
+  return <OrderDialog title={zabbixText(zh, 'bindHostModal.linkZabbixHosts')} wide close={onClose}>
     <div className={css.panes}>
       <section>
-        <h3>{zh ? '可選主機' : 'Available'} · {filteredHosts.length} / {zabbixHosts.length}</h3>
+        <h3>{zabbixText(zh, 'bindHostModal.available')} · {filteredHosts.length} / {zabbixHosts.length}</h3>
         <input type="search" autoFocus value={bindSearch} onChange={e => setBindSearch(e.target.value)}
-          placeholder={zh ? '搜尋顯示名稱、原名、IP 或 ID' : 'Search alias, name, IP or ID'} aria-label={zh ? '搜尋主機' : 'Search hosts'} />
-        {hostState === 'loading' && <p role="status">{zh ? '載入中…' : 'Loading…'}</p>}
-        {hostState === 'error' && <p role="alert">{zh ? '無法更新主機清單。' : 'Could not refresh hosts. '}
-          <button type="button" onClick={retry}>{zh ? '重試' : 'Retry'}</button></p>}
-        {hostState === 'ready' && !filteredHosts.length && <p>{zh ? '沒有符合的主機' : 'No matching hosts'}</p>}
+          placeholder={zabbixText(zh, 'bindHostModal.searchAliasNameIpOrId')} aria-label={zabbixText(zh, 'bindHostModal.searchHosts')} />
+        {hostState === 'loading' && <p role="status">{zabbixText(zh, 'bindHostModal.loading')}</p>}
+        {hostState === 'error' && <p role="alert">{zabbixText(zh, 'bindHostModal.couldNotRefreshHosts')}
+          <button type="button" onClick={retry}>{zabbixText(zh, 'bindHostModal.retry')}</button></p>}
+        {hostState === 'ready' && !filteredHosts.length && <p>{zabbixText(zh, 'bindHostModal.noMatchingHosts')}</p>}
         <ul className={css.list}>
           {filteredHosts.map(host => {
             const id = String(host.hostid);
@@ -81,9 +83,9 @@ export function BindHostModal({
         </ul>
       </section>
       <section>
-        <h3 aria-live="polite">{zh ? '已選取' : 'Selected'} · {ids.length}</h3>
-        <p>{zh ? '第一台為主機，其餘依序顯示在虛擬機清單。' : 'The first host is primary. Others appear as VMs in order.'}</p>
-        {!ids.length && <p>{zh ? '勾選主機加入清單' : 'Check a host to add it here.'}</p>}
+        <h3 aria-live="polite">{zabbixText(zh, 'bindHostModal.selected')} · {ids.length}</h3>
+        <p>{zabbixText(zh, 'bindHostModal.theFirstHostIsPrimaryOthersAppear')}</p>
+        {!ids.length && <p>{zabbixText(zh, 'bindHostModal.checkAHostToAddItHere')}</p>}
         <ol className={css.list}>
           {ids.map((id, i) => {
             const name = nameFor(id);
@@ -93,23 +95,23 @@ export function BindHostModal({
             };
             return <li key={id} id={'host-' + id}>
               <span>{i + 1}. {name}<small>{subtitle(id)}
-                {hostState === 'ready' && !hosts.has(id) && (zh ? ' · 清單中找不到' : ' · Missing')}
+                {hostState === 'ready' && !hosts.has(id) && (zabbixText(zh, 'bindHostModal.missing'))}
               </small></span>
-              {i === 0 ? <b>{zh ? '主機' : 'Primary'}</b> :
-                <button type="button" aria-label={(zh ? '設為主機 ' : 'Make primary ') + name}
-                  onClick={() => move(0)}>{zh ? '設為主機' : 'Primary'}</button>}
+              {i === 0 ? <b>{zabbixText(zh, 'bindHostModal.primary')}</b> :
+                <button type="button" aria-label={(zabbixText(zh, 'bindHostModal.makePrimary')) + name}
+                  onClick={() => move(0)}>{zabbixText(zh, 'bindHostModal.primary2')}</button>}
               <MoveButtons zh={zh} name={name} index={i} length={ids.length} move={move} />
-              <button type="button" aria-label={(zh ? '移除 ' : 'Remove ') + name} onClick={() => toggle(id)}>×</button>
+              <button type="button" aria-label={(zabbixText(zh, 'bindHostModal.remove')) + name} onClick={() => toggle(id)}>×</button>
             </li>;
           })}
         </ol>
       </section>
     </div>
     <footer>
-      <button type="button" disabled={!ids.length} onClick={() => setBindSelectedIds([])}>{zh ? '清空' : 'Clear'}</button>
-      <p>{zh ? '套用後請儲存設備' : 'Save the device after applying.'}</p>
-      <button type="button" onClick={onClose}>{zh ? '取消' : 'Cancel'}</button>
-      <button type="button" className={css.save} onClick={apply}>{zh ? '套用' : 'Apply'} · {ids.length}</button>
+      <button type="button" disabled={!ids.length} onClick={() => setBindSelectedIds([])}>{zabbixText(zh, 'bindHostModal.clear')}</button>
+      <p>{zabbixText(zh, 'bindHostModal.saveTheDeviceAfterApplying')}</p>
+      <button type="button" onClick={onClose}>{commonText(zh, 'cancel')}</button>
+      <button type="button" className={css.save} onClick={apply}>{zabbixText(zh, 'bindHostModal.apply')} · {ids.length}</button>
     </footer>
   </OrderDialog>;
 }

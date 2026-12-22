@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import { revealSection } from './revealSection';
 import { PanelBody, usePanelBody } from '../PanelBody';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -34,7 +35,7 @@ function VMDetails({ vm, zh, pinned, toggle }: {
     (item.name + ' ' + item.key).toLowerCase().includes(query.trim().toLowerCase())) : [];
   const itemRow = (item: typeof items[number]) => (
     <div key={item.key} className={css.metric}>
-      {toggle && <button type="button" aria-label={(zh ? '釘選 ' : 'Pin ') + (item.name || item.key)}
+      {toggle && <button type="button" aria-label={(monitoringText(zh, 'deviceVMList.pin')) + (item.name || item.key)}
         aria-pressed={pinned.includes(item.key)} onClick={() => toggle(vm.hostId, item.key)}>
         {pinned.includes(item.key) ? '★' : '☆'}
       </button>}
@@ -45,17 +46,17 @@ function VMDetails({ vm, zh, pinned, toggle }: {
   return <div className={css.vmBody}>
     {!!m.problems?.length && <AlarmList problems={m.problems} zh={zh} />}
     {!showItems && items.filter(item => pinned.includes(item.key)).map(itemRow)}
-    {!items.length ? <small data-tour="vm-detail">{zh ? '尚無監控項目' : 'No items available'}</small> : <div data-section="">
+    {!items.length ? <small data-tour="vm-detail">{monitoringText(zh, 'deviceVMList.noItemsAvailable')}</small> : <div data-section="">
       <button type="button" className={css.disclosure} data-tour="vm-detail" aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
-        {zh ? '監控項目' : 'Items'} <small>{items.length}</small>
+        {monitoringText(zh, 'deviceVMList.items')} <small>{items.length}</small>
       </button>
       {itemList.present && <div {...itemList.props}><div className={css.vmList}>
-        <input type="search" aria-label={zh ? '搜尋監控項目' : 'Search items'} placeholder={zh ? '搜尋名稱或 Key' : 'Name or key'}
+        <input type="search" aria-label={monitoringText(zh, 'deviceVMList.searchItems')} placeholder={monitoringText(zh, 'deviceVMList.nameOrKey')}
           value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }} />
-        {!results.length && <small>{zh ? '查無項目' : 'No items found'}</small>}
+        {!results.length && <small>{monitoringText(zh, 'deviceVMList.noItemsFound')}</small>}
         {results.slice(0, limit).map(itemRow)}
         {results.length > limit && <button className={css.link} type="button" onClick={() => setLimit(limit + 30)}>
-          {zh ? '更多' : 'More'} · +{results.length - limit}
+          {monitoringText(zh, 'deviceVMList.more')} · +{results.length - limit}
         </button>}
       </div></div>}
     </div>}
@@ -102,20 +103,20 @@ export default function DeviceVMList({ interfaceAliases, onSourcesChanged, devic
   return <div className={css.vmGroup} data-tour="info-vms">
     <div className={css.line}>
       <button className={css.disclosure} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {zh ? '虛擬機' : 'VMs'} <small>{virtualMachines.length}</small>
+        {monitoringText(zh, 'deviceVMList.vms')} <small>{virtualMachines.length}</small>
       </button>
       {(affected > 0 || issues) && <button type="button" data-reveal="" data-level="warning" aria-pressed={issues && open}
         onClick={() => { setSource(undefined); setIssues(!(issues && open)); setQuery(''); setOpen(true); }}>
-        {zh ? '有告警' : 'Alerts'} {affected}
+        {monitoringText(zh, 'deviceVMList.alerts')} {affected}
       </button>}
     </div>
     {list.present && <div {...list.props}><div className={css.vmList}>
       {source && <button type="button" className={css.link} onClick={() => setSource(undefined)}>
-        {zh ? '← 顯示全部虛擬機' : '← Show all VMs'}
+        {monitoringText(zh, 'deviceVMList.showAllVms')}
       </button>}
-      <input type="search" aria-label={zh ? '搜尋虛擬機' : 'Search VMs'} placeholder={zh ? '搜尋虛擬機、ID 或告警' : 'VM, ID or alert'}
+      <input type="search" aria-label={monitoringText(zh, 'deviceVMList.searchVms')} placeholder={monitoringText(zh, 'deviceVMList.vmIdOrAlert')}
         value={previewOpen ? '' : query} onChange={e => { setSource(undefined); setQuery(e.target.value); }} />
-      {!rows.length && <p role="status">{zh ? '沒有符合的虛擬機' : 'No matching VMs'}</p>}
+      {!rows.length && <p role="status">{monitoringText(zh, 'deviceVMList.noMatchingVms')}</p>}
       {rows.map(vm => {
         const id = vm.hostId;
         const expanded = !!expandedVMs[id];

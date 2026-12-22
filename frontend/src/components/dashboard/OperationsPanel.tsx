@@ -1,3 +1,5 @@
+import { commonText } from '../../i18n/common';
+import { dashboardText } from '../../i18n/dashboard';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { usePanelDialog } from '../usePanelDialog';
 import { InspectionOrder } from '../OrderDialog';
@@ -24,8 +26,8 @@ type Props = {
 
 const categories = ['priority', 'contracts', 'gaps', 'all'] as const;
 const statusNames: Record<Health, [string, string]> = {
-  CRITICAL: ['嚴重', 'Critical'], WARNING: ['警告', 'Warning'],
-  OK: ['正常', 'OK'], UNKNOWN: ['未知', 'Unknown'],
+  CRITICAL: dashboardText.tuple('mobileRoom.critical'), WARNING: dashboardText.tuple('operationsPanel.warning'),
+  OK: commonText.tuple('ok'), UNKNOWN: commonText.tuple('unkn'),
 };
 
 function Handover({ text, zh, close }: { text: string; zh: boolean; close: () => void }) {
@@ -46,15 +48,15 @@ function Handover({ text, zh, close }: { text: string; zh: boolean; close: () =>
   };
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby="handover-title" onCancel={onCancel}>
     <div className={styles.heading}>
-      <h2 id="handover-title">{zh ? '交班摘要' : 'Handover'}</h2>
-      <button type="button" onClick={dismiss}>{zh ? '關閉' : 'Close'} · Esc</button>
+      <h2 id="handover-title">{dashboardText(zh, 'operationsPanel.handover')}</h2>
+      <button type="button" onClick={dismiss}>{dashboardText(zh, 'orderDialog.close')} · Esc</button>
     </div>
-    <p>{zh ? '全部機房的定格資料，包含設備與主機名稱。僅供內部使用。' : 'Snapshot across all rooms. Includes device and host names. Internal use only.'}</p>
+    <p>{dashboardText(zh, 'operationsPanel.snapshotAcrossAllRoomsIncludesDeviceAnd')}</p>
     <textarea readOnly ref={output} value={text} aria-labelledby="handover-title" />
     <div className={styles.heading}>
-      <span role="status">{result === 'copied' ? (zh ? '已複製' : 'Copied')
-        : result === 'manual' ? (zh ? '文字已選取，請手動複製。' : 'Text selected. Copy manually.') : ''}</span>
-      <button className={styles.primary} onClick={copy} type="button">{zh ? '複製摘要' : 'Copy summary'}</button>
+      <span role="status">{result === 'copied' ? (commonText(zh, 'quickMenu.copied'))
+        : result === 'manual' ? (dashboardText(zh, 'operationsPanel.textSelectedCopyManually')) : ''}</span>
+      <button className={styles.primary} onClick={copy} type="button">{dashboardText(zh, 'operationsPanel.copySummary')}</button>
     </div>
   </dialog>;
 }
@@ -64,35 +66,38 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
   const [report, setReport] = useState('');
   const { lists } = data;
   const rows = lists[filter];
-  const labels = zh
-    ? { priority: '優先', contracts: '合約', gaps: '缺口', all: '巡檢' }
-    : { priority: 'Priority', contracts: 'Due', gaps: 'Gaps', all: 'Inspect' };
+  const labels = {
+    priority: dashboardText(zh, 'operationsPanel.priority'),
+    contracts: dashboardText(zh, 'operationsPanel.due'),
+    gaps: dashboardText(zh, 'operationsPanel.gaps'),
+    all: dashboardText(zh, 'operationsPanel.inspect'),
+  };
   const status = statusNames[filter as Health]?.[zh ? 0 : 1];
   const hints = {
-    priority: zh ? '依告警等級排序，再列到期合約' : 'Highest severity first, then contracts due',
-    contracts: zh ? `已逾期及 ${days} 天內到期，依日期排序` : `Overdue and due within ${days} days`,
-    gaps: zh ? '已綁定但缺少監控資料' : 'Linked devices with missing data',
-    all: zh ? '依共用順序巡檢已監控設備' : 'Monitored devices in inspection order',
+    priority: dashboardText(zh, 'operationsPanel.highestSeverityFirstThenContractsDue'),
+    contracts: dashboardText(zh, 'operationsPanel.dueWindow', { count: days }),
+    gaps: dashboardText(zh, 'operationsPanel.linkedDevicesWithMissingData'),
+    all: dashboardText(zh, 'operationsPanel.monitoredDevicesInInspectionOrder'),
   };
   return <div className={styles.panel} data-tour="operations">
     <div className={styles.heading}>
-      <h3>{zh ? '維運總覽' : 'Operations'}</h3>
+      <h3>{dashboardText(zh, 'mobileRoom.operations')}</h3>
       {onReorder && lists.all.length > 1 && <button type="button" onClick={() => setEditing(true)}>
-        {zh ? '巡檢順序' : 'Order'}
+        {dashboardText(zh, 'operationsPanel.order')}
       </button>}
       {!demo && <button type="button" data-tour="handover" onClick={() =>
         setReport(handoverText(data, zh, snapshot, days, Date.now()))}>
-        {zh ? '交班摘要' : 'Handover'}
+        {dashboardText(zh, 'operationsPanel.handover')}
       </button>}
     </div>
     <div className={styles.scope}>
-      <span>{zh ? '全部機房' : 'All rooms'}</span>
+      <span>{dashboardText(zh, 'operationsPanel.allRooms')}</span>
       <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
       {!demo && clock?.warning && <small className={styles.clockWarning} title={clock.title}>
-        {clock.warning}{zh ? '，已換算' : ' · adjusted'}
+        {clock.warning}{dashboardText(zh, 'operationsPanel.adjusted')}
       </small>}
     </div>
-    <div className={styles.tabs} role="group" aria-label={zh ? '維運分類' : 'Queue filters'} data-tour="ops-filters">
+    <div className={styles.tabs} role="group" aria-label={dashboardText(zh, 'operationsPanel.queueFilters')} data-tour="ops-filters">
       {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}
         onClick={() => onFilter(key)}>
         <span>{labels[key]}</span><strong>{lists[key].length}</strong>
@@ -100,17 +105,17 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
     </div>
     <div className={styles.hint} data-active={!!status} role="status">
       {status ? <><strong>{status} · {rows.length}</strong>
-        <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{zh ? '清除篩選' : 'Clear filter'}</button></>
+        <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(zh, 'operationsPanel.clearFilter')}</button></>
         : hints[filter as keyof typeof hints]}
     </div>
     {!rows.length && <div className={styles.empty}>
       {filter === 'priority'
-        ? (zh ? '目前清單沒有警告、嚴重告警或到期合約。' : 'No warnings, critical alerts or due contracts in this snapshot.')
+        ? (dashboardText(zh, 'operationsPanel.noWarningsCriticalAlertsOrDueContracts'))
         : filter === 'contracts'
-          ? (zh ? '已填日期的合約都不在提醒範圍內。' : 'No recorded contracts within the reminder window.')
-          : (zh ? '此分類沒有設備。' : 'No devices in this category.')}
+          ? (dashboardText(zh, 'operationsPanel.noRecordedContractsWithinTheReminderWindow'))
+          : (dashboardText(zh, 'operationsPanel.noDevicesInThisCategory'))}
       {filter !== 'gaps' && lists.gaps.length > 0 && <button type="button" onClick={() => onFilter('gaps')}>
-        {zh ? `檢視 ${lists.gaps.length} 台監控缺口` : `Review ${lists.gaps.length} monitoring gaps`}
+        {dashboardText(zh, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
       </button>}
     </div>}
     <ul className={styles.list}>
@@ -121,10 +126,10 @@ export default function OperationsPanel({ zh, data, filter, onFilter, onOpen, da
         return <li key={row.id}>
           <button type="button" className={styles.row} data-status={row.status} data-device={row.id}
             onContextMenu={event => quickMenu(event, row.name, [
-              { label: zh ? '查看設備' : 'Open device', run: () => onOpen(row) },
-              copyAction(zh, zh ? '複製設備名稱' : 'Copy device name', row.name),
-              copyAction(zh, zh ? '複製設備與位置' : 'Copy device and location', row.name + ' · ' + locationLabel(row, zh)),
-              ...(row.alarm ? [copyAction(zh, zh ? '複製告警' : 'Copy alert', row.name + ' · ' + row.alarm.name)] : []),
+              { label: dashboardText(zh, 'operationsPanel.openDevice'), run: () => onOpen(row) },
+              copyAction(zh, dashboardText(zh, 'operationsPanel.copyDeviceName'), row.name),
+              copyAction(zh, dashboardText(zh, 'operationsPanel.copyDeviceAndLocation'), row.name + ' · ' + locationLabel(row, zh)),
+              ...(row.alarm ? [copyAction(zh, dashboardText(zh, 'operationsPanel.copyAlert'), row.name + ' · ' + row.alarm.name)] : []),
             ])}
             onClick={() => onOpen(row)}>
             <span className={styles.rowHeading}>
@@ -160,19 +165,19 @@ export function DeviceNavigation({ row, zh, backToRack, onBack, onLocate, onHome
 }) {
   return <div className={styles.navigation}>
     <div className={styles.actions}>
-      <button type="button" onClick={onBack} data-tour="ops-back">{backToRack ? (zh ? '← 機櫃' : '← Rack') : (zh ? '← 總覽' : '← List')}</button>
-      <button type="button" data-tour="ops-locate" onClick={onLocate}>{zh ? '定位' : 'Locate'}</button>
-      <button type="button" data-tour="ops-fit" onClick={onHome}>{zh ? '全景' : 'Fit'}</button>
+      <button type="button" onClick={onBack} data-tour="ops-back">{backToRack ? (dashboardText(zh, 'operationsPanel.rack')) : (dashboardText(zh, 'operationsPanel.list'))}</button>
+      <button type="button" data-tour="ops-locate" onClick={onLocate}>{dashboardText(zh, 'operationsPanel.locate')}</button>
+      <button type="button" data-tour="ops-fit" onClick={onHome}>{dashboardText(zh, 'operationsPanel.fit')}</button>
       {cycle && <>
-        <button type="button" title={zh ? '上一台' : 'Previous'} aria-label={zh ? '上一台' : 'Previous'} onClick={() => cycle.move(-1)}>‹</button>
+        <button type="button" title={dashboardText(zh, 'operationsPanel.previous')} aria-label={dashboardText(zh, 'operationsPanel.previous')} onClick={() => cycle.move(-1)}>‹</button>
         <span aria-live="polite">{cycle.index + 1}/{cycle.total}</span>
-        <button type="button" title={zh ? '下一台' : 'Next'} aria-label={zh ? '下一台' : 'Next'} onClick={() => cycle.move(1)}>›</button>
+        <button type="button" title={dashboardText(zh, 'operationsPanel.next')} aria-label={dashboardText(zh, 'operationsPanel.next')} onClick={() => cycle.move(1)}>›</button>
       </>}
     </div>
     <div data-tour="ops-location" className={styles.location}>{locationLabel(row, zh)}</div>
     {row.gaps.length === 1 && <div className={styles.gap}>{gapLabel(row.gaps[0], zh)}</div>}
     {row.gaps.length > 1 && <details className={styles.gap}>
-      <summary>{zh ? '監控缺口' : 'Monitoring gaps'} · {row.gaps.length}</summary>
+      <summary>{dashboardText(zh, 'operationsPanel.monitoringGaps')} · {row.gaps.length}</summary>
       {row.gaps.map((gap, i) => <div key={i}>{gapLabel(gap, zh)}</div>)}
     </details>}
   </div>;

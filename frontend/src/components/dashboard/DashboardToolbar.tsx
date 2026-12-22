@@ -1,3 +1,5 @@
+import type { CommonTranslator } from '../../context/LanguageContext';
+import { dashboardText } from '../../i18n/dashboard';
 import type { Health, QueueFilter } from '../../lib/operations';
 import { useId, useState, useEffect } from 'react';
 import styles from '../DashboardView.module.css';
@@ -6,7 +8,7 @@ import { SearchIcon, RefreshIcon } from '../Icons';
 export interface DashboardToolbarProps {
   tools?: React.ReactNode;
   mobileTools?: React.ReactNode;
-  t: (key: string) => string;
+  t: CommonTranslator;
   rooms: Array<{ id: string; name: string; width: number; depth: number }>;
   selectedRoomId: string;
   onSelectRoom: (roomId: string) => void;
@@ -66,7 +68,7 @@ export default function DashboardToolbar({
   const open = (focused || previewSearch === true) && searchQuery.trim().length > 0;
   const chosen = !previewSearch && searchQuery.trim() && (filteredDevices[active] ?? filteredDevices[0]);
   const mapTarget = chosen && hasTopology?.(chosen.id) ? chosen : null;
-  const mapAction = language === 'zh' ? '2D 線路圖' : '2D map';
+  const mapAction = dashboardText(language, 'dashboardToolbar.2dMap');
   const optionId = open && filteredDevices[active] ? `${listId}-${active}` : undefined;
   useEffect(() => {
     if (optionId) document.getElementById(optionId)?.scrollIntoView?.({ block: 'nearest' });
@@ -116,7 +118,7 @@ export default function DashboardToolbar({
         <button
           onClick={onSyncZabbix}
           disabled={syncingZabbix || !syncConfigured}
-          title={!syncConfigured ? (language === 'zh' ? '請先設定 Zabbix API' : 'Configure Zabbix API first') : undefined}
+          title={!syncConfigured ? (dashboardText(language, 'dashboardToolbar.configureZabbixApiFirst')) : undefined}
           className={`btn-cyber ${styles.syncButton}`}
           type="button"
         >
@@ -128,7 +130,7 @@ export default function DashboardToolbar({
           ) : (
             <>
               <RefreshIcon size={12} />
-              {!syncConfigured ? (language === 'zh' ? '未設定 Zabbix' : 'Zabbix not set') : syncComplete ? (language === 'zh' ? '已同步' : 'Synced') : t('syncZabbix')}
+              {!syncConfigured ? (dashboardText(language, 'dashboardToolbar.zabbixNotSet')) : syncComplete ? (dashboardText(language, 'dashboardToolbar.synced')) : t('syncZabbix')}
             </>
           )}
         </button>
@@ -223,7 +225,7 @@ export default function DashboardToolbar({
       </div>
 
       <div className={styles.topOverviewWidget} data-tour="toolbar-status" role="group"
-        aria-label={language === 'zh' ? '全部機房設備狀態' : 'Device status across all rooms'}>
+        aria-label={dashboardText(language, 'dashboardToolbar.deviceStatusAcrossAllRooms')}>
         {([
           ['CRITICAL', 'crit', overview.critical, 'var(--tone-error)'],
           ['WARNING', 'warn', overview.warning, 'var(--tone-warn)'],
@@ -234,7 +236,7 @@ export default function DashboardToolbar({
             className={styles.topOverviewItem} style={{ borderLeft: '2px solid ' + color }}
             disabled={!onFilterStatus} aria-pressed={activeStatus === status}
             onClick={() => onFilterStatus?.(status)}
-            title={(language === 'zh' ? '全部機房 · ' : 'All rooms · ') + t(key)}>
+            title={(dashboardText(language, 'dashboardToolbar.allRooms')) + t(key)}>
             <span className={styles.topOverviewValue} style={{ color }}>{number}</span>
             <span className={styles.topOverviewLabel}>{t(key)}</span>
           </button>

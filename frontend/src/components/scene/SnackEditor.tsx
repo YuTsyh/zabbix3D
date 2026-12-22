@@ -1,3 +1,4 @@
+import { adminShellText } from '../../i18n/adminShell';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { bagBox, bodyOf, sceneBoxes, roomSolids, type Pose, type Snack } from '../../../../backend/src/utils/kuai';
@@ -18,7 +19,6 @@ type Hand = { id:number; x:number; y:number; time:number; since:number; twist:nu
 
 export function SnackEditor({room,scene,preview,project,refresh,editing,setEditing}:EditorProps) {
   const zh=useLanguage().language==='zh';
-  const t=(a:string,b:string)=>zh?a:b;
   const [recycle,setRecycle]=useState(false);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
@@ -57,14 +57,14 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
         body:JSON.stringify({id,revision:version,pose}),
       });
       if(response.status===409){
-        await refresh();reset(t('空間或資料有變動，請重試','Room changed or occupied. Try again.'));return;
+        await refresh();reset(adminShellText(zh, 'snackEditor.roomChangedOrOccupiedTryAgain'));return;
       }
       if(!response.ok)throw new Error();
       const more=pose===null && (await response.json()).items?.length>0;
       await refresh();
       if(more){setNotice('');hide()}
       else reset();
-    }catch{reset(t('儲存失敗，請重試','Save failed. Try again.'))}
+    }catch{reset(adminShellText(zh, 'snackEditor.saveFailedTryAgain'))}
     finally{saving.current=false;setBusy(false)}
   }
   function remove(item:Snack) {
@@ -150,7 +150,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     const pitch=h?.pitch??0,lean=h?.lean??0;
     if(!show(pitch,lean)){
       if(!last.current)hide();
-      setNotice(t('附近有障礙物','Blocked'));
+      setNotice(adminShellText(zh, 'snackEditor.blocked'));
       return last.current ? {pose:last.current,blocks} : undefined;
     }
     setNotice('');
@@ -180,7 +180,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     const key=++epoch.current;
     const fail=()=>{
       saving.current=false;setBusy(false);
-      reset(t('無法穩定放置，請換個位置','No stable landing. Try another position.'));
+      reset(adminShellText(zh, 'snackEditor.noStableLandingTryAnotherPosition'));
     };
     try{
       const swing=h.velocity*.12;
@@ -248,7 +248,7 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     if(h.bag && !h.moved){ reset();return; }
     const landing=aim(e,h);
     if(landing)drop(h,landing);
-    else if(h.bag)reset(t('空間不足，已放回原位','Occupied. Returned to original position.'));
+    else if(h.bag)reset(adminShellText(zh, 'snackEditor.occupiedReturnedToOriginalPosition'));
   }
   actions.current={down,move,up,cancel:()=>{if(!saving.current)reset()}};
   useEffect(()=>{
@@ -283,20 +283,20 @@ export function SnackEditor({room,scene,preview,project,refresh,editing,setEditi
     <div className={styles.tools}>
       <button type="button" disabled={busy} aria-pressed={editing!==null} onClick={()=>{
         reset();if(editing===null){void warmPhysics().catch(()=>{});setEditing('')}
-      }}><i aria-hidden="true"/>{t('放乖乖','Place')}</button>
+      }}><i aria-hidden="true"/>{adminShellText(zh, 'snackEditor.place')}</button>
       <button type="button" disabled={busy||!items.length} aria-pressed={recycle}
-        onClick={()=>{reset();setRecycle(!recycle)}}>{t('回收','Collect')} · {items.length}</button>
+        onClick={()=>{reset();setRecycle(!recycle)}}>{adminShellText(zh, 'snackEditor.collect')} · {items.length}</button>
     </div>
     {recycle && items.map((s,i)=>{
       return <button key={s.id} className={styles.pin} type="button" disabled={busy}
         ref={el=>{if(el)markers.current.set(s.id,el);else markers.current.delete(s.id)}}
-        aria-label={t('回收乖乖','Collect bag')+' '+(i+1)} onClick={()=>remove(s)}>
+        aria-label={adminShellText(zh, 'snackEditor.collectBag')+' '+(i+1)} onClick={()=>remove(s)}>
         <span aria-hidden="true"/><b>#{i+1}{bags.some(b=>b.id===s.id)?'':' ⚠'}</b>
       </button>;
     })}
     {(notice||recycle||editing!==null) && <div role="status" className={styles.hint}>
-      {busy && !recycle?t('儲存中…','Saving…'):notice || (recycle?t('可連續點選標記回收，按 Esc 結束','Collect multiple bags. Esc to finish.')
-        :t('點擊放置，拖曳可移動','Click to place, drag to move'))}
+      {busy && !recycle?adminShellText(zh, 'snackEditor.saving'):notice || (recycle?adminShellText(zh, 'snackEditor.collectMultipleBagsEscToFinish')
+        :adminShellText(zh, 'snackEditor.clickToPlaceDragToMove'))}
     </div>}
   </div>;
 }

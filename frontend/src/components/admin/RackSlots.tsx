@@ -1,3 +1,6 @@
+import { adminShellText } from '../../i18n/adminShell';
+import { adminText } from '../../i18n/admin';
+import { commonText } from '../../i18n/common';
 import { useLanguage } from '../../context/LanguageContext';
 import { useState, type Dispatch, type DragEvent, type ReactElement, type SetStateAction } from 'react';
 import { CloseIcon, EditIcon } from '../Icons';
@@ -86,10 +89,10 @@ export function RackSlots({
       elements.push(
         <button type="button" key={u} data-tour="rack-empty" data-rack-u={u}
           className={styles.rackSlotEmpty} style={slotRow(height, u)}
-          title={zh ? '點選或拖曳設備至此' : 'Select or drop a device here'}
+          title={adminText(zh, 'rackSlots.selectOrDropADeviceHere')}
           onClick={() => setDeviceForm(prev => ({ ...prev, rackId: selectedRackId, uPosition: String(u) }))}>
           <span className={styles.slotLabel}>U{u}</span>
-          <span className={styles.slotEmptyText}>{zh ? '空槽' : 'Available'}</span>
+          <span className={styles.slotEmptyText}>{adminText(zh, 'rackSlots.available')}</span>
         </button>
       );
       continue;
@@ -109,9 +112,9 @@ export function RackSlots({
         </div>
         <div className={styles.listActions}>
           <button type="button" className={styles.btnSmall} onClick={() => onFocusDevice(device)}
-            title={zh ? '編輯設備' : 'Edit device'}><EditIcon size={14} /></button>
+            title={commonText(zh, 'editDevice')}><EditIcon size={14} /></button>
           <button type="button" className={styles.btnSmall + ' ' + styles.btnDanger} onClick={() => onDeleteDevice(device.id)}
-            title={zh ? '刪除設備' : 'Delete device'}><CloseIcon size={14} /></button>
+            title={adminShellText(zh, 'deviceHandlers.deleteDevice2')}><CloseIcon size={14} /></button>
         </div>
       </div>
     );
@@ -124,7 +127,7 @@ export function RackSlots({
     elements.push(
       <div key="preview" className={styles.slotPreview} style={slotRow(height, start, drag.units)}
         data-target-u={start} data-shifts={shifts} aria-hidden="true">
-        <span>{shifts && (zh ? '涉及其他設備 · ' : 'Overlap · ')}U{start}{end > start && '–U' + end}</span>
+        <span>{shifts && (adminText(zh, 'rackSlots.overlap'))}U{start}{end > start && '–U' + end}</span>
       </div>
     );
   }

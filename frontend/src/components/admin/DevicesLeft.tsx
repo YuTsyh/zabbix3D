@@ -1,3 +1,4 @@
+import { adminText } from '../../i18n/admin';
 import type { Dispatch, SetStateAction } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { CloseIcon, EditIcon, LightbulbIcon } from '../Icons';
@@ -39,24 +40,22 @@ export function DevicesLeft({
       <div className={styles.listHeaderRow}>
         <div className={styles.sectionTitle} style={{ margin: 0 }}>
           {isRackMode
-            ? (language === 'zh' ? '機櫃高度插槽圖' : 'Rack elevation')
-            : (language === 'zh' ? '地板設備列表' : 'Floor devices')}
+            ? (adminText(language, 'devicesLeft.rackElevation'))
+            : (adminText(language, 'devicesLeft.floorDevices'))}
         </div>
         <button
           type="button"
           className={`${styles.btnSmall} ${styles.btnPrimary}`}
           onClick={onNew}
         >
-          + {language === 'zh' ? '新增' : 'New'}
+          + {adminText(language, 'devicesLeft.new')}
         </button>
       </div>
       {isRackMode ? (
         <>
           <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
             <LightbulbIcon size={14} style={{ marginRight: '4px', verticalAlign: 'middle', color: 'var(--color-neon)' }} />
-            {language === 'zh'
-              ? '點空槽填入起始 U。拖曳設備可逐 U 移動，放開前確認標示範圍。'
-              : 'Click an empty slot to set the starting U. Drag a device to preview and move it one U at a time.'}
+            {adminText(language, 'devicesLeft.clickAnEmptySlotToSetThe')}
           </div>
           {rackId ? (
             <div style={{ maxHeight: 'min(70vh, 640px)', overflowY: 'auto' }}>
@@ -71,21 +70,19 @@ export function DevicesLeft({
             </div>
           ) : (
             <div className={styles.emptyMessage} style={{ padding: '16px' }}>
-              {language === 'zh' ? '請先在右側選擇目標機櫃' : 'Select a target rack on the right first'}
+              {adminText(language, 'devicesLeft.selectATargetRackOnTheRight')}
             </div>
           )}
         </>
       ) : (
         <>
           <div className={styles.formHelpText} style={{ marginBottom: '8px' }}>
-            {language === 'zh'
-              ? '所有地板設備。點列表可編輯；右側可改機房與座標。'
-              : 'All freestanding devices. Click to edit; set room/coords on the right.'}
+            {adminText(language, 'devicesLeft.allFreestandingDevicesClickToEditSet')}
           </div>
           <div style={{ maxHeight: 'min(62vh, 560px)', overflowY: 'auto' }}>
             {freestandingDevices.length === 0 ? (
               <div className={styles.emptyMessage} style={{ padding: '12px' }}>
-                {language === 'zh' ? '目前沒有地板設備' : 'No freestanding devices'}
+                {adminText(language, 'devicesLeft.noFreestandingDevices')}
               </div>
             ) : (
               freestandingDevices.map((d: any) => (
@@ -117,7 +114,7 @@ export function DevicesLeft({
                         setDeviceForm(prev => ({ ...prev, placeMode: 'FLOOR' }));
                         onFocusDevice(d);
                       }}
-                      title={language === 'zh' ? '編輯' : 'Edit'}
+                      title={adminText(language, 'devicesLeft.edit')}
                     >
                       <EditIcon size={14} />
                     </button>
@@ -125,7 +122,7 @@ export function DevicesLeft({
                       className={`${styles.btnSmall} ${styles.btnDanger}`}
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onDeleteDevice(d.id); }}
-                      title={language === 'zh' ? '刪除' : 'Delete'}
+                      title={adminText(language, 'devicesLeft.delete')}
                     >
                       <CloseIcon size={14} />
                     </button>

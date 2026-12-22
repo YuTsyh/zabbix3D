@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OrderDialog } from '../OrderDialog';
@@ -10,7 +11,7 @@ function Values({ table, zh }: { table: Snapshot; zh: boolean }) {
       {table.headers.some(Boolean) && <thead><tr>{table.headers.map((h,i) => <th key={i} scope="col">{h}</th>)}</tr></thead>}
       <tbody>{table.rows.map((row,r) => <tr key={r}>{row.map((cell,c) =>
         <td key={c}>{cell.map((part,i) => typeof part === 'string' ? part :
-          <strong key={i} title={part ? undefined : zh ? '暫無資料' : 'Unavailable'}>{formatReading(part,table.digits)}</strong>)}</td>
+          <strong key={i} title={part ? undefined : monitoringText(zh, 'valueTables.unavailable')}>{formatReading(part,table.digits)}</strong>)}</td>
       )}</tr>)}</tbody>
     </table>
   </div>;
@@ -27,7 +28,7 @@ export function ValueTables({ tables, name, zh, tools }: {
       </button>
       <Values table={table} zh={zh}/>
     </section>)}
-    {large && createPortal(<OrderDialog wide tools={tools} title={name + (zh ? ' · 數值表格' : ' · Readings')} close={() => open(false)}>
+    {large && createPortal(<OrderDialog wide tools={tools} title={name + (monitoringText(zh, 'valueTables.readings'))} close={() => open(false)}>
       <div className={css.full}>{tables.map((table,i) => <section key={i}>
         <h3>{table.title}</h3><Values table={table} zh={zh}/>
       </section>)}</div>

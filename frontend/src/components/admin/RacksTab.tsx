@@ -1,3 +1,4 @@
+import { adminText } from '../../i18n/admin';
 import { useLanguage } from '../../context/LanguageContext';
 import { CloseIcon, EditIcon } from '../Icons';
 import styles from '../AdminEditor.module.css';
@@ -19,7 +20,7 @@ export function capacity(rack: { heightU: number; devices?: { uPosition: number;
 function RackCapacity({ rack, zh }: { rack: Parameters<typeof capacity>[0]; zh: boolean }) {
   const { free, largest } = capacity(rack);
   return <div className={styles.listItemMeta}>
-    {zh ? '可用 ' : 'Free '}{free}/{rack.heightU}U · {zh ? '最大連續 ' : 'Largest block '}{largest}U
+    {adminText(zh, 'racksTab.free')}{free}/{rack.heightU}U · {adminText(zh, 'racksTab.largestBlock')}{largest}U
   </div>;
 }
 
@@ -43,9 +44,9 @@ export function RacksLeft({
   return (
     <div>
       <div className={styles.listHeaderRow}>
-        <div className={styles.sectionTitle} style={{ margin: 0 }}>{language === 'zh' ? '現有機櫃列表' : 'Existing Racks'}</div>
+        <div className={styles.sectionTitle} style={{ margin: 0 }}>{adminText(language, 'racksTab.existingRacks')}</div>
         <button type="button" className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={onNew}>
-          + {language === 'zh' ? '新增' : 'New'}
+          + {adminText(language, 'devicesLeft.new')}
         </button>
       </div>
       {allRacks.map((rack: any) => (
@@ -58,21 +59,21 @@ export function RacksLeft({
             background: editingRackId === rack.id ? 'rgba(0, 240, 255, 0.08)' : undefined
           }}
           onClick={() => onSelectRack(rack)}
-          title={language === 'zh' ? '點擊編輯此機櫃' : 'Click to edit this rack'}
+          title={adminText(language, 'racksTab.clickToEditThisRack')}
         >
           <div>
             <div className={styles.listItemName}>
               {rack.name}
             </div>
-            <div className={styles.listItemMeta}>{rack.roomName} · {(rack.devices || []).length} {language === 'zh' ? '設備' : 'devices'}</div>
+            <div className={styles.listItemMeta}>{rack.roomName} · {(rack.devices || []).length} {adminText(language, 'racksTab.devices')}</div>
             <RackCapacity rack={rack} zh={language === 'zh'} />
           </div>
           <div className={styles.listActions} style={{ display: 'flex', gap: '4px' }}>
-            <button type="button" className={styles.btnSmall} title={language === 'zh' ? '編輯' : 'Edit'}
+            <button type="button" className={styles.btnSmall} title={adminText(language, 'devicesLeft.edit')}
               onClick={e => { e.stopPropagation(); onSelectRack(rack); }}>
               <EditIcon size={14} />
             </button>
-            <button type="button" title={language === 'zh' ? '刪除' : 'Delete'}
+            <button type="button" title={adminText(language, 'devicesLeft.delete')}
               className={`${styles.btnSmall} ${styles.btnDanger}`}
               onClick={(e) => { e.stopPropagation(); onDeleteRack(rack.id); }}
             >
@@ -107,52 +108,52 @@ export function RacksRight({
   return (
     <div>
       <div id="rackFormAnchor" className={styles.sectionTitle}>
-        {editingRackId ? (language === 'zh' ? '編輯機櫃設定' : 'Edit Rack Settings') : t('createRack')}
+        {editingRackId ? (adminText(language, 'racksTab.editRackSettings')) : t('createRack')}
       </div>
       <div className={styles.formGroup}>
         <div className={styles.formHelpText}>
-          <strong>{language === 'zh' ? '所屬機房' : 'Target Room'}</strong>: {language === 'zh' ? '此機櫃應放置在哪個機房中。' : 'Which room should house this rack.'}
+          <strong>{adminText(language, 'racksTab.targetRoom')}</strong>: {adminText(language, 'racksTab.whichRoomShouldHouseThisRack')}
         </div>
         <select className={styles.formSelect} value={rackForm.roomId} onChange={e => setRackForm({ ...rackForm, roomId: e.target.value })}>
-          <option value="">{language === 'zh' ? '選擇所屬機房' : 'Select Room'}</option>
+          <option value="">{adminText(language, 'racksTab.selectRoom')}</option>
           {rooms.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
 
         <div className={styles.formHelpText}>
-          <strong>{t('rackName')}</strong>: {language === 'zh' ? '機櫃結構的標籤。' : 'Label of the rack structure.'}
+          <strong>{t('rackName')}</strong>: {adminText(language, 'racksTab.labelOfTheRackStructure')}
         </div>
-        <input className={styles.formInput} placeholder={language === 'zh' ? '機櫃名稱 (例如: 範例櫃 1)' : 'Rack Name (e.g. Sample Bay 1)'} value={rackForm.name} onChange={e => setRackForm({ ...rackForm, name: e.target.value })} />
+        <input className={styles.formInput} placeholder={adminText(language, 'racksTab.rackNameEGSampleBay1')} value={rackForm.name} onChange={e => setRackForm({ ...rackForm, name: e.target.value })} />
 
         <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? 'X 座標 (從機房左側起算米數)' : 'X Grid offset (meters from left)'}</div>
-            <input className={styles.formInput} placeholder="X Coordinate" type="number" step="0.1" value={rackForm.x} onChange={e => setRackForm({ ...rackForm, x: e.target.value })} />
+            <div className={styles.formHelpText}>{adminText(language, 'racksTab.xGridOffsetMetersFromLeft')}</div>
+            <input className={styles.formInput} placeholder={adminText(language, 'racksTab.x')} type="number" step="0.1" value={rackForm.x} onChange={e => setRackForm({ ...rackForm, x: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? 'Y 座標 (從機房下方起算米數)' : 'Y Grid offset (meters from bottom)'}</div>
-            <input className={styles.formInput} placeholder="Y Coordinate" type="number" step="0.1" value={rackForm.y} onChange={e => setRackForm({ ...rackForm, y: e.target.value })} />
+            <div className={styles.formHelpText}>{adminText(language, 'racksTab.yGridOffsetMetersFromBottom')}</div>
+            <input className={styles.formInput} placeholder={adminText(language, 'racksTab.y')} type="number" step="0.1" value={rackForm.y} onChange={e => setRackForm({ ...rackForm, y: e.target.value })} />
           </div>
         </div>
 
         <div className={styles.formRow} style={{ marginTop: '8px' }}>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '機櫃總容量 (U 單位)' : 'Rack height capacity (U units)'}</div>
-            <input className={styles.formInput} placeholder="Rack Height" type="number" value={rackForm.heightU} onChange={e => setRackForm({ ...rackForm, heightU: e.target.value })} />
+            <div className={styles.formHelpText}>{adminText(language, 'racksTab.rackHeightCapacityUUnits')}</div>
+            <input className={styles.formInput} placeholder={adminText(language, 'racksTab.height')} type="number" value={rackForm.heightU} onChange={e => setRackForm({ ...rackForm, heightU: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <div className={styles.formHelpText}>{language === 'zh' ? '機櫃面向旋轉角度' : 'Orientation angle'}</div>
+            <div className={styles.formHelpText}>{adminText(language, 'racksTab.orientationAngle')}</div>
             <select className={styles.formSelect} value={rackForm.rotation} onChange={e => setRackForm({ ...rackForm, rotation: e.target.value })}>
-              <option value="0">{language === 'zh' ? '0° (面向前)' : '0° (Face front)'}</option>
-              <option value="90">{language === 'zh' ? '90° (面向右)' : '90° (Face right)'}</option>
-              <option value="180">{language === 'zh' ? '180° (面向後)' : '180° (Face back)'}</option>
-              <option value="270">{language === 'zh' ? '270° (面向左)' : '270° (Face left)'}</option>
+              <option value="0">{adminText(language, 'racksTab.0FaceFront')}</option>
+              <option value="90">{adminText(language, 'racksTab.90FaceRight')}</option>
+              <option value="180">{adminText(language, 'racksTab.180FaceBack')}</option>
+              <option value="270">{adminText(language, 'racksTab.270FaceLeft')}</option>
             </select>
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
           <button className={`${styles.btnSmall} ${styles.btnPrimary}`} onClick={onCreateRack} style={{ flex: 1 }}>
-            {editingRackId ? (language === 'zh' ? '儲存變更' : 'Save Changes') : `+ ${t('createRack')}`}
+            {editingRackId ? (adminText(language, 'racksTab.saveChanges')) : `+ ${t('createRack')}`}
           </button>
           {editingRackId && (
             <button
@@ -161,7 +162,7 @@ export function RacksRight({
               onClick={() => onResetRackForm()}
               type="button"
             >
-              {language === 'zh' ? '改為新增' : 'Switch to New'}
+              {adminText(language, 'modelsTab.switchToNew')}
             </button>
           )}
         </div>

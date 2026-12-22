@@ -1,3 +1,4 @@
+import { monitoringText } from '../../i18n/monitoring';
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceData } from '../Device3D';
 import { parsePinnedMetricKeys, MAX_KEY_LEN, MAX_PINNED_KEYS } from '../../utils/pinnedMetrics';
@@ -106,9 +107,9 @@ export function useMetricPins(device: DeviceData | null, disabled: boolean, refr
   }
 
   const messages = {
-    limit: zh ? '最多釘選 40 項，每個鍵值上限 256 字元。' : 'Up to 40 pins with keys of 256 characters or fewer.',
-    save: zh ? '無法確認釘選變更，請確認後重試。' : 'Pin changes not confirmed. Check the current pins and retry.',
-    refresh: zh ? '無法重新讀取釘選，請重新整理。' : 'Could not refresh pins. Please reload.',
+    limit: monitoringText(zh, 'useMetricPins.upTo40PinsWithKeysOf'),
+    save: monitoringText(zh, 'useMetricPins.pinChangesNotConfirmedCheckTheCurrent'),
+    refresh: monitoringText(zh, 'useMetricPins.couldNotRefreshPinsPleaseReload'),
   };
   return {
     pinnedKeys, vmPinnedKeys,

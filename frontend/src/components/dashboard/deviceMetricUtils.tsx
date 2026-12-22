@@ -1,3 +1,4 @@
+import type { CommonTranslator } from '../../context/LanguageContext';
 import type { ReactElement } from 'react';
 import styles from '../DashboardView.module.css';
 import type { DeviceData } from '../Device3D';
@@ -106,7 +107,7 @@ export function formatMetricDisplay(value: unknown, units?: string | null): stri
 
 export function renderUpsMetrics(
   selectedDevice: DeviceData,
-  t: (key: string) => string
+  t: CommonTranslator
 ): ReactElement | null {
   if (
     selectedDevice.assetModel?.type !== 'UPS'

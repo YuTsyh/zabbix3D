@@ -1,3 +1,4 @@
+import { cablingText } from '../i18n/cabling';
 import { ActiveAlerts } from './dashboard/viewLinks';
 import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildGraph, impact, sharedPeers, type Edge } from '../lib/connectionGraph';
@@ -35,9 +36,9 @@ function Pagination({ page, pages, go, t }: { page: number; pages: number; go: (
   };
   if (pages <= 1) return null;
   return <div className={css.pager}>
-    <button type="button" disabled={page === 0} onClick={() => navigate(page - 1)}>{t('上一頁','Previous')}</button>
-    <output ref={counter} tabIndex={-1}>{t('第','Page')} {page + 1} / {pages}</output>
-    <button type="button" disabled={page === pages - 1} onClick={() => navigate(page + 1)}>{t('下一頁','Next')}</button>
+    <button type="button" disabled={page === 0} onClick={() => navigate(page - 1)}>{t(...cablingText.tuple('connectionMap.previous'))}</button>
+    <output ref={counter} tabIndex={-1}>{t(...cablingText.tuple('connectionMap.page'))} {page + 1} / {pages}</output>
+    <button type="button" disabled={page === pages - 1} onClick={() => navigate(page + 1)}>{t(...cablingText.tuple('connectionMap.next'))}</button>
   </div>;
 }
 
@@ -89,29 +90,29 @@ function MapImpact({ result, common, t, name, frame, group, visit, title }: {
   const list = (items: string[], key: string) => <PageItems items={items} itemKey={id => id} t={t} {...bind(key)}
     render={id => button(id, JSON.stringify([key, id]))} />;
   return <section className={css.result} data-tour="impact-results" aria-labelledby={heading}>
-    <h4 id={heading}>{t('假設此設備離線','If this device goes offline')} · {title}</h4>
-    <p>{t('依全部已登錄線路推算，未驗證實際備援、路由或服務狀態。','Based on all recorded cables. Redundancy, routing and service availability are unverified.')}</p>
+    <h4 id={heading}>{t(...cablingText.tuple('connectionMap.ifThisDeviceGoesOffline'))} · {title}</h4>
+    <p>{t(...cablingText.tuple('connectionMap.basedOnAllRecordedCablesRedundancyRouting'))}</p>
 
-    <Disclosure title={<>{t('失去所有已知電源路徑','No remaining recorded supply')} · {result.lost.length}</>}
-      {...bind('lost')}>{result.lost.length ? list(result.lost, 'lost') : <p>{t('沒有設備','No devices')}</p>}</Disclosure>
-    <Disclosure title={<>{t('另有供電路徑','Alternate supply path')} · {result.alternate.length}</>}
-      {...bind('alternate')}>{result.alternate.length ? list(result.alternate, 'alternate') : <p>{t('沒有設備','No devices')}</p>}</Disclosure>
-    <Disclosure title={<>{t('移除此節點後的網路分區','Remaining network components')} · {result.segments.length}</>}
+    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.noRemainingRecordedSupply'))} · {result.lost.length}</>}
+      {...bind('lost')}>{result.lost.length ? list(result.lost, 'lost') : <p>{t(...cablingText.tuple('connectionMap.noDevices'))}</p>}</Disclosure>
+    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.alternateSupplyPath'))} · {result.alternate.length}</>}
+      {...bind('alternate')}>{result.alternate.length ? list(result.alternate, 'alternate') : <p>{t(...cablingText.tuple('connectionMap.noDevices'))}</p>}</Disclosure>
+    <Disclosure title={<>{t(...cablingText.tuple('connectionMap.remainingNetworkComponents'))} · {result.segments.length}</>}
       {...bind('segments')}>
       {result.segments.length ? <PageItems items={result.segments} itemKey={componentKey} t={t} {...bind('segments')}
         render={(items, i) => {
           const key = 'segment:' + componentKey(items);
           return <Disclosure {...bind(key)}
-            title={<>{t('分區','Group')} {i + 1} · {items.length} {t('台設備','devices')}</>}>
+            title={<>{t(...cablingText.tuple('connectionMap.group'))} {i + 1} · {items.length} {t(...cablingText.tuple('connectionMap.devices'))}</>}>
             {list(items, key)}
           </Disclosure>;
-        }} /> : <p>{t('沒有網路分區','No network components')}</p>}
+        }} /> : <p>{t(...cablingText.tuple('connectionMap.noNetworkComponents'))}</p>}
     </Disclosure>
-    {!!common.length && <Disclosure title={<>{t('告警設備的共同連接點，需再查證','Peers shared by alerting devices · verify first')} · {common.length}</>}
+    {!!common.length && <Disclosure title={<>{t(...cablingText.tuple('connectionMap.peersSharedByAlertingDevicesVerifyFirst'))} · {common.length}</>}
       {...bind('shared')}>
       <PageItems items={common} itemKey={sharedKey} t={t} {...bind('shared')}
         render={g => <Disclosure {...bind('shared:' + sharedKey(g))}
-          title={<>{g.kind === 'feed' ? t('供電','Supply') : t('網路','Network')} · {name(g.id)} · {g.devices.size}</>}>
+          title={<>{g.kind === 'feed' ? t(...cablingText.tuple('connectionMap.supply')) : t(...cablingText.tuple('connectionMap.network'))} · {name(g.id)} · {g.devices.size}</>}>
           {() => <>
             <div className={css.tools}>{button(g.id, JSON.stringify(['shared-root', g.kind, g.id]))}</div>
             {list([...g.devices], 'shared:' + sharedKey(g))}
@@ -164,7 +165,7 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
   const current = frame.id;
   const [list, setList] = useState(false);
   const t: Translate = (a,b) => zh ? a : b;
-  const name = useCallback((key: string) => index.get(key)?.name ?? (zh ? '未知設備' : 'Unknown device'), [index,zh]);
+  const name = useCallback((key: string) => index.get(key)?.name ?? (cablingText(zh, 'connectionMap.unknownDevice')), [index,zh]);
   const result = useMemo(() => frame.simulate ? impact(graph, current) : null, [graph, current, frame.simulate]);
   const inventory = useContext(ActiveAlerts)?.inventory;
   const common = useMemo(() => frame.simulate && inventory ? sharedPeers(graph,new Set(inventory
@@ -175,35 +176,35 @@ export default function ConnectionMap({ zh, id, index, cables, connectionIndex, 
   const visible = useMemo(() => frame.filter === 'all' ? known.length : known.reduce((count, edge) =>
     count + Number((edge.kind === 'network') === (frame.filter === 'network')), 0), [known, frame.filter]);
   const toolbar = useId();
-  return <OrderDialog wide title={t('2D 連接圖','2D connections')} close={close}>
+  return <OrderDialog wide title={t(...cablingText.tuple('connectionMap.2dConnections'))} close={close}>
     <div className={css.tools} data-tour="map-tools">
-      <button type="button" disabled={!canGoBack} onClick={back}>← {t('上一台','Back')}</button>
-      <div className={css.tools} role="group" aria-label={t('線路類型','Link type')}>
+      <button type="button" disabled={!canGoBack} onClick={back}>← {t(...cablingText.tuple('connectionMap.back'))}</button>
+      <div className={css.tools} role="group" aria-label={t(...cablingText.tuple('connectionMap.linkType'))}>
         {(['all','network','power'] as const).map((key,i) =>
           <button type="button" key={key} aria-pressed={frame.filter === key} onClick={() => update({ filter: key, view: undefined })}>
-            {(zh ? ['全部','網路','供電'] : ['All','Network','Power'])[i]}
+            {([cablingText(zh, 'connectionMap.all'), cablingText(zh, 'connectionMap.network'), cablingText(zh, 'connectionMap.power')])[i]}
           </button>)}
       </div>
       <button type="button" className={css.listMode} aria-pressed={list} onClick={() => setList(!list)}>
-        {t('清單顯示','List view')}
+        {t(...cablingText.tuple('connectionMap.listView'))}
       </button>
       <button type="button" data-tour="impact" aria-pressed={frame.simulate} onClick={() => update({ simulate: !frame.simulate })}>
-        {t('影響預覽','Impact preview')}
+        {t(...cablingText.tuple('connectionMap.impactPreview'))}
       </button>
     </div>
     <div className={css.content} ref={content}>
       <div className={css.caption}>
         <h3 ref={caption} tabIndex={-1} aria-describedby={toolbar} data-map-current>{name(current)}</h3>
-        <span id={toolbar} aria-live="polite">{t('直連 ','Direct ')}{visible} {t('條線路','links')}</span>
-        {locate && index.has(current) && <button type="button" onClick={() => { close(); locate(current); }}>{t('3D 定位','Locate in 3D')}</button>}
+        <span id={toolbar} aria-live="polite">{t(...cablingText.tuple('connectionMap.direct'))}{visible} {t(...cablingText.tuple('connectionMap.links'))}</span>
+        {locate && index.has(current) && <button type="button" onClick={() => { close(); locate(current); }}>{t(...cablingText.tuple('connectionMap.locateIn3d'))}</button>}
       </div>
       {result && <MapImpact result={result} common={common} t={t} name={name} frame={frame} visit={visit} title={name(current)}
         group={(key, state) => update({ groups: { ...frame.groups, [key]: state } })} />}
       <div className={css.legend}>
-        <span>→ {t('電源輸出至輸入', 'Power out to in')}</span>
-        <span>↔ {t('網路互連，非流量方向', 'Network link, not traffic direction')}</span>
+        <span>→ {t(...cablingText.tuple('connectionMap.powerOutToIn'))}</span>
+        <span>↔ {t(...cablingText.tuple('connectionMap.networkLinkNotTrafficDirection'))}</span>
       </div>
-      {unknown > 0 && <p role="status">{t('埠類型不明，未繪製', 'Unclassified ports, links omitted')} · {unknown}</p>}
+      {unknown > 0 && <p role="status">{t(...cablingText.tuple('connectionMap.unclassifiedPortsLinksOmitted'))} · {unknown}</p>}
       <WireMap key={JSON.stringify([current, frame.filter])} graph={graph} current={current}
         t={t} name={name} filter={frame.filter} view={frame.view} change={view => update({view})}
         visit={visit} list={list} inventory={inventory} />
