@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { writePreference } from '../lib/preferences';
 import { i18n, locale, prepareLanguage } from '../i18n/runtime';
 import { preferredLanguage, ready, resolveLanguage, type Language } from '../i18n/packs';
-import { commonText } from '../i18n/common';
+import { appTitle, commonText } from '../i18n/common';
 
 export type CommonTranslator = (key: Parameters<typeof commonText>[1]) => string;
 
@@ -26,6 +26,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const { i18n: engine } = useTranslation('common', { i18n, lng: locale(language) });
   useLayoutEffect(() => {
     document.documentElement.lang = language === 'zh' ? 'zh-Hant' : locale(language);
+    document.title = appTitle(language);
     if (engine.language !== locale(language)) void engine.changeLanguage(locale(language));
   }, [engine, language]);
 

@@ -33,7 +33,7 @@ it('shows the active flag and keeps the two-language shortcut', () => {
 });
 
 it('opens on the active language, supports arrows, selection and dismissal without changes', () => {
-  render(<LanguageProvider><LanguageSwitcher header /></LanguageProvider>);
+  render(<LanguageProvider><LanguageSwitcher /></LanguageProvider>);
   const trigger = screen.getByRole('button', { name: /繁體中文/ });
   fireEvent.click(trigger);
   const active = screen.getByRole('menuitemradio', { checked: true });

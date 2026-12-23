@@ -189,6 +189,75 @@ test.each([true,false])('no matches: Enter submits once only if enabled (%s)', a
   }finally{vi.unstubAllGlobals();}
 });
 
+test('navigation preserves room chat, while explicit scope changes isolate model context', async () => {
+  const sent: Record<string,string>[]=[];
+  const fetcher=vi.fn(async(path:string,init?:RequestInit)=>{
+    if(path==='/api/assistant')return Response.json({enabled:true,revision:'rev',model:'local'});
+    if(init?.method==='DELETE')return Response.json({});
+    const body=JSON.parse(String(init?.body));
+    sent.push(body);
+    return Response.json({conversation:'thread'+sent.length,observed:'2026-01-01T10:00:00Z',
+      ...(body.deviceId ? {answer:'',kind:'noCritical',devices:[],total:0} :
+        {answer:'Alert '+sent.length+' [D1]',devices:[{id:'a',ref:'D1'}],total:2})});
+  });
+  vi.stubGlobal('fetch',fetcher);
+  const locate=vi.fn();
+  const view=(id:string,query='',room='lab')=><LanguageProvider><DashboardToolbar language="en" t={key=>key}
+    rooms={[{id:room,name:'Lab',width:5,depth:4}]} selectedRoomId={room}
+    onSelectRoom={vi.fn()} showDeviceLabels onToggleLabels={vi.fn()} canSync={false}
+    syncComplete={false} syncingZabbix={false} onSyncZabbix={vi.fn()}
+    searchQuery={query} onSearchChange={vi.fn()} filteredDevices={[]}
+    onSelectDeviceFromList={locate} getStatusColor={()=>'white'}
+    assistant={{admin:false,device:{id,name:'Server '+id},deviceName:d=>'Server '+d}}
+    overview={{ok:1,warning:0,critical:1,unknown:0}}/></LanguageProvider>;
+  const ask=()=>fireEvent.click(screen.getByRole('button',{name:'Ask AI'}));
+  const searchEnter=()=>{
+    const field=screen.getByRole('combobox',{name:'searchPlaceholder'});
+    fireEvent.focus(field);
+    fireEvent.keyDown(field,{key:'Enter'});
+  };
+  const scope=()=>screen.getByRole('combobox',{name:'Scope'});
+  try {
+    const {rerender}=render(view('b','說明現有嚴重警告'));
+    searchEnter();
+    fireEvent.click(await screen.findByRole('button',{name:/Server a · D1/}));
+    expect(locate).toHaveBeenCalledWith({id:'a'});
+    expect(sent[0]).not.toHaveProperty('deviceId');
+    rerender(view('a'));
+    ask();
+    expect(await screen.findByText(/Alert 1/)).toBeVisible();
+    expect(sent).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole('textbox',{name:'Question'}),{key:'Escape'});
+    rerender(view('a','Why?'));
+    searchEnter();
+    await screen.findByText(/Alert 2/);
+    expect(sent[1]).toMatchObject({conversation:'thread1',question:'Why?'});
+    expect(screen.getByText(/Alert 1/)).toBeVisible();
+    fireEvent.change(scope(),{target:{value:'a'}});
+    const text=screen.getByRole('textbox',{name:'Question'});
+    fireEvent.change(text,{target:{value:'Critical alerts'}});
+    fireEvent.keyDown(text,{key:'Enter'});
+    await screen.findByText(/No unsuppressed/);
+    expect(sent[2].deviceId).toBe('a');
+    expect(sent[2]).not.toHaveProperty('conversation');
+    expect(screen.getByRole('log')).toHaveTextContent('Device · Server a');
+    expect(screen.getByText(/Alert 1/)).toBeVisible();
+    rerender(view('b'));
+    expect(scope()).toHaveValue('a');
+    fireEvent.click(screen.getByRole('button',{name:'New chat'}));
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(scope()).toHaveValue('');
+    fireEvent.keyDown(text,{key:'Escape'});
+    rerender(view('a','Next'));
+    searchEnter();
+    await screen.findByText(/Alert 4/);
+    rerender(view('a','','other-room'));
+    ask();
+    await screen.findByRole('textbox',{name:'Question'});
+    expect(screen.queryByText(/Alert 4/)).toBeNull();
+  }finally{vi.unstubAllGlobals();}
+});
+
 test('critical alert evidence resolves plain and emphasized refs without linking unknown devices', async () => {
   const {default:AssistantPanel}=await import('./AssistantPanel');
   const camera=vi.fn(), locate=vi.fn();

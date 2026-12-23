@@ -27,7 +27,6 @@
   "dashboardView.couldNotRefreshCables": "Could not refresh cables",
   "dashboardView.couldNotRefreshRoomsCheckYourConnection": "Could not refresh rooms. Check your connection.",
   "dashboardView.createARoomOrImportHostsIn": "Create a room or import hosts in Admin → Zabbix to start the tour.",
-  "dashboardView.datacenter3dMonitor": "Datacenter 3D Monitor",
   "dashboardView.demo": "Demo",
   "dashboardView.demo2": "Demo",
   "dashboardView.demoDataReadOnly": "Demo data · Read only",

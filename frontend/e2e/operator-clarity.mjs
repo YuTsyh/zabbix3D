@@ -95,6 +95,15 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
   const errors = [];
+  async function checkCorner(page) {
+    const button = page.locator('button[data-language]');
+    await expect(button).toBeVisible();
+    const { width, height } = page.viewportSize();
+    const box = await button.boundingBox();
+    assert(box && box.x >= 0 && box.y >= 0 && Math.abs(width - box.x - box.width) <= 16
+      && Math.abs(height - box.y - box.height) <= 16, 'Language control must stay in the bottom-right corner');
+    await button.click({ trial: true });
+  }
   async function session(user, mobile = false) {
     const width = mobile ? 390 : 1440;
     const context = await browser.newContext({ baseURL, viewport: { width, height: mobile ? 844 : 950 },
@@ -116,6 +125,9 @@ try {
     assert.equal((await unauthenticated).status(), 401);
     await expect(page.locator('#username')).toBeVisible();
     await chooseLanguage(page, 'zh');
+    await checkCorner(page);
+    await expect(page).toHaveTitle('機房監控');
+    await expect(page.getByRole('heading', { name: '機房監控', exact: true })).toBeVisible();
     const publicModules = await page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
     assert(!publicModules.some(name => /\/(UserGuide|Accounts)-.*\.js$/.test(name)), 'No authenticated panel warmup on the sign-in page');
     await page.locator('#username').fill(user.username);
@@ -124,6 +136,7 @@ try {
     await expect(page.locator('[data-tour=practice-exit]')).toBeVisible();
     await page.locator('[data-tour=practice-exit]').click();
     await expect(mobile ? page.locator('[data-sheet-handle]') : page.getByText('維運總覽', { exact: true })).toBeVisible();
+    await checkCorner(page);
     return { page, context };
   }
   async function verifyLanguages(page) {
@@ -136,12 +149,15 @@ try {
     const position = () => tour('header-lang').evaluate(el => el.getBoundingClientRect().x);
     const x = await position();
     await choose('en');
+    await expect(page).toHaveTitle('DC Monitor');
+    await expect(page.getByRole('heading', { name: 'DC Monitor', exact: true })).toBeVisible();
     assert.equal(await position(), x, 'Changing the title must not move the language control');
     await expect(page.locator('html')).toHaveAttribute('lang','en');
     await tour('admin-toggle').click();
     await expect(tour('admin-tab-rooms')).toContainText('Rooms');
     await tour('admin-tab-rooms').click();
     await expect(tour('admin-rooms-list')).toBeVisible();
+    await checkCorner(page);
     await choose('zh');
     await expect(tour('admin-tab-rooms')).toContainText('機房');
     await choose('en');

@@ -30,27 +30,12 @@ function Flag({ pack }: { pack: Pack }) {
   return <span aria-hidden="true" data-flag={code ?? pack.id}>{text}</span>;
 }
 
-// Keep the list beside the flag unless neither side fits (narrow screens).
-function positionList(button: HTMLElement, list: HTMLElement) {
-  const box = button.getBoundingClientRect();
-  const gap = 4, edge = 8;
-  const width = list.offsetWidth;
-  const right = box.right + gap + width <= window.innerWidth - edge;
-  const left = !right && box.left - gap - width >= edge;
-  const x = right ? box.right + gap : left ? box.left - gap - width
-    : Math.max(edge, Math.min(box.left, window.innerWidth - edge - width));
-  const start = right || left ? box.top : box.bottom + gap;
-  const y = Math.max(edge, Math.min(start, window.innerHeight - edge - list.offsetHeight));
-  list.style.left = (x - box.left) + 'px';
-  list.style.top = (y - box.top) + 'px';
-  list.dataset.side = left ? 'left' : 'right';
-}
-
-export default function LanguageSwitcher({ className = '', header = false }: { className?: string; header?: boolean }) {
+export default function LanguageSwitcher() {
   const { language, setLanguage, t, loadingLanguage, languageError } = useLanguage();
   const current = packs.find(pack => pack.id === language)!;
   const multiple = packs.length > 2;
   const [open, setOpen] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -58,20 +43,14 @@ export default function LanguageSwitcher({ className = '', header = false }: { c
   useLayoutEffect(() => {
     if (!open || !trigger.current || !menu.current) return;
     const button = trigger.current, list = menu.current;
-    const position = () => positionList(button, list);
     const outside = (event: PointerEvent) => {
       if (!button.parentElement?.contains(event.target as Node)) setOpen(false);
     };
-    position();
     const selected = list.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     selected?.focus({ preventScroll: true });
     if (selected) list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
-    window.addEventListener('resize', position);
     document.addEventListener('pointerdown', outside, true);
-    return () => {
-      window.removeEventListener('resize', position);
-      document.removeEventListener('pointerdown', outside, true);
-    };
+    return () => document.removeEventListener('pointerdown', outside, true);
   }, [open]);
 
   const close = () => {
@@ -80,6 +59,7 @@ export default function LanguageSwitcher({ className = '', header = false }: { c
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!multiple) return;
+    setKeyboard(true);
     const { key } = event;
     if (!open && !['ArrowDown', 'ArrowUp'].includes(key)) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'].includes(key)) return;
@@ -94,9 +74,10 @@ export default function LanguageSwitcher({ className = '', header = false }: { c
     items[next].focus();
   };
 
-  return <div className={css.anchor + ' ' + className} onKeyDown={onKeyDown}
+  return <div className={css.anchor} onKeyDown={onKeyDown} data-keyboard={keyboard}
+    onPointerDown={() => { if (multiple) setKeyboard(false); }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <button type="button" className={css.picker} ref={trigger} data-tour={header ? 'header-lang' : undefined}
+    <button type="button" className={css.picker} ref={trigger} data-tour="header-lang"
       data-language={language} aria-label={t('language.choose') + ' · ' + current.name} aria-busy={loadingLanguage}
       aria-description={multiple ? undefined : t('loginView.switchLanguage')}
       aria-haspopup={multiple ? 'menu' : undefined} aria-expanded={multiple ? open : undefined}

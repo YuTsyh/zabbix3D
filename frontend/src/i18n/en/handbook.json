@@ -90,7 +90,8 @@
       "Search all rooms by device, model, rack, U position, host or alert. Separate keywords with spaces.",
       "Press / to focus search. Use Tab or the arrow keys to select equipment, Enter to locate and Escape to clear.",
       "With no matches and the Enter / Ask AI hint visible, Enter submits the question. Relevant readings are selected by topic. For complex questions, the model can check alerts and then request relevant device readings. Only the final answer and sources appear. Never enter secrets.",
-      "Select AI or press Alt+Enter to draft a question in place. Tab fills the suggested question, Enter sends, Shift+Enter adds a line and Escape returns to search. Changing scope starts a new conversation. “Explain current critical alerts” shows the original S4–S5 alert titles, source hosts, start times and acknowledgement status. “Last five events” directly queries Zabbix, including resolved events. Select a device to locate it.",
+      "Select AI or press Alt+Enter to draft a question. Tab fills the suggestion, Enter sends, Shift+Enter adds a line and Escape returns to search. Questions cover the current room by default. Name a device in the question or select a single device in Scope. “Explain current critical alerts” shows S4–S5 titles, hosts, start times and acknowledgement. “Last five events” queries Zabbix directly, including resolved events.",
+      "Select a device in a reply to locate it. Reopen AI to see the last 20 exchanges. Switching scope keeps previous replies on screen and starts fresh model context. Starting a new chat, switching rooms, reloading or signing out clears this history.",
       "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
       "In AI settings, admins can enter an API URL and optional key. Use Find models to search the list or type a model ID. Test with a short fixed prompt before enabling and saving. Advanced settings control length, timeout, temperature and previous turns."
     ]
@@ -116,9 +117,9 @@
   },
   "lang": {
     "title": "Language",
-    "control": "Flag to the left of the title",
+    "control": "Flag in the bottom-right corner",
     "points": [
-      "The flag at the top right of the sign-in card or beside the dashboard title shows the current language. On mobile, open Rooms and tools first.",
+      "The flag in the bottom-right corner shows the current language on the sign-in screen and dashboard, including on mobile.",
       "With two languages, tap the flag to switch. With three or more, tap it to open the list. A check marks the current language. Use the arrow keys to move, Enter to select or Esc to cancel.",
       "Preference is stored locally."
     ]

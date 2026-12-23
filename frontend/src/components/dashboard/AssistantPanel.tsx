@@ -14,7 +14,8 @@ export type AssistantContext = {
   hasRack?: (id:string)=>boolean;
   camera?: (angle: CameraAngle, id?: string) => void;
 };
-type Props = AssistantContext & { autoSend?:boolean; visible?:boolean; room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
+type Props = AssistantContext & { requestId?:number; autoSend?:boolean; visible?:boolean; room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
+type Turn = Result & { scope: 'room'|'device'; scopeName: string };
 
 // Normalize common model citation styles. Only the local reference map can
 // turn a token into a link, including for camera controls.
@@ -104,7 +105,7 @@ function useQuestionHint(active:boolean) {
   return {key:suggestions[index], fading};
 }
 
-function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Result; t: Translate; reuse: (question:string)=>void }) {
+function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Turn; t: Translate; reuse: (question:string)=>void }) {
   const sources = new Map(result.devices.map(d => [d.ref, d.id]));
   const [expanded, setExpanded] = useState(false);
   const link = (ref: string, key: string | number) => {
@@ -120,7 +121,9 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
     return [values || label,highest].filter(Boolean).join(' / ');
   };
   const kind=result.kind;
-  const prompt=<div className={css.user}>{result.question}</div>;
+  const prompt=<div className={css.user}><span>{result.question}</span>
+    <small>{t(result.scope)} · {result.scopeName}</small>
+  </div>;
   if(kind && kind!=='limited' && kind!=='events') return <article>
     {prompt}<div className={css.answer}>{t(('reply.'+kind) as AssistantKey)}</div>
     {kind==='test' && <small>{t('noInventory')}</small>}
@@ -162,31 +165,38 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
   </article>;
 }
 
-export default function AssistantPanel({autoSend=false,visible=true,admin, device, deviceName, locate, camera, hasRack, room, lang, initial, close}: Props) {
+export default function AssistantPanel({requestId,autoSend=false,visible=true,admin, device, deviceName, locate, camera, hasRack, room, lang, initial, close}: Props) {
   const t: Translate = key => assistantText(lang,key);
   const auto = useRef(autoSend);
+  const lastRequest = useRef(requestId);
   const [config, setConfig] = useState<Settings>();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
   const [draft, setDraft] = useState(() => initial.slice(0,1000));
-  const [deviceOnly, setDeviceOnly] = useState(!!device);
+  // A device is an explicit scope choice, independent of what the 3D camera follows.
+  const [target, setTarget] = useState<Target>();
   const [error, setError] = useState<AssistantKey>();
   const [waiting, setWaiting] = useState(false);
-  const [turns, setTurns] = useState<Result[]>([]);
+  const [turns, setTurns] = useState<Turn[]>([]);
   const hint = useQuestionHint(visible && !!config && !editing && !waiting && !draft && !turns.length);
   const example = !draft && !turns.length ? t(hint.key) : '';
   const conversation = useRef<string | undefined>(undefined);
   const pending = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
-  const reset = () => {
+  const endContext = () => {
     pending.current?.abort();
     pending.current = null;
     forget(conversation.current);
     conversation.current = undefined;
-    setError(undefined); setTurns([]); setWaiting(false); setSaved(false);
+    setError(undefined); setWaiting(false); setSaved(false);
+  };
+  const reset = () => {
+    endContext();
+    setTurns([]);
+    setTarget(undefined);
   };
   useEffect(() => {
     const controller = new AbortController();
@@ -212,19 +222,20 @@ export default function AssistantPanel({autoSend=false,visible=true,admin, devic
     if (area) area.scrollTop = waiting ? area.scrollHeight : (area.lastElementChild as HTMLElement | null)?.offsetTop ?? 0;
   }, [turns, waiting]);
 
-  const send = async () => {
-    const question = draft.trim();
+  const send = async (input=draft) => {
+    const question = input.trim();
     if (!config?.enabled || !room || !question || pending.current || editing) return;
     const controller = pending.current = new AbortController();
     setError(undefined); setWaiting(true); setSaved(false);
     try {
       const result = await requestJson<Result>(chatPath, { method:'POST', signal:controller.signal,
-        body: JSON.stringify({ question, roomId:room.id, deviceId:deviceOnly ? device?.id : undefined,
+        body: JSON.stringify({ question, roomId:room.id, deviceId:target?.id,
           language:locale(lang), revision:config.revision, conversation:conversation.current }) });
       if (controller.signal.aborted) return;
       conversation.current = result.conversation;
-      setTurns(list => [...list.slice(-19), { ...result, question }]);
-      setDraft('');
+      setTurns(list => [...list.slice(-19), { ...result, question,
+        scope:target ? 'device' : 'room', scopeName:(target ?? room).name }]);
+      setDraft(current=>current.trim()===question ? '' : current);
     } catch(e) {
       if (!controller.signal.aborted) setError(failure(e));
     } finally {
@@ -232,13 +243,21 @@ export default function AssistantPanel({autoSend=false,visible=true,admin, devic
     }
   };
 
+  // Receive another search without remounting the panel or replaying on reopen.
+  useEffect(()=>{
+    if (lastRequest.current===requestId) return;
+    lastRequest.current=requestId;
+    setDraft(initial.slice(0,1000));
+    auto.current=autoSend && !pending.current && !editing;
+  },[requestId,initial,autoSend,editing]);
+
   // Only the explicit Enter on a no-match search can schedule a single send.
   // Opening settings, retrying a failed load or re-enabling AI must never replay it.
   useEffect(()=>{
     if (!auto.current || (!config && !error && visible)) return;
     auto.current=false;
-    if (config?.enabled && visible && !error) void send();
-  }, [config, error, visible]);
+    if (config?.enabled && visible && !error) void send(initial);
+  }, [config, error, visible, requestId, initial]);
 
   useEffect(()=>{
     if(!saved)return;
@@ -307,10 +326,11 @@ export default function AssistantPanel({autoSend=false,visible=true,admin, devic
           <button type="button" className={css.dismiss} onClick={close} aria-label={t('close')}>×</button>
         </form>}
         <div className={css.scope}>
-          {room && <select aria-label={t('scope')} disabled={!device || waiting} value={deviceOnly && device ? 'device' : 'room'}
-            onChange={e=>{reset();setDeviceOnly(e.target.value==='device');}}>
-            <option value="room">{t('room')} · {room.name}</option>
-            {device && <option value="device">{t('device')} · {device.name}</option>}
+          {room && <select aria-label={t('scope')} disabled={(!device && !target) || waiting} value={target?.id ?? ''}
+            onChange={e=>{endContext();setTarget(e.target.value ? device : undefined);}}>
+            <option value="">{t('room')} · {room.name}</option>
+            {target && target.id!==device?.id && <option value={target.id}>{t('device')} · {target.name}</option>}
+            {device && <option value={device.id}>{t('device')} · {device.name}</option>}
           </select>}
           {config.enabled && <details className={css.policy}>
             <summary aria-label={t('service')}>{config.model}</summary>

@@ -87,7 +87,8 @@
 .history article { padding:14px 0; overflow-wrap:anywhere; }
 .history article + article { border-top:1px solid var(--stroke); }
 .user,.answer { white-space:pre-wrap; line-height:1.65; user-select:text; }
-.user { color:var(--text-secondary); font-size:.83rem; margin:0 0 8px; }
+.user { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; color:var(--text-secondary); font-size:.83rem; margin:0 0 8px; }
+.history .user small { font-size:.72rem; color:var(--text-muted); margin-left:auto; }
 .answer { font-size:.91rem; line-height:1.75; }
 .history .link { display:inline; overflow-wrap:anywhere; white-space:normal; padding:2px 5px;
   color:var(--accent); font-size:.84rem; background:var(--surface-selected); min-height:24px; }

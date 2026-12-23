@@ -843,6 +843,10 @@
 .dashboardContainer[data-sheet] [data-sheet-handle] {
   order: 0; height: var(--grip); box-sizing: border-box;
 }
+.dashboardContainer[data-sheet="peek"] [data-sheet-handle] { padding-right: 50px; }
+.dashboardContainer:is([data-sheet="half"],[data-sheet="full"]) .sidebarNormal {
+  padding-bottom: calc(52px + env(safe-area-inset-bottom));
+}
 .dashboardContainer[data-sheet] .sidebarNormal {
   flex: 0 0 max(46%, var(--lift)); box-sizing: border-box;
   transition: flex-basis var(--motion); backdrop-filter: none;
@@ -902,12 +906,7 @@
 }
 .dashboardHeader[data-inline=true] > div { flex:0 1 calc(50% - 44px); min-width:0; }
 .roomGroup { display:flex; align-items:center; gap:clamp(10px,1.1vw,22px); }
-.dashboardHeader .identity {
-  display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
-  align-items:center; column-gap:4px; min-width:0;
-}
-.identity > :first-child { grid-row:1 / span 2; grid-column:1; }
-.identity > .brandRow,.identity > .headerSubtitle { grid-column:2; }
+.dashboardHeader .identity { min-width:0; }
 .identity .headerSubtitle { display:flex; align-items:center; gap:6px; text-align:start; min-width:0; }
 .identity .headerSubtitle > span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .identity .headerSubtitle > button {
@@ -915,20 +914,14 @@
 }
 .identity .headerSubtitle > button::before { content:'·'; padding-inline-end:6px; }
 @media (max-width:760px) {
-  .dashboardHeader[data-inline=false] > .identity:first-child {
-    grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);
-    grid-template-rows:auto; column-gap:4px;
-  }
-  .identity > :first-child { grid-row:auto; }
-  .identity > .brandRow { padding-inline-end:34px; }
-  .identity > .headerSubtitle { grid-column:3; padding-inline-start:32px; justify-content:flex-end; }
+  .identity > .headerSubtitle { justify-content:flex-end; }
 }
 @media (min-width:761px) and (max-width:940px) {
   .roomGroup .identity .headerSubtitle > span { position:absolute; clip-path:inset(50%); width:1px; height:1px; }
   .roomGroup .identity .headerSubtitle > button { max-width:100%; }
   .roomGroup .identity .headerSubtitle > button::before { content:none; }
 }
-.roomGroup .identity { flex:0 1 clamp(152px,17vw,244px); max-width:38%; }
+.roomGroup .identity { flex:0 1 clamp(120px,12vw,176px); max-width:38%; }
 .panelPending {
   position:fixed; top:78px; left:50%; transform:translateX(-50%); z-index:1100;
   display:flex; align-items:center; gap:12px; padding:6px 8px 6px 14px;

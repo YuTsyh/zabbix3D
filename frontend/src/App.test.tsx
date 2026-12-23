@@ -9,7 +9,7 @@ const mockFetch = vi.fn();
 vi.mock('./components/DashboardView', () => ({
   default: ({ user }: { user: { username: string; role: string } }) => (
     <div>
-      <h1>機房 3D 監控</h1>
+      <h1>機房監控</h1>
       <button type="button">管理</button>
       <span data-testid="dash-user">{user.username}</span>
     </div>
@@ -31,7 +31,8 @@ describe('App Component', () => {
     mockFetch.mockResolvedValue({ ok: false, status: 401 });
     const first = render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /zabbix 3d twin/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '機房監控' })).toBeInTheDocument();
+    expect(document.title).toBe('機房監控');
     expect(screen.getByLabelText('帳號')).toBeRequired();
     expect(screen.getByLabelText('密碼')).toBeRequired();
     expect(screen.getByRole('button', { name: '登入' })).toBeInTheDocument();
@@ -40,6 +41,8 @@ describe('App Component', () => {
     fireEvent.click(picker);
     if (picker.hasAttribute('aria-haspopup')) fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
     expect(picker.querySelector('svg')).toHaveAttribute('data-flag', 'US');
+    expect(screen.getByRole('heading', { name: 'DC Monitor' })).toBeVisible();
+    expect(document.title).toBe('DC Monitor');
     expect(screen.getByLabelText('Username')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
@@ -97,7 +100,7 @@ describe('App Component', () => {
 
     // Wait for dashboard to render (default language is zh)
     const dashboardTitle = await screen.findByRole('heading', {
-      name: /機房 3D 監控|Datacenter 3D Monitor/i,
+      name: /機房監控|DC Monitor/i,
     });
     expect(dashboardTitle).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /管理|Admin|Exit admin|離開管理|結束管理/i })).toBeInTheDocument();

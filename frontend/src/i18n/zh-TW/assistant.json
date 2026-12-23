@@ -128,6 +128,6 @@
   "hours": " 小時",
   "minutes": " 分",
   "moreAlerts": "其他告警",
-  "reply.noCritical": "此範圍的監控快取中，沒有未抑制的嚴重告警（S4–S5）。",
+  "reply.noCritical": "最近一次同步未查到符合條件的嚴重告警（S4–S5，已排除抑制中的告警）。",
   "sourceHost": "來源主機"
 }

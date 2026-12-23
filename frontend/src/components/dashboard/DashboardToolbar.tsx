@@ -76,11 +76,11 @@ export default function DashboardToolbar({
   const field = useRef<HTMLInputElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
-  const [session, setSession] = useState<{id:number; initial:string; submit:boolean; roomId:string; deviceId?:string}>();
+  const [session, setSession] = useState<{id:number; initial:string; submit:boolean; roomId:string}>();
   const ask = (submit=false) => {
     if (!assistant || previewSearch) return;
     const initial=searchQuery.trim();
-    if (!session || initial) setSession({id:(session?.id ?? 0)+1, initial, submit, roomId:selectedRoomId, deviceId:assistant.device?.id});
+    if (!session || initial) setSession({id:(session?.id ?? 0)+1, initial, submit, roomId:selectedRoomId});
     setFocused(false);
     setActive(-1);
     setAsking(true);
@@ -113,7 +113,8 @@ export default function DashboardToolbar({
     return ()=>document.removeEventListener('pointerdown',outside,true);
   },[asking]);
   const hasAI=!!assistant && !previewSearch;
-  const sameScope=hasAI && session?.roomId===selectedRoomId && session?.deviceId===assistant?.device?.id;
+  // Following a citation changes the camera selection, not the room's conversation.
+  const sameScope=hasAI && session?.roomId===selectedRoomId;
   useEffect(()=>{
     if(!sameScope){setAsking(false);setSession(undefined);}
   },[sameScope]);
@@ -308,7 +309,7 @@ export default function DashboardToolbar({
         </>}
         {session && assistant && sameScope && <div hidden={!mode} data-tour="inline-ai">
           <Suspense fallback={<span role="status" className={styles.thinking}>{t('loading')}</span>}>
-            <AssistantPanel {...assistant} lang={language} key={session.id}
+            <AssistantPanel {...assistant} lang={language} key={session.roomId} requestId={session.id}
               room={rooms.find(room => room.id === selectedRoomId)} initial={session.initial}
               autoSend={session.submit} visible={mode} close={search}
               camera={assistant.camera && ((angle,id)=>{setAsking(false);assistant.camera?.(angle,id);})}

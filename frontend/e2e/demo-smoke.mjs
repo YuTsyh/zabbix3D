@@ -433,7 +433,7 @@ try {
   await expect(saveContract).toBeVisible();
   okay('contract reminder and contract detail');
   await chooseLanguage(page, 'en');
-  await expect(heading('Datacenter 3D Monitor')).toBeVisible();
+  await expect(heading('DC Monitor')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByText('Contract information')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -466,7 +466,7 @@ try {
   await page.goto(shareAfter);
   await page.reload();
   await expect(heading('Demo API-C')).toBeVisible();
-  await expect(heading('Datacenter 3D Monitor')).toBeVisible();
+  await expect(heading('DC Monitor')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   okay('English and light theme survive reload; 3D orbit changes the shareable camera without changing selection');

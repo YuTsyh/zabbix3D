@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import LoginView from './components/LoginView';
+import LanguageSwitcher from './components/LanguageSwitcher';
 import SystemLog from './components/SystemLog';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
@@ -47,6 +48,7 @@ function MainAppContent() {
           </Suspense>
         </DashboardBoundary>
       )}
+      <LanguageSwitcher />
     </div>
   );
 }

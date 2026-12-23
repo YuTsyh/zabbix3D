@@ -1,5 +1,4 @@
-import LanguageSwitcher from './LanguageSwitcher';
-import { commonText } from '../i18n/common';
+import { appTitle, commonText } from '../i18n/common';
 import { PendantLamp } from './PendantLamp';
 import { useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -50,11 +49,9 @@ export default function LoginView() {
         <div className={styles.cornerTopLeft} />
         <div className={styles.cornerBottomRight} />
 
-        <LanguageSwitcher className={styles.languageButton} />
-
         <div className={styles.loginHeader}>
           <h1 className={`glow-text-neon ${styles.loginTitle}`}>
-            {import.meta.env.VITE_APP_TITLE?.trim() || 'Zabbix 3D Twin'}
+            {appTitle(language)}
           </h1>
           <p className={styles.loginSubtitle}>
             {commonText(language, 'loginView.datacenterOperationsPortal')}

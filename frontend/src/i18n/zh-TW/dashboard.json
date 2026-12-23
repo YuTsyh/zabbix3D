@@ -27,7 +27,6 @@
   "dashboardView.couldNotRefreshCables": "無法更新接線資料",
   "dashboardView.couldNotRefreshRoomsCheckYourConnection": "無法更新機房資料，請檢查連線。",
   "dashboardView.createARoomOrImportHostsIn": "先建立機房，或到管理 → Zabbix 匯入主機。建立後會開啟操作教學。",
-  "dashboardView.datacenter3dMonitor": "機房 3D 監控",
   "dashboardView.demo": "示範資料",
   "dashboardView.demo2": "示範",
   "dashboardView.demoDataReadOnly": "示範資料 · 僅供瀏覽",

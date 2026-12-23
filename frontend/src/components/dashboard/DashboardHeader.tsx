@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Accounts, UserGuide, useHeaderWarmup } from './headerPanels';
-import LanguageSwitcher from '../LanguageSwitcher';
+import { appTitle } from '../../i18n/common';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { applyFontScale, readFontScale } from '../../lib/preferences';
@@ -30,10 +30,9 @@ export function DashboardHeader({ room, sync, username, isAdmin, showAdmin, hasS
   const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
   const [fontScale, setFontScale] = useState<1 | 2 | 3>(() => readFontScale());
   const brand = <div className={styles.identity}>
-          <LanguageSwitcher header />
           <div className={styles.brandRow}>
             <h2 className={`glow-text-neon ${styles.headerTitle}`}>
-              {import.meta.env.VITE_APP_TITLE?.trim() || (dashboardText(language, 'dashboardView.datacenter3dMonitor'))}
+              {appTitle(language)}
             </h2>
           </div>
           <span className={styles.headerSubtitle}>

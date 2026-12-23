@@ -128,6 +128,6 @@
   "hours": "h",
   "minutes": "m",
   "moreAlerts": "Other alerts",
-  "reply.noCritical": "No unsuppressed critical alerts (S4–S5) in the cached readings for this scope.",
+  "reply.noCritical": "No unsuppressed critical alerts (S4–S5) matched this query in the latest snapshot.",
   "sourceHost": "Host"
 }

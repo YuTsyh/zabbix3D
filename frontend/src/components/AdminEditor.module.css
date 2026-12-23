@@ -555,6 +555,11 @@
   .formInput, .formSelect { min-width: 0; max-width: 100%; }
 }
 
+.adminLayout .adminRightForm {
+  padding-bottom: calc(54px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: calc(54px + env(safe-area-inset-bottom));
+}
+
 .restoreDialog {
   margin: auto;
   width: min(30rem, 92vw);
