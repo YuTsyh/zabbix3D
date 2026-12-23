@@ -94,7 +94,7 @@
       "Each account keeps its last 20 exchanges per room. Open AI after reloading, signing in or returning to a room. New chat resets model context and folds earlier replies. Select Earlier replies to expand them. The trash button asks for confirmation and clears only your history for this room.",
       "Saved answers describe past readings. Viewing them sends nothing to the model. Ask again for current values. Administrators can use ⓘ next to each setting for examples, ranges and defaults.",
       "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
-      "In AI settings, admins can enter an API URL and optional key. Use Find models to search the list or type a model ID. Test with a short fixed prompt before enabling and saving. Advanced settings control length, timeout, temperature and previous turns."
+      "In AI settings, admins can enter an API URL and optional key. Use Find models or type a model ID. Test with a short fixed prompt before enabling and saving. Saved keys appear as dots. Use × in the key field to clear it and Undo to restore it before saving. Advanced controls reply length, timeout, temperature and previous turns. Zero sends only the current question."
     ]
   },
   "statusBar": {

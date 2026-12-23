@@ -320,8 +320,8 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
       if(confirmClear){setConfirmClear(false);box.current?.focus();}else back();
     }
   }}>
-    {(!config || editing || !room) && <header className={css.head}>
-      <strong>{t(editing?'settings':'title')}</strong>
+    {(!config || (!editing && !room)) && <header className={css.head}>
+      <strong>{t('title')}</strong>
       <button type="button" onClick={back} aria-label={t('back')}>×</button>
     </header>}
     {!config ? errors || <p role="status">{t('loading')}</p> :
