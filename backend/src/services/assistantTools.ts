@@ -1,4 +1,5 @@
 import { AssistantError, modelTurn, type Call, type Provider, type Turn } from './assistantProvider.js';
+import type { AlertDetail } from './assistantAlerts.js';
 import { snapshot } from './assistantSnapshot.js';
 import type { Selection, Topic } from './assistantScope.js';
 import type { eventList } from './assistantEvents.js';
@@ -6,7 +7,7 @@ import { linkedStatusCache } from './linkedStatusCache.js';
 
 const metrics = ['cpu','memory','disk','network'] as const;
 const descriptions = {
-  read_alerts:'Current counts, severity and affected device refs. Use for current problems, not historical incidents.',
+  read_alerts:'Current active incidents by severity, category, host slot, acknowledgement, duration and affected device refs. Use for current problems, not historical incidents.',
   read_metrics:'Current utilization percentages or network rates in bps. Pick only the needed fields. For example, fields ["memory"] for memory pressure.',
   read_contracts:'Days remaining until contract expiry, soonest first. Negative values mean expired.',
   read_events:'Recent trigger events by start time, severity and recovery state. No raw text. Check the feed field for cache-only fallback.',
@@ -52,24 +53,31 @@ function parse(call:Call,known:Set<string>,requested:number):Task | undefined {
 
 type Timeline = (scope:Selection)=>ReturnType<typeof eventList>;
 export async function investigate(config:Provider, scope:Selection, messages:Turn[], signal:AbortSignal,
-  timeline:Timeline, single:boolean) {
+  timeline:Timeline, single:boolean, initial?:Awaited<ReturnType<typeof snapshot>>) {
   const known=new Set<string>();
   const topics=new Set<Topic>();
   const used=new Set<string>();
   const ids=new Set<string>();
   const devices=new Map<string,string>();
+  const localAlerts:AlertDetail[] = initial?.localAlerts.slice() ?? [];
+  if(initial){
+    topics.add('alerts');
+    for(const {ref,id} of initial.devices){known.add(ref);devices.set(ref,id);}
+  }
   let cache:ReturnType<typeof linkedStatusCache>|undefined;
   let eventRead=false;
   const observed=new Date().toISOString();
-  let remaining=maxReads;
+  let remaining=maxReads-(initial?1:0);
   let finish=false;
-  const evidence=()=>({observed,topics:[...topics],total:scope.rows.length,
+  const evidence=()=>({observed,topics:[...topics],total:initial?.data.total ?? scope.rows.length,
+    localAlerts:localAlerts.slice(0,5),
     devices:[...devices].map(([ref,id])=>({ref,id}))});
   for(let round=0;round<=maxRounds;round++){
     signal.throwIfAborted();
-    const tools=round===maxRounds || finish || remaining===0 ? undefined : catalog([...known],remaining);
+    const tools=round===maxRounds || finish || remaining===0 ? undefined :
+      catalog([...known],remaining).filter(tool=>!initial || !['read_alerts','read_events'].includes(tool.function.name));
     const result=await modelTurn(config,messages,signal,tools).catch(error=>{
-      if(topics.size && error instanceof AssistantError && ['planner','model','format'].includes(error.code))
+      if(used.size && error instanceof AssistantError && ['planner','model','format'].includes(error.code))
         throw new AssistantError('formatAfterRead',502);
       throw error;
     });
@@ -81,7 +89,7 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
     const calls=result.calls;
     const tasks=calls.map(call=>parse(call,known,scope.focus.limit));
     if(calls.length>remaining || calls.some(call=>ids.has(call.id)) || new Set(calls.map(c=>c.id)).size!==calls.length ||
-       tasks.some(task=>!task))return {kind:'clarify' as const};
+       tasks.some(task=>!task || !tools?.some(tool=>tool.function.name===task.name)))return {kind:'clarify' as const};
     remaining-=calls.length;
     messages.push({role:'assistant',content:null,tool_calls:calls});
     for(const [i,call] of calls.entries()){
@@ -113,6 +121,10 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
         const data=await snapshot(view,single || task.name==='inspect_hosts',
           needsCache ? await (cache??=linkedStatusCache(scope.rows)) : undefined);
         remember(data.devices);
+        for(const entry of data.localAlerts) {
+          if(!localAlerts.some(a=>a.ref===entry.ref && a.title===entry.title && a.startedAt===entry.startedAt && a.host===entry.host))
+            localAlerts.push(entry);
+        }
         supply(data.data);
       }
     }

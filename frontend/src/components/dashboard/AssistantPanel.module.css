@@ -147,3 +147,16 @@
 .events li>div { display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; font-size:.76rem; color:var(--text-secondary); }
 .events time { font-variant-numeric:tabular-nums; }
 .events [data-high=true] { color:var(--tone-warn); }
+
+.panel:has(.alertFacts) .history { background:var(--surface-overlay); }
+.alertFacts { margin:8px 0 12px; font-size:.86rem; color:var(--text-secondary); }
+.alertFacts ul { padding:0; margin:0; list-style:none; }
+.alertFacts li { border-inline-start:2px solid var(--tone-warn); padding-inline-start:11px; margin:8px 0; }
+.alertFacts li[data-critical=true] { border-color:var(--tone-error); }
+.alertFacts strong { display:block; margin-block:2px; color:var(--text-primary); font-size:.96rem; }
+.alertHead { display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap; font-size:.77rem; }
+.alertHead b { color:var(--tone-warn); }
+.alertFacts [data-critical=true] b { color:var(--tone-error); }
+.alertFacts small { margin-top:4px; font-variant-numeric:tabular-nums; }
+.alertFacts .link,.answer .link,.camera select { white-space:normal; max-width:100%; overflow-wrap:anywhere; }
+.alertFacts summary { padding-block:4px; }

@@ -16,9 +16,48 @@ export type AssistantContext = {
 };
 type Props = AssistantContext & { autoSend?:boolean; visible?:boolean; room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
 
+// Normalize common model citation styles. Only the local reference map can
+// turn a token into a link, including for camera controls.
+const citation=/(?<![A-Za-z0-9_])(?:\*\*)?\[?(D[1-9]\d*)\]?(?:\*\*)?(?![A-Za-z0-9_])/gi;
+function citedRefs(text:string){
+  return new Set(Array.from(text.matchAll(citation),match=>match[1].toUpperCase()));
+}
+
+function duration(minutes:number, t:Translate){
+  const hours=Math.floor(minutes/60);
+  return [hours ? hours+t('hours') : '', minutes%60 || !hours ? (minutes%60)+t('minutes') : ''].filter(Boolean).join(' ');
+}
+
+function CurrentAlerts({items,t,link}:{
+  items:NonNullable<Result['localAlerts']>; t:Translate;
+  link:(ref:string,key:string|number)=>React.ReactNode;
+}) {
+  const row=(entry:typeof items[number], index:number)=><li key={index} data-critical={entry.severity>=4}>
+    <div className={css.alertHead}>
+      <b>{entry.severity>=4?t('critical'):t('warning')} · S{entry.severity}</b>
+      {entry.acknowledged!=null && <span>{t(entry.acknowledged?'acknowledged':'pendingAck')}</span>}
+      {entry.maintenance && <span>{t('maintenance')}</span>}
+    </div>
+    <strong>{entry.title || t('topic.alerts')}</strong>
+    <div>{link(entry.ref,index)} {entry.host && <span>{t('sourceHost')} · {entry.host}</span>}</div>
+    <small>
+      {entry.startedAt && <time dateTime={entry.startedAt}>{t('started')} {displayTime(entry.startedAt,true)} · {zoneLabel}</time>}
+      {entry.ageMinutes!=null && <> · {t('elapsed')} {duration(entry.ageMinutes,t)}</>}
+    </small>
+  </li>;
+  return <div className={css.alertFacts}>
+    <ul>{items.slice(0,1).map(row)}</ul>
+    {items.length>1 && <details className={css.sources}>
+      <summary>{t('moreAlerts')} · {items.length-1}</summary>
+      <ul>{items.slice(1).map(row)}</ul>
+    </details>}
+  </div>;
+}
+
 // A reply can cite local references only. No model-generated commands or coordinates.
 function CameraActions({result,deviceName,camera,hasRack,t}:Pick<Props,'deviceName'|'camera'|'hasRack'> & {result:Result;t:Translate}) {
-  const refs = new Set(Array.from(result.answer.matchAll(/\[(D\d+)\]/g),match=>match[1]));
+  const refs=citedRefs(result.answer);
+  for(const alert of result.localAlerts ?? []) refs.add(alert.ref);
   const options = result.devices.filter(({ref,id})=>(refs.has(ref) || result.total===1) && deviceName(id));
   const [picked,setPicked]=useState('');
   const target=options.find(d=>d.id===picked) ?? options[0];
@@ -72,7 +111,7 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
     const id = sources.get(ref);
     const name = id && deviceName(id);
     return id && name ? <button key={key} className={css.link} type="button"
-      onClick={() => locate(id)}>{ref} · {name}</button> : <span key={key}>[{ref}]</span>;
+      onClick={() => locate(id)}>{name} · {ref}</button> : <span key={key}>[{ref}]</span>;
   };
   const pct=(label:string,main?:number,peak?:number)=>{
     if(main==null && peak==null)return;
@@ -99,6 +138,7 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
   const topics=result.topics?.map(item=>t(('topic.'+item) as AssistantKey)).join(' / ');
   return <article>
     {prompt}
+    {!!result.localAlerts?.length && <CurrentAlerts items={result.localAlerts} t={t} link={link}/>}
     {kind==='limited' ? <>
       <small className={css.warning}>{t('localFallback')} {result.retryAfter && t('retryTime')+' '+displayTime(Date.parse(result.observed)+result.retryAfter*1000)}</small>
       {!result.readings?.length && <p>{t('noValues')}</p>}
@@ -112,8 +152,8 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
         r.contractDaysUTC!=null && t('daysLeft')+' '+r.contractDaysUTC,
       ].filter(Boolean).join(' · ') || '—'}</div>)}
       <button type="button" className={css.link} onClick={()=>reuse(result.question)}>{t('reuse')}</button>
-    </> : <div className={css.answer}>{result.answer.split(/(\[D\d+\])/g).map((part,i) =>
-      i % 2 ? link(part.slice(1,-1),i) : part)}</div>}
+    </> : <div className={css.answer}>{result.answer.split(citation).map((part,i) =>
+      i % 2 ? link(part.toUpperCase(),i) : part)}</div>}
     <CameraActions {...{result,deviceName,camera,hasRack,t}}/>
     <details className={css.sources} onToggle={e => setExpanded(e.currentTarget.open)}>
       <summary>{topics || t('sources')} · {result.devices.length}/{result.total} · {new Date(result.observed).toLocaleTimeString(locale(lang))}</summary>

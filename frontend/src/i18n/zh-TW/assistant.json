@@ -40,7 +40,7 @@
   "priority": "哪些異常要先處理？",
   "pressure": "哪項資源最吃緊？",
   "contracts": "有哪些合約即將到期？",
-  "disclosure": "依問題提供相關讀值、去識別化的事件摘要及同範圍對話（最多 3 輪）。事件清單直接查 Zabbix，告警原文不送給模型。請勿輸入機密。",
+  "disclosure": "模型只接收問題、相關讀值、去識別化的告警與事件摘要及最多 3 輪前文。告警原文與主機名稱在本機顯示，請勿在問題中輸入機密。",
   "notice": "僅供參考，請核對原始數據。",
   "sources": "快照設備",
   "retry": "重新載入",
@@ -117,5 +117,17 @@
   "daysLeft": "合約剩餘天數",
   "reuse": "再次提問",
   "hostPeak": "關聯主機最高",
-  "topic.events": "事件"
+  "topic.events": "事件",
+  "critical": "嚴重",
+  "warning": "警告",
+  "acknowledged": "已確認",
+  "pendingAck": "未確認",
+  "maintenance": "維護中",
+  "started": "開始",
+  "elapsed": "持續",
+  "hours": " 小時",
+  "minutes": " 分",
+  "moreAlerts": "其他告警",
+  "reply.noCritical": "此範圍的監控快取中，沒有未抑制的嚴重告警（S4–S5）。",
+  "sourceHost": "來源主機"
 }

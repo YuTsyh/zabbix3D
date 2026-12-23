@@ -40,7 +40,7 @@
   "priority": "Which issues should I check first?",
   "pressure": "Which resources are under pressure?",
   "contracts": "Which contracts are expiring soon?",
-  "disclosure": "Questions use relevant readings, anonymous event summaries and up to 3 previous turns in scope. Event lists come directly from Zabbix. Alert text stays local. Keep secrets out of questions.",
+  "disclosure": "The model receives your question, relevant readings, anonymous alert and event summaries, and up to 3 previous turns. Original alert text and host labels stay local. Keep secrets out of questions.",
   "notice": "Verify findings against the original readings.",
   "sources": "Devices in snapshot",
   "retry": "Reload",
@@ -117,5 +117,17 @@
   "daysLeft": "Contract days left",
   "reuse": "Ask again",
   "hostPeak": "Linked host max",
-  "topic.events": "Events"
+  "topic.events": "Events",
+  "critical": "Critical",
+  "warning": "Warning",
+  "acknowledged": "Acknowledged",
+  "pendingAck": "Unacknowledged",
+  "maintenance": "Maintenance",
+  "started": "Started",
+  "elapsed": "Duration",
+  "hours": "h",
+  "minutes": "m",
+  "moreAlerts": "Other alerts",
+  "reply.noCritical": "No unsuppressed critical alerts (S4–S5) in the cached readings for this scope.",
+  "sourceHost": "Host"
 }

@@ -5,7 +5,7 @@ import { AssistantError } from './assistantProvider.js';
 import type { Query } from './assistantSnapshot.js';
 
 export type Topic = 'cpu'|'memory'|'disk'|'network'|'alerts'|'contracts'|'overview'|'events';
-export type Focus = { topics: Topic[]; targets: string[]; limit: number };
+export type Focus = { topics: Topic[]; targets: string[]; limit: number; criticalOnly?: boolean };
 const clean = (s: string) => s.normalize('NFKC').toLowerCase().trim();
 export function shortMessage(input: string) {
   const text = clean(input).replace(/[\s?!.。~]+/g,'');
@@ -37,12 +37,17 @@ export function chooseFocus(input: string, targets:string[], previous?:Focus):Fo
   const room = /全(?:部|室|機房)|整(?:間|體|個機房)|所有|全體|哪些|哪台|\b(?:room|all|which|top)\b/.test(text);
   const follow = /^(?:那|它|他|這|該|再|為什麼|為何|如何|原因|怎麼|還有|接著|詳細|what about|and\b|why\b|how\b|it\b|more\b|those\b)/.test(text) || /呢[?。]?$/.test(text);
   let topics = keywords.filter(([,re])=>re.test(text)).map(([topic])=>topic);
-  if (/事件|events?\b|incidents?\b/.test(text) || (count && !topics.length && /[筆則]/.test(text)) || (topics.includes('alerts') && (count || /最近|最新|歷史|清單|列出|recent|latest|last|list|history/.test(text)))) {
+  const critical = /嚴重|严重|重大告警|高嚴重度|\bcritical\b|high.severity/i.test(text)
+    && !/嚴重\s*(?:和|及|與|跟|、)\s*警告|critical\s*(?:and|or|,|&)\s*warnings?/i.test(text);
+  const historical = /最近|最新|歷史|已恢復|過去|recent|latest|last|history|\bresolved\b/.test(text);
+  const criticalOnly = critical && !historical;
+  if (criticalOnly && !topics.includes('alerts')) topics.push('alerts');
+  if (!criticalOnly && (/事件|events?\b|incidents?\b/.test(text) || (count && !topics.length && /[筆則]/.test(text)) || (topics.includes('alerts') && (count || /最近|最新|歷史|清單|列出|recent|latest|last|list|history/.test(text))))) {
     topics = ['events'];
   } else if (!topics.length && /資源|资源|resources?/.test(text)) topics = ['cpu','memory','disk'];
   else if (!topics.length && previous && follow && !previous.topics.includes('events')) topics = previous.topics;
   else if (!topics.length && (targets.length || /狀況|狀態|機房|概況|健康|快照|總覽|概覽|巡檢|維運|重點|優先|檢查|整體|維護|監控|status|snapshot|overview|health|maintenance|monitor|urgent|prioriti/.test(text))) topics = ['overview'];
-  return { topics, targets: targets.length || !follow || room ? targets : previous?.targets ?? [],
+  return { topics, criticalOnly:criticalOnly || (follow && !!previous?.criticalOnly && topics===previous.topics), targets: targets.length || !follow || room ? targets : previous?.targets ?? [],
     limit: count ?? Math.max(Math.min(20,targets.length), topics[0]==='overview' ? 8 : 5) };
 }
 

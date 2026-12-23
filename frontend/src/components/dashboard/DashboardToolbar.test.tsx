@@ -188,3 +188,31 @@ test.each([true,false])('no matches: Enter submits once only if enabled (%s)', a
     expect(fetcher).toHaveBeenCalledTimes(enabled?2:1);
   }finally{vi.unstubAllGlobals();}
 });
+
+test('critical alert evidence resolves plain and emphasized refs without linking unknown devices', async () => {
+  const {default:AssistantPanel}=await import('./AssistantPanel');
+  const camera=vi.fn(), locate=vi.fn();
+  const fetcher=vi.fn(async (path:string)=>Response.json(path==='/api/assistant'
+    ? {enabled:true,revision:'v1',model:'example'}
+    : {answer:'Check **D28**, then D28 and [D28]. Unknown D99.',observed:'2026-01-02T11:44:51Z',
+      total:30,devices:[{ref:'D28',id:'asset'}],topics:['alerts'],
+      localAlerts:[{ref:'D28',title:'Example service unavailable',host:'Example worker',severity:4,
+        startedAt:'2026-01-02T10:00:00Z',ageMinutes:103,acknowledged:false}]}));
+  vi.stubGlobal('fetch',fetcher);
+  try {
+    render(<LanguageProvider><AssistantPanel admin={false} room={{id:'r',name:'Lab'}} lang="en" initial="Current critical alerts"
+      deviceName={id=>id==='asset'?'Example server':undefined} locate={locate} camera={camera} close={vi.fn()}/></LanguageProvider>);
+    fireEvent.click(await screen.findByRole('button',{name:'Send'}));
+    expect(await screen.findByText('Example service unavailable')).toBeVisible();
+    expect(screen.getByText(/Example worker/)).toBeVisible();
+    expect(screen.getByText(/1h 43m/)).toBeVisible();
+    expect(screen.getByText('Unacknowledged')).toBeVisible();
+    const links=screen.getAllByRole('button',{name:/Example server/});
+    expect(links).toHaveLength(4);
+    fireEvent.click(links[1]);
+    expect(locate).toHaveBeenCalledWith('asset');
+    expect(screen.queryByRole('button',{name:/D99/})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Front'}));
+    expect(camera).toHaveBeenCalledWith('front','asset');
+  } finally {vi.unstubAllGlobals();}
+});

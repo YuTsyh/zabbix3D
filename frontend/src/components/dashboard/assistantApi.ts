@@ -8,9 +8,11 @@ export type Settings = {
   modelRouting?:boolean; timeoutSeconds?: number; historyTurns?: number; temperature?: number;
 };
 export type Result = {
-  kind?: 'test'|'greeting'|'noMatch'|'clarify'|'unsupported'|'events'|'limited';
+  kind?: 'noCritical'|'test'|'greeting'|'noMatch'|'clarify'|'unsupported'|'events'|'limited';
   topics?:string[]; retryAfter?:number; feed?:'history'|'active'|'cached';
   events?:{ref:string; clock:number; name:string; severity:number; recovered?:boolean; demo?:boolean}[];
+  localAlerts?:{ref:string;title:string;host?:string;severity:number;acknowledged?:boolean;maintenance:boolean;
+    startedAt:string|null;cachedAt:string|null;ageMinutes:number|null}[];
   readings?:{ref:string; peakPct?:{cpu?:number;memory?:number;disk?:number}; cpuPct?:number; memoryPct?:number; diskPct?:number; rxBps?:number; txBps?:number; activeAlerts?:number; contractDaysUTC?:number}[];
   question: string; conversation?: string; answer: string; observed: string; total: number;
   devices: { ref: string; id: string }[];

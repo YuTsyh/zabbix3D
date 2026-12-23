@@ -143,9 +143,18 @@ export default async function assistantRoutes(app: FastifyInstance) {
         return {...basic,...feed,kind:'events',conversation};
       }
       const narrow = !!q.deviceId || !!focus.targets.length;
+      // An explicit request for active critical alerts is a hard boundary. Even when
+      // the model asks for more evidence, only matching devices can be inspected.
+      const critical=focus.criticalOnly && focus.topics.includes('alerts')
+        ? await snapshot({...selection,focus:{...focus,topics:['alerts']}},narrow) : undefined;
+      if (critical && !critical.devices.length) {
+        remember([]);
+        return {...basic,kind:'noCritical',conversation};
+      }
+      const scoped=critical ? {...selection,rows:selection.rows.filter(row=>critical.devices.some(d=>d.id===row.id))} : selection;
       const sameTarget = last && JSON.stringify(last.targets)===JSON.stringify(focus.targets);
       const sameTopics = last?.topics.join()===focus.topics.join();
-      const prior = sameTarget && (sameTopics || analysis && /^(?:那|它|這|再|為何|為什麼|why|and |what about|how )/i.test(text))
+      const prior = sameTarget && !!focus.criticalOnly===!!last?.criticalOnly && (sameTopics || analysis && /^(?:那|它|這|再|為何|為什麼|why|and |what about|how )/i.test(text))
         ? thread?.turns ?? [] : [];
       const keepAnswer=(answer:string)=>remember([...prior,{role:'user',content:text},{role:'assistant',content:answer.slice(0,2000)}]);
       const query={...q,question:text};
@@ -153,8 +162,8 @@ export default async function assistantRoutes(app: FastifyInstance) {
       let limitedBy:AssistantError|undefined;
       if (complex && config.modelRouting!==false) {
         try {
-          const turns=messages(query,undefined,prior,config.guidance);
-          const result=await investigate(config,selection,turns,signal,timeline,narrow);
+          const turns=messages(query,critical?.data,prior,config.guidance,true);
+          const result=await investigate(config,scoped,turns,signal,timeline,narrow,critical);
           if ('kind' in result) return {...basic,kind:'clarify'};
           focus.topics=result.topics;
           keepAnswer(result.answer);
@@ -176,8 +185,8 @@ export default async function assistantRoutes(app: FastifyInstance) {
         return {...basic,...feed,kind:'events',conversation};
       }
       if (!focus.topics.length) return {...basic,kind:'clarify'};
-      const {data,devices}=await snapshot(selection,narrow);
-      const result = { conversation, devices, observed:data.observed, total:data.total, topics:focus.topics };
+      const {data,devices,localAlerts}=critical && focus.topics.length===1 ? critical : await snapshot(selection,narrow);
+      const result = { conversation, devices, localAlerts, observed:data.observed, total:data.total, topics:focus.topics };
       try {
         if(limitedBy)throw limitedBy;
         const answer=await complete(config,messages(query,data,prior,config.guidance),signal);

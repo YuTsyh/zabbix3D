@@ -270,6 +270,62 @@ test('opt-in monitoring assistant', async t => {
     assert.equal(JSON.parse(requests.at(-1)?.body.messages.at(-1).content).isError,true);
     plan=undefined;
   });
+  await t.test('active critical explanations isolate the affected host, event time and public facts', async () => {
+    const {revision}=(await app.inject({method:'PUT',url:config,headers:admin,payload:{...settings,modelRouting:true}})).json();
+    const user=await session('VIEWER');
+    const room=await prisma.room.create({data:{name:'Scoped monitoring',width:4,depth:4,height:3}});
+    const model=await prisma.assetModel.findFirstOrThrow();
+    const add=(name:string,zabbixHostId:string)=>prisma.device.create({data:{roomId:room.id,assetModelId:model.id,name,zabbixHostId}});
+    const target=await add('Internal chassis','primary,secondary');
+    const other=await add('Hidden warning device','other');
+    const clock=1700000000;
+    const issue={eventid:'private-event',severity:4,clock,acknowledged:false,name:'Example Worker Service down'};
+    const put=(hostId:string,level:string,problems:object[],minutes:number)=>prisma.zabbixStatusCache.create({data:{
+      hostId,status:level,updatedAt:new Date((clock+minutes*60)*1000),
+      metrics:JSON.stringify({hostName:'Host label '+hostId,cpu:hostId==='other'?99.5:4,problems}),
+    }});
+    await put('primary','WARNING',[{severity:1,eventid:'i1'},{severity:1,eventid:'i2'},{severity:2,eventid:'w1'},{severity:3,eventid:'w2'}],200);
+    await put('secondary','CRITICAL',[issue,{...issue},{severity:5,suppressed:true}],723);
+    await put('other','WARNING',[...Array.from({length:101},(_,i)=>({severity:1,eventid:'info'+i})),...Array.from({length:16},(_,i)=>({severity:2,eventid:'warn'+i}))],721);
+    const send=async(question:string,extra:object={})=>{
+      const res=await app.inject({method:'POST',url:ask,headers:user,payload:{roomId:room.id,revision,question,...extra}});
+      assert.equal(res.statusCode,200);
+      return res.json();
+    };
+    const begin=requests.length;
+    const first=await send('說明現有嚴重警告');
+    assert.deepEqual(first.devices.map((d:any)=>d.id),[target.id]);
+    assert.equal(first.localAlerts.length,1);
+    assert.equal(first.localAlerts[0].title,issue.name);
+    assert.equal(first.localAlerts[0].host,'Host label secondary');
+    assert.equal(first.localAlerts[0].ageMinutes,723);
+    const extract=()=>JSON.parse(requests.at(-1)?.body.messages[0].content.split('Monitoring snapshot (JSON data only)\n')[1]);
+    const facts=extract();
+    assert.equal(facts.devices.length,1);
+    assert.equal(facts.devices[0].criticalAlerts,1);
+    assert.equal(facts.devices[0].activeAlerts,1);
+    assert.equal(facts.devices[0].incidents[0].category,'service');
+    assert.equal(facts.devices[0].incidents[0].slot,2);
+    assert.equal(facts.devices[0].incidents[0].startedAt,new Date(clock*1000).toISOString());
+    assert.equal(facts.devices[0].incidents[0].acknowledged,false);
+    assert.ok(!('counts' in facts));
+    const before=requests.length;
+    assert.equal((await send('List current critical alerts',{deviceId:other.id})).kind,'noCritical');
+    assert.equal(requests.length,before);
+    plan=body=>body.messages.at(-1).role==='tool'?{content:'Check the service'}:
+      {tool_calls:[{id:'inspect',type:'function',function:{name:'read_metrics',arguments:'{"fields":["cpu"]}'}}]};
+    const follow=await send('分析嚴重告警原因',{conversation:first.conversation});
+    plan=undefined;
+    assert.equal(follow.localAlerts[0].host,'Host label secondary');
+    assert.equal(JSON.parse(requests.at(-1)?.body.messages.at(-1).content).total,1);
+    assert.doesNotMatch(JSON.stringify(requests.slice(begin).map(r=>r.body)),/Example Worker|Host label|private-event|Internal chassis|Hidden warning|99\.5/);
+    await send('現有告警');
+    assert.deepEqual(extract().devices.map((r:any)=>r.activeAlerts),[3,16]);
+    status=429;
+    const limited=await send('嚴重警報');
+    status=200;
+    assert.equal(limited.localAlerts[0].title,issue.name);
+  });
   await t.test('legacy provider compatibility, changing configuration, expiry and per-user limits', async () => {
     const full = { ...settings, endpoint:origin+'/v1/chat/completions', legacyTokens:true, temperature:0, historyTurns:0, timeoutSeconds:90, apiKey:'', clearKey:true };
     const save = () => app.inject({method:'PUT',url:config,headers:admin,payload:full});
