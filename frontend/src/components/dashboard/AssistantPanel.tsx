@@ -16,6 +16,7 @@ export type AssistantContext = {
 };
 type Props = AssistantContext & { requestId?:number; autoSend?:boolean; visible?:boolean; room?: Target; lang: string; initial: string; close: () => void; locate: (id: string) => void };
 type Turn = Result & { scope: 'room'|'device'; scopeName: string };
+type Opening = Settings & { history?:Turn[]; historyUnavailable?:boolean };
 
 // Normalize common model citation styles. Only the local reference map can
 // turn a token into a link, including for camera controls.
@@ -105,7 +106,7 @@ function useQuestionHint(active:boolean) {
   return {key:suggestions[index], fading};
 }
 
-function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Turn; t: Translate; reuse: (question:string)=>void }) {
+function Answer({ result, reuse, t, deviceName, locate, camera, hasRack }: Pick<Props,'deviceName'|'locate'|'camera'|'hasRack'> & { result: Turn; t: Translate; reuse: (question:string)=>void }) {
   const sources = new Map(result.devices.map(d => [d.ref, d.id]));
   const [expanded, setExpanded] = useState(false);
   const link = (ref: string, key: string | number) => {
@@ -122,7 +123,7 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
   };
   const kind=result.kind;
   const prompt=<div className={css.user}><span>{result.question}</span>
-    <small>{t(result.scope)} · {result.scopeName}</small>
+    <small>{t(result.scope)} · {result.scopeName} · <time dateTime={result.observed}>{displayTime(result.observed,true)}</time></small>
   </div>;
   if(kind && kind!=='limited' && kind!=='events') return <article>
     {prompt}<div className={css.answer}>{t(('reply.'+kind) as AssistantKey)}</div>
@@ -159,7 +160,7 @@ function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }:
       i % 2 ? link(part.toUpperCase(),i) : part)}</div>}
     <CameraActions {...{result,deviceName,camera,hasRack,t}}/>
     <details className={css.sources} onToggle={e => setExpanded(e.currentTarget.open)}>
-      <summary>{topics || t('sources')} · {result.devices.length}/{result.total} · {new Date(result.observed).toLocaleTimeString(locale(lang))}</summary>
+      <summary>{topics || t('sources')} · {result.devices.length}/{result.total}</summary>
       {expanded && <div>{result.devices.map(({ref}) => link(ref,ref))}</div>}
     </details>
   </article>;
@@ -180,8 +181,13 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
   const [error, setError] = useState<AssistantKey>();
   const [waiting, setWaiting] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const hint = useQuestionHint(visible && !!config && !editing && !waiting && !draft && !turns.length);
-  const example = !draft && !turns.length ? t(hint.key) : '';
+  const [folded, setFolded] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [archiveError, setArchiveError] = useState<AssistantKey>();
+  const empty = folded===turns.length;
+  const hint = useQuestionHint(visible && !!config && !editing && !waiting && !draft && empty);
+  const example = !draft && empty ? t(hint.key) : '';
   const conversation = useRef<string | undefined>(undefined);
   const pending = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -195,13 +201,34 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
   };
   const reset = () => {
     endContext();
-    setTurns([]);
+    setFolded(turns.length);
+    setConfirmClear(false);
     setTarget(undefined);
+  };
+  const clearArchive = async () => {
+    if(!room || pending.current || clearing) return;
+    const controller=pending.current=new AbortController();
+    setClearing(true);
+    try {
+      await requestJson('/api/assistant/history/'+encodeURIComponent(room.id),{method:'DELETE',signal:controller.signal});
+      if(controller.signal.aborted)return;
+      conversation.current=undefined;
+      setTurns([]);setFolded(0);setArchiveError(undefined);setError(undefined);
+      setConfirmClear(false);
+      box.current?.focus({preventScroll:true});
+    } catch(e) {
+      if(!controller.signal.aborted)setArchiveError(failure(e)==='error.inProgress'?'error.inProgress':'historyClearFailed');
+    } finally {
+      if(pending.current===controller){pending.current=null;setClearing(false);}
+    }
   };
   useEffect(() => {
     const controller = new AbortController();
-    void requestJson<Settings>(admin ? adminPath : '/api/assistant', { signal: controller.signal }).then(value => {
+    const url=(admin ? adminPath : '/api/assistant')+(room ? '?roomId='+encodeURIComponent(room.id) : '');
+    void requestJson<Opening>(url, { signal: controller.signal }).then(({history,historyUnavailable,...value}) => {
       if (!controller.signal.aborted) {
+        if(history){setTurns(history);setFolded(0);}
+        setArchiveError(historyUnavailable?'historyReadFailed':undefined);
         setConfig(value);
         setEditing(false);
       }
@@ -212,27 +239,29 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
       forget(conversation.current);
       conversation.current = undefined;
     };
-  }, [admin, reload]);
+  }, [admin, reload, room?.id]);
   useEffect(() => {
     if (visible && config && !editing) box.current?.focus({preventScroll:true});
-    if (!visible && editing) setEditing(false);
+    if (!visible) {setEditing(false);setConfirmClear(false);}
   }, [config, editing, visible]);
   useEffect(() => {
     const area = log.current;
     if (area) area.scrollTop = waiting ? area.scrollHeight : (area.lastElementChild as HTMLElement | null)?.offsetTop ?? 0;
-  }, [turns, waiting]);
+  }, [turns, waiting, visible]);
 
   const send = async (input=draft) => {
     const question = input.trim();
     if (!config?.enabled || !room || !question || pending.current || editing) return;
     const controller = pending.current = new AbortController();
-    setError(undefined); setWaiting(true); setSaved(false);
+    setError(undefined); setWaiting(true); setSaved(false);setConfirmClear(false);
     try {
       const result = await requestJson<Result>(chatPath, { method:'POST', signal:controller.signal,
         body: JSON.stringify({ question, roomId:room.id, deviceId:target?.id,
           language:locale(lang), revision:config.revision, conversation:conversation.current }) });
       if (controller.signal.aborted) return;
       conversation.current = result.conversation;
+      if(result.historyUnavailable)setArchiveError('historySaveFailed');
+      if(turns.length>=20)setFolded(n=>Math.max(0,n-1));
       setTurns(list => [...list.slice(-19), { ...result, question,
         scope:target ? 'device' : 'room', scopeName:(target ?? room).name }]);
       setDraft(current=>current.trim()===question ? '' : current);
@@ -287,7 +316,8 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
   const back=()=>editing ? setEditing(false) : close();
   return <section className={css.panel} aria-label={t('title')} onKeyDown={e=>{
     if(e.key==='Escape' && !e.nativeEvent.isComposing && e.keyCode!==229) {
-      e.preventDefault();e.stopPropagation();back();
+      e.preventDefault();e.stopPropagation();
+      if(confirmClear){setConfirmClear(false);box.current?.focus();}else back();
     }
   }}>
     {(!config || editing || !room) && <header className={css.head}>
@@ -326,7 +356,7 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
           <button type="button" className={css.dismiss} onClick={close} aria-label={t('close')}>×</button>
         </form>}
         <div className={css.scope}>
-          {room && <select aria-label={t('scope')} disabled={(!device && !target) || waiting} value={target?.id ?? ''}
+          {room && <select aria-label={t('scope')} disabled={(!device && !target) || waiting || clearing} value={target?.id ?? ''}
             onChange={e=>{endContext();setTarget(e.target.value ? device : undefined);}}>
             <option value="">{t('room')} · {room.name}</option>
             {target && target.id!==device?.id && <option value={target.id}>{t('device')} · {target.name}</option>}
@@ -336,19 +366,32 @@ export default function AssistantPanel({requestId,autoSend=false,visible=true,ad
             <summary aria-label={t('service')}>{config.model}</summary>
             <small>{config.origin} · {t('disclosure')} {t('notice')}</small>
           </details>}
-          {turns.length>0 && <button disabled={waiting} onClick={()=>{reset();setDraft('');box.current?.focus();}}>{t('new')}</button>}
-          {admin && <button type="button" aria-label={t('settings')} disabled={waiting} onClick={()=>{setSaved(false);setEditing(true);}}>
+          {!empty && <button disabled={waiting || clearing} onClick={()=>{reset();setDraft('');box.current?.focus();}}>{t('new')}</button>}
+          {(turns.length>0 || archiveError) && <button type="button" disabled={waiting || clearing}
+            aria-label={t('clearHistory')} aria-expanded={confirmClear} onClick={()=>setConfirmClear(!confirmClear)}>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 5h14M8 5V2.5h4V5M5 5l1 12h8l1-12M8.5 8v6M11.5 8v6"/>
+            </svg>
+          </button>}
+          {admin && <button type="button" aria-label={t('settings')} disabled={waiting || clearing} onClick={()=>{setConfirmClear(false);setSaved(false);setEditing(true);}}>
             <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
               <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
             </svg>
           </button>}
         </div>
+        {confirmClear && room && <div className={css.clearHistory} role="group" aria-label={t('clearHistory')}>
+          <strong>{room.name}</strong><span>{t('confirmHistory')}</span>
+          <button disabled={clearing} onClick={()=>{setConfirmClear(false);box.current?.focus();}}>{t('cancel')}</button>
+          <button disabled={clearing} onClick={()=>void clearArchive()}>{t(clearing?'saving':'clearHistory')}</button>
+        </div>}
+        {archiveError && <small role="alert" className={css.warning}>{t(archiveError)}</small>}
+        {folded>0 && <button className={css.previous} type="button" onClick={()=>{setFolded(0);if(log.current)log.current.scrollTop=0;}}>{t('previous')} · {folded}</button>}
         {saved && <small role="status">{t('saved')}</small>}
         {!config.enabled && <small>{t(admin?'off':'unconfigured')}</small>}
         {!room && <small>{t('noRoom')}</small>}
         {config.enabled && config.origin?.startsWith('http:') && <small className={css.warning}>{t('http')}</small>}
-        {(turns.length>0 || waiting) && <div className={css.history} role="log" aria-live="polite" ref={log}>
-          {turns.map((result,i)=><Answer reuse={text=>{setDraft(text);box.current?.focus();}} key={result.observed+i} {...{result,lang,t,deviceName,locate,camera,hasRack}}/>)}
+        {(!empty || waiting) && <div className={css.history} role="log" aria-live="polite" ref={log}>
+          {turns.slice(folded).map((result,i)=><Answer reuse={text=>{setDraft(text);box.current?.focus();}} key={result.observed+i} {...{result,t,deviceName,locate,camera,hasRack}}/>)}
           {waiting && <p role="status" className={css.wait}>{t('thinking')}</p>}
         </div>}
         {errors}

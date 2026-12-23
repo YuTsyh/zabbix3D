@@ -16,6 +16,7 @@ model User {
   disabled     Boolean  @default(false)
   sessionVersion Int    @default(0)
   role         String   // ADMIN or VIEWER
+  assistantHistory AssistantHistory[]
   createdAt    DateTime @default(now())
 }
 
@@ -40,8 +41,21 @@ model Room {
   depth     Float    // Grid depth in meters
   height    Float    // Ceiling height in meters
   racks     Rack[]
+  assistantHistory AssistantHistory[]
   devices   Device[]
   createdAt DateTime @default(now())
+}
+
+/// Encrypted display history only. Never used as provider context or inventory data.
+model AssistantHistory {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  roomId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  payload   String
+
+  @@index([userId, roomId, id])
 }
 
 model Rack {

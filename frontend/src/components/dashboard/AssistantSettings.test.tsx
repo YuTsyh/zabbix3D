@@ -11,6 +11,12 @@ test('model lookup is explicit, supports keys and manual IDs, and does not save 
     render(<AssistantSettings config={{enabled:false,revision:'v1',hasKey:true,endpoint:'https://example.org/v1'}}
       saved={saved} back={vi.fn()} t={key=>key}/>);
     const input = screen.getByRole('combobox');
+    const info=screen.getByRole('button',{name:/endpoint ·/});
+    fireEvent.click(info);
+    expect(screen.getByText('LLM_ALLOWED_ORIGINS=https://example.org')).toBeVisible();
+    fireEvent.keyDown(info,{key:'Escape'});
+    expect(info).toHaveAttribute('aria-expanded','false');
+    expect(screen.getByText('parameterHint')).not.toBeVisible();
     const key = screen.getByLabelText('key');
     fireEvent.change(key,{target:{value:'temporary'}});
     expect(fetcher).not.toHaveBeenCalled();

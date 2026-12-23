@@ -1,4 +1,5 @@
 import { investigate } from '../services/assistantTools.js';
+import { clearHistory, readHistory, saveHistory } from '../services/assistantHistory.js';
 import { eventList } from '../services/assistantEvents.js';
 import { resolveScope, shortMessage, type Focus } from '../services/assistantScope.js';
 import { ZabbixClient } from '../services/zabbix.js';
@@ -76,8 +77,29 @@ export default async function assistantRoutes(app: FastifyInstance) {
     return present(config, true, revision);
   }
 
-  app.get('/api/assistant', { preHandler: requireAuth }, async () => present(await readProvider(), false, revision));
-  app.get(admin, settings, async () => present(await readProvider(), true, revision));
+  // Fetch the signed-in user's transcript with settings, once when opening AI.
+  // No client-supplied account identifier or provider request is involved.
+  async function describe(req:FastifyRequest, isAdmin:boolean) {
+    const info=present(await readProvider(),isAdmin,revision);
+    const {roomId}=req.query as {roomId?:unknown};
+    if(roomId===undefined) return info;
+    if(typeof roomId!=='string' || !roomId || roomId.length>128)throw new AssistantError('invalid');
+    try { return {...info,history:await readHistory(req.user.id,roomId)}; }
+    catch { return {...info,historyUnavailable:true}; }
+  }
+  app.get('/api/assistant', { preHandler: requireAuth }, req => describe(req,false));
+  app.get(admin, settings, req => describe(req,true));
+  app.delete<{Params:{roomId:string}}>('/api/assistant/history/:roomId',{preHandler:requireAuth},async(req,reply)=>{
+    const {roomId}=req.params, user=req.user.id;
+    if(active.has(user))throw new AssistantError('inProgress',429);
+    // Serialize with in-flight writes, including ones started in another tab.
+    active.set(user,new AbortController());
+    try {
+      await clearHistory(user,roomId);
+      for(const [id,thread] of threads)if(thread.owner===user && thread.roomId===roomId)threads.delete(id);
+      return reply.code(204).send();
+    } finally { active.delete(user); }
+  });
   app.put(admin, settings, async req => save(req, configure(req.body, await readProvider())));
   app.delete(admin, settings, async req => save(req));
   app.post(admin + '/models', settings, async req => {
@@ -100,10 +122,10 @@ export default async function assistantRoutes(app: FastifyInstance) {
     if (!config?.enabled) throw new AssistantError('disabled', 409);
     const q = question(req.body);
     if (q.revision !== started || started !== revision) throw new AssistantError('changed', 409);
-    return limited(req, config.timeoutSeconds, async signal => {
+    const {id:owner}=req.user;
+    const respond = async (signal:AbortSignal) => {
       const conversation = q.conversation || randomUUID();
       const thread = threads.get(conversation);
-      const owner = req.user.id;
       if (q.conversation && (!thread || thread.owner !== owner || thread.expires <= Date.now()))
         throw new AssistantError('expired', 409);
       if (thread && (thread.roomId !== q.roomId || thread.deviceId !== q.deviceId)) throw new AssistantError('expired',409);
@@ -198,6 +220,22 @@ export default async function assistantRoutes(app: FastifyInstance) {
         remember(prior);
         return {...result,answer:'',kind:'limited',retryAfter:error.retryAfter,readings:data.devices.slice(0,5)};
       }
+    };
+    return limited(req,config.timeoutSeconds,async signal=>{
+      const scope=q.deviceId
+        ? await prisma.device.findFirst({where:{id:q.deviceId,OR:[{roomId:q.roomId,rackId:null},{rack:{roomId:q.roomId}}]},select:{name:true}})
+        : await prisma.room.findUnique({where:{id:q.roomId},select:{name:true}});
+      if(!scope)throw new AssistantError('empty',404);
+      const result=await respond(signal);
+      if(signal.aborted || revision!==started)throw new AssistantError('expired',409);
+      const {conversation,...display}=result;
+      try {
+        await saveHistory(owner,q.roomId,{...display,question:q.question,scope:q.deviceId?'device':'room',scopeName:scope.name});
+      } catch {
+        req.log.warn({code:'assistant.historyUnavailable'},'Could not save assistant history');
+        return {...result,historyUnavailable:true};
+      }
+      return result;
     });
   });
 }

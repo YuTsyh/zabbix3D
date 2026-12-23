@@ -8,7 +8,7 @@ test('search shortcut and manual AI switch do not send a prompt until submitted'
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   const fetcher = vi.fn(async (path: string, _init?: RequestInit) => Response.json(
-    path === '/api/assistant' ? { enabled:true, revision:'rev', model:'unit', origin:'https://example.org' }
+    path === '/api/assistant?roomId=lab' ? { enabled:true, revision:'rev', model:'unit', origin:'https://example.org' }
     : { answer:'Inspect [D1] and [D999]', conversation:'turn', observed:'2026-01-01T10:00:00Z',
       total:1, devices:[{ref:'D1',id:'dev'}] }));
   vi.stubGlobal('fetch', fetcher);
@@ -168,7 +168,7 @@ test('AI placeholder fills with Tab once, never posts and restores search with E
 });
 
 test.each([true,false])('no matches: Enter submits once only if enabled (%s)', async enabled=>{
-  const fetcher=vi.fn(async(path:string)=>Response.json(path==='/api/assistant'?
+  const fetcher=vi.fn(async(path:string)=>Response.json(path==='/api/assistant?roomId=lab'?
     {enabled,model:'local',origin:'https://example.org',revision:'abc'}:
     {answer:'Done',conversation:'turn',devices:[],total:0,observed:'2026-01-01T10:00:00Z'}));
   vi.stubGlobal('fetch',fetcher);
@@ -192,7 +192,7 @@ test.each([true,false])('no matches: Enter submits once only if enabled (%s)', a
 test('navigation preserves room chat, while explicit scope changes isolate model context', async () => {
   const sent: Record<string,string>[]=[];
   const fetcher=vi.fn(async(path:string,init?:RequestInit)=>{
-    if(path==='/api/assistant')return Response.json({enabled:true,revision:'rev',model:'local'});
+    if(path.startsWith('/api/assistant?roomId='))return Response.json({enabled:true,revision:'rev',model:'local'});
     if(init?.method==='DELETE')return Response.json({});
     const body=JSON.parse(String(init?.body));
     sent.push(body);
@@ -261,7 +261,7 @@ test('navigation preserves room chat, while explicit scope changes isolate model
 test('critical alert evidence resolves plain and emphasized refs without linking unknown devices', async () => {
   const {default:AssistantPanel}=await import('./AssistantPanel');
   const camera=vi.fn(), locate=vi.fn();
-  const fetcher=vi.fn(async (path:string)=>Response.json(path==='/api/assistant'
+  const fetcher=vi.fn(async (path:string)=>Response.json(path==='/api/assistant?roomId=r'
     ? {enabled:true,revision:'v1',model:'example'}
     : {answer:'Check **D28**, then D28 and [D28]. Unknown D99.',observed:'2026-01-02T11:44:51Z',
       total:30,devices:[{ref:'D28',id:'asset'}],topics:['alerts'],
@@ -284,4 +284,39 @@ test('critical alert evidence resolves plain and emphasized refs without linking
     fireEvent.click(screen.getByRole('button',{name:'Front'}));
     expect(camera).toHaveBeenCalledWith('front','asset');
   } finally {vi.unstubAllGlobals();}
+});
+
+test('restored replies never submit, new chat folds them and only confirmed deletion removes them',async()=>{
+  const {default:AssistantPanel}=await import('./AssistantPanel');
+  let fail=true;
+  const fetcher=vi.fn(async(_path:string,init?:RequestInit)=>{
+    if(init?.method==='DELETE')return fail ? Response.json({error:'unavailable'},{status:500}) : new Response(null,{status:204});
+    return Response.json({revision:'rev',enabled:true,model:'test',history:[{
+      question:'Previous question',answer:'Saved answer',devices:[],total:1,scope:'room',scopeName:'Lab',observed:'2026-01-01T00:00:00Z',
+    }]});
+  });
+  vi.stubGlobal('fetch',fetcher);
+  try{
+    render(<AssistantPanel admin={false} room={{id:'r 1',name:'Lab'}} lang="en" initial=""
+      deviceName={()=>undefined} locate={vi.fn()} close={vi.fn()}/>);
+    expect(await screen.findByText('Saved answer')).toBeVisible();
+    expect(fetcher.mock.calls[0][0]).toBe('/api/assistant?roomId=r%201');
+    fireEvent.click(screen.getByRole('button',{name:'New chat'}));
+    expect(screen.queryByText('Saved answer')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Earlier replies/}));
+    const clear=screen.getByRole('button',{name:'Clear history'});
+    fireEvent.click(clear);
+    fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fireEvent.click(clear);
+    fireEvent.click(screen.getAllByRole('button',{name:'Clear history'})[1]);
+    await screen.findByRole('alert');
+    expect(screen.getByText('Saved answer')).toBeVisible();
+    fail=false;
+    fireEvent.click(screen.getAllByRole('button',{name:'Clear history'})[1]);
+    await screen.findByRole('button',{name:/Example question/});
+    expect(screen.queryByText('Saved answer')).toBeNull();
+    expect(fetcher.mock.calls[2][0]).toBe('/api/assistant/history/r%201');
+    expect(fetcher.mock.calls[2][1]?.method).toBe('DELETE');
+  }finally{vi.unstubAllGlobals();}
 });

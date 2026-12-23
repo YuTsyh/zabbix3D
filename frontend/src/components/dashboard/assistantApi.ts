@@ -8,6 +8,7 @@ export type Settings = {
   modelRouting?:boolean; timeoutSeconds?: number; historyTurns?: number; temperature?: number;
 };
 export type Result = {
+  historyUnavailable?:boolean;
   kind?: 'noCritical'|'test'|'greeting'|'noMatch'|'clarify'|'unsupported'|'events'|'limited';
   topics?:string[]; retryAfter?:number; feed?:'history'|'active'|'cached';
   events?:{ref:string; clock:number; name:string; severity:number; recovered?:boolean; demo?:boolean}[];

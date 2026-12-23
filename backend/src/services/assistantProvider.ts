@@ -64,28 +64,36 @@ export function configure(data: unknown, prior?: Provider): Provider {
     timeoutSeconds, historyTurns, temperature };
 }
 
-function key() {
+function key(purpose:string) {
   const secret = process.env.LLM_ENCRYPTION_KEY || process.env.COOKIE_SECRET;
   if (!secret || secret.length < 32) throw new AssistantError('locked', 503);
-  return Buffer.from(hkdfSync('sha256', secret, 'digital-twin', assistantKey, 32));
+  return Buffer.from(hkdfSync('sha256', secret, 'digital-twin', purpose, 32));
 }
 
 export function seal(config: Provider) {
+  return sealData(assistantKey, config);
+}
+
+export function sealData(purpose:string, value:unknown) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key(), iv);
-  const bytes = Buffer.concat([cipher.update(JSON.stringify(config)), cipher.final()]);
+  const cipher = createCipheriv('aes-256-gcm', key(purpose), iv);
+  const bytes = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), bytes]).toString('base64');
+}
+
+export function openData(purpose:string, value:string) {
+  try {
+    const data = Buffer.from(value, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', key(purpose), data.subarray(0,12));
+    decipher.setAuthTag(data.subarray(12,28));
+    return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString());
+  } catch { throw new AssistantError('locked', 503); }
 }
 
 export async function readProvider() {
   const row = await prisma.appSetting.findUnique({ where: { key: assistantKey } });
   if (!row) return;
-  try {
-    const data = Buffer.from(row.value, 'base64');
-    const decipher = createDecipheriv('aes-256-gcm', key(), data.subarray(0,12));
-    decipher.setAuthTag(data.subarray(12,28));
-    return { ...defaults, ...JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString()) } as Provider;
-  } catch { throw new AssistantError('locked', 503); }
+  return { ...defaults, ...openData(assistantKey, row.value) } as Provider;
 }
 
 // No redirect following or forwarding of browser headers. Never relay upstream diagnostics.
