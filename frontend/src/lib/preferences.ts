@@ -16,7 +16,9 @@ export function readFontScale(): 1 | 2 | 3 {
   return saved === '3' ? 3 : saved === '2' ? 2 : 1;
 }
 
+export const fontScaleEvent = 'twin:font-scale';
 export function applyFontScale(scale: 1 | 2 | 3) {
   document.documentElement.dataset.fontScale = String(scale);
   writePreference('ui_font_scale', String(scale));
+  window.dispatchEvent(new CustomEvent(fontScaleEvent, {detail:scale}));
 }

@@ -74,6 +74,7 @@
 .policy small { display:block; font-size:.77rem; line-height:1.55; overflow-wrap:anywhere; }
 .policy summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
 .panel>small,.panel>p,.error { padding:3px 15px 11px; color:var(--text-secondary); font-size:.79rem; }
+.panel:has(.settings) { background:var(--surface-card); }
 .settings { padding:6px 16px 12px; }
 .settings label { font-size:.82rem; }
 .settings small { color:var(--text-secondary); font-size:.78rem; }
@@ -117,3 +118,24 @@
   .composer .send { min-width:36px; min-height:36px; }
   .policy { max-width:32%; }
 }
+
+.modelField { display:grid; min-width:0; gap:5px; }
+.modelHeading { display:flex; gap:6px; align-items:center; justify-content:space-between; }
+.modelHeading button { color:var(--accent); border:1px solid var(--stroke-control); }
+.modelList {
+  max-height:min(24dvh, 174px); overflow:auto; overscroll-behavior:contain; border-radius:7px;
+  background:var(--surface-card); border:1px solid var(--stroke-control); padding:3px;
+}
+.modelList [role=option] {
+  padding:8px; font:500 .9rem/1.4 var(--font-sans); cursor:pointer;
+  overflow-wrap:anywhere; border-radius:5px;
+}
+.modelList [aria-selected=true] { background:var(--surface-selected); color:var(--accent); }
+@media (hover:hover) and (pointer:fine) {
+  .modelList [role=option]:hover { background:var(--surface-selected); }
+}
+@media (pointer:coarse) { .modelList [role=option] {min-height:44px; padding-block:12px;} }
+.settings .parameters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:10px; }
+.settings small,.settings p { overflow-wrap:anywhere; line-height:1.5; }
+.settings p { margin:0; font-size:.84rem; }
+.settings { scroll-padding-bottom:58px; overscroll-behavior:contain; }

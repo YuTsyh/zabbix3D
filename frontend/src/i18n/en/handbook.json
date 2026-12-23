@@ -65,12 +65,13 @@
     ]
   },
   "labels": {
-    "title": "3D names",
-    "control": "Toolbar “3D names”",
+    "title": "Labels",
+    "control": "Toolbar “Labels”",
     "points": [
       "Shows device names. Rail numbers start at 1U at the bottom. Check the device panel for the exact U range.",
       "With a cabled selection, labels may only stay on related devices.",
-      "Selected/hovered devices still keep readable labels."
+      "Selected/hovered devices still keep readable labels.",
+      "Text size also affects labels. Dense 1U racks keep enough space between rows. Zoom in for larger names."
     ]
   },
   "env": {
@@ -91,7 +92,7 @@
       "With no matches and the Enter / Ask AI hint visible, Enter sends your text and a monitoring summary directly to the enabled AI service. Never enter secrets.",
       "Select AI or press Alt+Enter to draft a question in place. Tab fills the suggested question, Enter sends, Shift+Enter adds a line and Escape returns to search. Changing scope starts a new conversation.",
       "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
-      "Administrators can open AI settings, enter a Chat Completions base URL, model and optional key, test the connection and enable it for everyone. Keep secrets out of questions."
+      "In AI settings, admins can enter an API URL and optional key. Use Find models to search the list or type a model ID. Test with a short fixed prompt before enabling and saving. Advanced settings control length, timeout, temperature and previous turns."
     ]
   },
   "statusBar": {
@@ -115,7 +116,7 @@
   },
   "lang": {
     "title": "Language",
-    "control": "Flag beside the title",
+    "control": "Flag to the left of the title",
     "points": [
       "The flag at the top right of the sign-in card or beside the dashboard title shows the current language. On mobile, open Rooms and tools first.",
       "With two languages, tap the flag to switch. With three or more, tap it to open the list. A check marks the current language. Use the arrow keys to move, Enter to select or Esc to cancel.",
@@ -127,7 +128,7 @@
     "control": "Header AAA icon",
     "points": [
       "Three steps: S (default) → M → L → cycle.",
-      "Lit “A” glyphs show the active step.",
+      "The highlighted A letters show the current size. Device labels grow where space permits.",
       "Saved across reloads."
     ]
   },
@@ -135,9 +136,10 @@
     "title": "This guide",
     "control": "Header “Help”",
     "points": [
-      "Opens this guide: View / Edit / Bug log.",
-      "Pick a topic on the left; details on the right.",
-      "Admins can edit a page and save shared overrides."
+      "Choose view mode, edit mode or bug reports.",
+      "Press / to search titles and content in the current section. Use Up and Down to choose a topic, Home and End to jump to the first or last topic.",
+      "Escape clears the search, then closes help. Arrow keys still move the cursor while editing text.",
+      "Administrators can edit the guide for everyone."
     ]
   },
   "panelBasic": {

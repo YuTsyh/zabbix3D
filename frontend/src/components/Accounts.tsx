@@ -1,7 +1,7 @@
 import { localTimestamp } from '../i18n/format';
 import { accountsText } from '../i18n/accounts';
 import { commonText } from '../i18n/common';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { OrderDialog } from './OrderDialog';
 import css from './Accounts.module.css';
@@ -18,6 +18,11 @@ export function Accounts({ lang, username, personal, close }: {
 }) {
   const { expireSession, logout } = useAuth();
   const [mode, setMode] = useState<Mode>(personal ? 'password' : 'list');
+  const currentPassword=useRef<HTMLInputElement>(null);
+  // The child dialog must enter the top layer before the field can receive focus.
+  useLayoutEffect(()=>{
+    if(mode==='password') currentPassword.current?.focus({preventScroll:true});
+  },[mode]);
   const [target, setTarget] = useState<Account>();
   const [rows, setRows] = useState<Account[]>([]);
   const [filter, setFilter] = useState('');
@@ -154,7 +159,7 @@ export function Accounts({ lang, username, personal, close }: {
         </select>
       </label>}
       {mode === 'password' && <label>{accountsText(lang, 'accounts.currentPassword')}
-        <input name="currentPassword" type="password" required autoComplete="current-password" /></label>}
+        <input ref={currentPassword} name="currentPassword" type="password" required autoComplete="current-password" /></label>}
       {changing && <>
         <label>{accountsText(lang, 'accounts.newPassword')}
           <input name="password" type="password" required autoComplete="new-password" /></label>

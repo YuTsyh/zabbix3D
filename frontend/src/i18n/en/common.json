@@ -64,7 +64,7 @@
   "searchPlaceholder": "Device, host, rack, alert…",
   "selectDevicePrompt": "Click a device in the 3D view to see details.",
   "selectModel": "-- Select model --",
-  "show3DLabels": "3D labels",
+  "show3DLabels": "Labels",
   "slot": "U",
   "snapshotValue": "Synced value",
   "suppliedFrom": "From",

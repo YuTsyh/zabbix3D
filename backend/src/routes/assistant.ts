@@ -4,12 +4,12 @@ import type { Message } from '../services/assistantProvider.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { prisma } from '../prisma.js';
-import { AssistantError, assistantKey, complete, configure, readProvider, seal, type Provider } from '../services/assistantProvider.js';
+import { AssistantError, assistantKey, complete, configure, connection, listModels, readProvider, seal, type Provider } from '../services/assistantProvider.js';
 
 function present(config: Provider | undefined, admin: boolean, revision: string) {
   if (!config || (!config.enabled && !admin)) return { enabled: false, revision };
   const { apiKey, ...fields } = config;
-  return { enabled: config.enabled, origin: new URL(config.endpoint).origin, model: config.model,
+  return { enabled: config.enabled, origin: new URL(config.endpoint).origin, model: config.model, historyTurns: config.historyTurns,
     revision, ...(admin ? { ...fields, hasKey: !!apiKey } : {}) };
 }
 
@@ -30,7 +30,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
     throw error;
   });
 
-  async function limited<T>(req: FastifyRequest, work: (signal: AbortSignal) => Promise<T>) {
+  async function limited<T>(req: FastifyRequest, seconds: number, work: (signal: AbortSignal) => Promise<T>) {
     const user = req.user.id;
     const now = Date.now();
     for (const [id, timestamps] of attempts) {
@@ -44,7 +44,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
     active.set(user, controller);
     const socket = req.raw.socket;
     socket.once('close', abort);
-    try { return await work(AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])); }
+    try { return await work(AbortSignal.any([controller.signal, AbortSignal.timeout(seconds * 1000)])); }
     finally {
       socket.removeListener('close', abort);
       active.delete(user);
@@ -70,9 +70,13 @@ export default async function assistantRoutes(app: FastifyInstance) {
   app.get(admin, settings, async () => present(await readProvider(), true, revision));
   app.put(admin, settings, async req => save(req, configure(req.body, await readProvider())));
   app.delete(admin, settings, async req => save(req));
+  app.post(admin + '/models', settings, async req => {
+    const target = connection(req.body, await readProvider());
+    return limited(req, 12, signal => listModels(target, signal));
+  });
   app.post(admin + '/test', settings, async req => {
     const config = configure(req.body, await readProvider());
-    await limited(req, signal => complete(config, [{ role: 'user', content: 'Reply only with OK.' }], signal, true));
+    await limited(req, config.timeoutSeconds, signal => complete(config, [{ role: 'user', content: 'Reply only with OK.' }], signal, true));
     return { ok: true };
   });
 
@@ -86,7 +90,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
     if (!config?.enabled) throw new AssistantError('disabled', 409);
     const q = question(req.body);
     if (q.revision !== started || started !== revision) throw new AssistantError('changed', 409);
-    return limited(req, async signal => {
+    return limited(req, config.timeoutSeconds, async signal => {
       const conversation = q.conversation || randomUUID();
       const thread = threads.get(conversation);
       const owner = req.user.id;
@@ -101,9 +105,11 @@ export default async function assistantRoutes(app: FastifyInstance) {
         throw new AssistantError('expired', 409);
       threads.delete(conversation);
       if (threads.size >= 128) threads.delete(threads.keys().next().value!);
-      threads.set(conversation, { scope, owner, expires: Date.now() + 15 * 60000, turns: [
-        ...prior.slice(-4), { role: 'user', content: q.question }, { role: 'assistant', content: answer.slice(0, 2000) },
-      ] });
+      const turns: Message[] = config.historyTurns === 0 ? [] : [
+        ...prior, { role: 'user', content: q.question }, { role: 'assistant', content: answer.slice(0, 2000) },
+      ];
+      threads.set(conversation, { scope, owner, expires: Date.now() + 15 * 60000,
+        turns: turns.slice(-2 * config.historyTurns) });
       return { answer, conversation, devices, observed: data.observed, total: data.total };
     });
   });

@@ -69,5 +69,8 @@
   "userGuide.when": "When",
   "userGuide.where": "Where",
   "userGuide.whereEn": "Where (en)",
-  "userGuide.whereZh": "Where (zh)"
+  "userGuide.whereZh": "Where (zh)",
+  "userGuide.searchTopics": "Search help",
+  "userGuide.navigate": "Browse topics",
+  "userGuide.noMatch": "No matching topics. Try a different keyword."
 }

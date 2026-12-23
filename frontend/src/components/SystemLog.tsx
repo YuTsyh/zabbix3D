@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import styles from './DashboardView.module.css';
 import { useLanguage } from '../context/LanguageContext';
 
 const LogWindow = lazy(() => import('./LogWindow'));
@@ -25,7 +26,7 @@ export default function SystemLog() {
     return () => { window.removeEventListener('keydown', shortcut); window.removeEventListener('guide:open-system-log', guide); };
   }, []);
   return open ? (
-    <Suspense fallback={<span role="status">{t('loading')}</span>}>
+    <Suspense fallback={<span role="status" className={styles.panelPending}>{t('loading')}</span>}>
       <LogWindow guided={guided} close={() => setOpen(false)} />
     </Suspense>
   ) : null;

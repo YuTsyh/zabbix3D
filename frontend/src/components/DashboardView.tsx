@@ -33,7 +33,7 @@ import KeysSearchModal from './dashboard/KeysSearchModal';
 import { type PairingSource } from './dashboard/DeviceCablingPanel';
 import { LoadErrorBanner, ZabbixSyncBanner } from './DashboardBanners';
 import NavigationPractice, { needsPractice, practiceKey } from './guide/NavigationPractice';
-import { lazy, Suspense } from 'react';
+import { UserGuide } from './dashboard/headerPanels';
 import SpotlightOverlay from './guide/SpotlightOverlay';
 import CableWalkthrough, { type CableStage } from './guide/CableWalkthrough';
 import { chooseCableExample, type CableExample } from './guide/cableExample';
@@ -56,7 +56,6 @@ import {
   mergeSelectedDeviceFromRooms,
 } from '../lib/selectionSync';
 
-const UserGuide = lazy(() => import('./UserGuide'));
 
 interface DashboardViewProps {
   user: {
@@ -982,8 +981,8 @@ export default function DashboardView({ user }: DashboardViewProps) {
         />
       )}
 
-      {guideLoaded && <Suspense fallback={<div role="status" className={styles.notice}>{dashboardText(language, 'dashboardView.loadingHelp')}</div>}>
-      <UserGuide
+      {guideLoaded && <UserGuide
+        cancelLoading={() => { setGuideLoaded(false); setShowUserGuide(false); }}
         open={showUserGuide}
         onClose={() => setShowUserGuide(false)}
         canEdit={isAdmin}
@@ -1022,8 +1021,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
           setHoveredDevice(null);
           if (row && tourId !== 'search') setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
         }}
-      />
-      </Suspense>}
+      />}
 
       {cableTour && (
         <CableWalkthrough lang={language} sample={cableTour.sample} stage={cableTour.stage}

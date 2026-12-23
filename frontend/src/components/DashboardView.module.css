@@ -902,7 +902,40 @@
 }
 .dashboardHeader[data-inline=true] > div { flex:0 1 calc(50% - 44px); min-width:0; }
 .roomGroup { display:flex; align-items:center; gap:clamp(10px,1.1vw,22px); }
-.roomGroup .identity { min-width:0; flex:0 1 auto; max-width:38%; }
+.dashboardHeader .identity {
+  display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
+  align-items:center; column-gap:4px; min-width:0;
+}
+.identity > :first-child { grid-row:1 / span 2; grid-column:1; }
+.identity > .brandRow,.identity > .headerSubtitle { grid-column:2; }
+.identity .headerSubtitle { display:flex; align-items:center; gap:6px; text-align:start; min-width:0; }
+.identity .headerSubtitle > span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.identity .headerSubtitle > button {
+  max-width:61%; flex:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.identity .headerSubtitle > button::before { content:'·'; padding-inline-end:6px; }
+@media (max-width:760px) {
+  .dashboardHeader[data-inline=false] > .identity:first-child {
+    grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto; column-gap:4px;
+  }
+  .identity > :first-child { grid-row:auto; }
+  .identity > .brandRow { padding-inline-end:34px; }
+  .identity > .headerSubtitle { grid-column:3; padding-inline-start:32px; justify-content:flex-end; }
+}
+@media (min-width:761px) and (max-width:940px) {
+  .roomGroup .identity .headerSubtitle > span { position:absolute; clip-path:inset(50%); width:1px; height:1px; }
+  .roomGroup .identity .headerSubtitle > button { max-width:100%; }
+  .roomGroup .identity .headerSubtitle > button::before { content:none; }
+}
+.roomGroup .identity { flex:0 1 clamp(152px,17vw,244px); max-width:38%; }
+.panelPending {
+  position:fixed; top:78px; left:50%; transform:translateX(-50%); z-index:1100;
+  display:flex; align-items:center; gap:12px; padding:6px 8px 6px 14px;
+  background:var(--surface-card); color:var(--text-secondary); font-size:.84rem;
+  border:1px solid var(--stroke-control); border-radius:12px; box-shadow:0 5px 22px #0003;
+}
+.panelPending button { background:none; color:var(--accent); padding:6px; border:none; cursor:pointer; }
 .roomGroup :is(.headerTitle,.headerSubtitle) {
   min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
@@ -920,7 +953,7 @@
 .roomGroup .topControlLabel { display:none; }
 .roomGroup [data-tour="toolbar-labels"] { flex:none; white-space:nowrap; }
 .roomGroup .topCheckbox { width:15px; height:15px; accent-color:var(--accent); }
-.roomGroup .topCheckboxText { font-size:.78rem; }
+.roomGroup .topCheckboxText { min-width:0; font-size:.8rem; text-transform:none; font-family:var(--font-sans); }
 .dashboardHeader[data-inline=true] .headerRight {
   flex-wrap:nowrap; justify-content:flex-end; container:actions / inline-size;
 }
@@ -978,8 +1011,7 @@
 }
 @media (min-width:761px) and (max-width:1100px) {
   .roomGroup .headerTitle { font-size:.88rem; }
-  .roomGroup .topCheckboxText { display:none; }
-  .roomGroup [data-tour="toolbar-labels"] label::after { content:"3D"; font:600 12px var(--font-sans); }
+  .roomGroup .topCheckboxText { font-size:12px; }
   .roomGroup .topCheckbox { width:18px; height:18px; }
   .roomGroup .topControlItem label { min-height:36px; }
   .roomGroup .identity { max-width:41%; }

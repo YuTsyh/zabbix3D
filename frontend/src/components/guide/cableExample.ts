@@ -10,6 +10,8 @@ export type CableExample = {
   socket: boolean;
 };
 
+const portOrder = new Intl.Collator('en', {numeric:true});
+
 function hasPort(row: OperationRow, port: string) {
   const model = row.device.assetModel;
   const match = /^(Outlet|Power Input|Port) ([1-9]\d*)$/.exec(port);
@@ -41,9 +43,15 @@ export function chooseCableExample(
     add(id, a, b, sourcePort, targetPort);
     add(id, b, a, targetPort, sourcePort);
   }
-  options.sort((a, b) => b.rank - a.rank
-    || counts.get(b.sample.deviceId)! - counts.get(a.sample.deviceId)!
-    || a.sample.deviceId.localeCompare(b.sample.deviceId)
-    || a.sample.port.localeCompare(b.sample.port, 'en', { numeric: true }));
-  return options[0]?.sample ?? null;
+  // Only one example is needed. Avoid sorting every link when opening help.
+  let best = options[0];
+  for (let i=1;i<options.length;i++) {
+    const a=options[i], b=best;
+    const order = b.rank - a.rank
+      || counts.get(b.sample.deviceId)! - counts.get(a.sample.deviceId)!
+      || a.sample.deviceId.localeCompare(b.sample.deviceId)
+      || portOrder.compare(a.sample.port,b.sample.port);
+    if (order<0) best=a;
+  }
+  return best?.sample ?? null;
 }

@@ -69,5 +69,8 @@
   "userGuide.when": "時間",
   "userGuide.where": "操作位置",
   "userGuide.whereEn": "操作位置（英）",
-  "userGuide.whereZh": "操作位置（中）"
+  "userGuide.whereZh": "操作位置（中）",
+  "userGuide.searchTopics": "搜尋說明",
+  "userGuide.navigate": "切換主題",
+  "userGuide.noMatch": "找不到相關主題，請換個關鍵字。"
 }

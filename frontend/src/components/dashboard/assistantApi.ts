@@ -5,6 +5,7 @@ export type Translate = (key: AssistantKey) => string;
 export type Settings = {
   revision: string; enabled: boolean; origin?: string; model?: string; endpoint?: string;
   hasKey?: boolean; legacyTokens?: boolean; guidance?: string; maxTokens?: number;
+  timeoutSeconds?: number; historyTurns?: number; temperature?: number;
 };
 export type Result = {
   question: string; conversation: string; answer: string; observed: string; total: number;
@@ -19,7 +20,7 @@ export function forget(conversation?: string) {
 export function failure(error: unknown): AssistantKey {
   if (error instanceof RequestError) {
     if (error.status === 401 || error.status === 403) return 'error.auth';
-    if (['invalid','endpoint','newKey','denied','busy','unavailable','model','format','timeout',
+    if (['invalid','catalog','endpoint','newKey','denied','busy','unavailable','model','format','timeout',
       'empty','expired','changed','disabled','locked'].includes(error.message)) return ('error.' + error.message) as AssistantKey;
   }
   return 'error.unavailable';

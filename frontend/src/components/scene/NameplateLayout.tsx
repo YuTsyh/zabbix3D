@@ -1,12 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { fontScaleEvent } from '../../lib/preferences';
 import type { RoomData } from './roomTypes';
 import { roomSolids } from '../../../../backend/src/utils/kuai';
 import * as THREE from 'three';
 
 interface Entry {
   group:THREE.Group; aspect:number; width:number; height:number; rank:number;
-  cabinet:string; reveal?:()=>void; x:number; y:number; d:number; h:number; w:number; top:number;
+  cabinet:string; reveal?:()=>void; x:number; y:number; d:number; pixels:number; outside:boolean; h:number; w:number; top:number;
 }
 const Plates=createContext<ReturnType<typeof createLabelLayout>|null>(null);
 const point=new THREE.Vector3(), normal=new THREE.Vector3(), toEye=new THREE.Vector3();
@@ -105,10 +106,16 @@ export function createLabelLayout(room: RoomData) {
   const sight = labelVisibility(room);
   const entries = new Set<Entry>();
   const view = new THREE.Matrix4(), projection = new THREE.Matrix4();
-  let dirty = true, width = 0, height = 0;
+  let dirty = true, width = 0, height = 0, textScale = 1;
+  function setFontScale(level:number) {
+    const next=level===3 ? 1.2 : level===2 ? 1.1 : 1;
+    if (next===textScale) return;
+    textScale=next;
+    dirty=true;
+  }
 
   function add(label: Pick<Entry, 'group'|'aspect'|'width'|'height'|'rank'|'cabinet'|'reveal'>) {
-    const entry = {...label, x:0, y:0, d:0, h:0, w:0, top:0};
+    const entry = {...label, x:0, y:0, d:0, pixels:0, outside:false, h:0, w:0, top:0};
     entries.add(entry);
     dirty = true;
     return () => { entries.delete(entry); dirty = true; };
@@ -134,17 +141,26 @@ export function createLabelLayout(room: RoomData) {
       if(!parent)continue;
       parent.getWorldPosition(point);
       normal.setFromMatrixColumn(parent.matrixWorld,2).normalize();
-      if(normal.dot(toEye.subVectors(camera.position,point).normalize())<=.025)continue;
+      const distance=toEye.subVectors(camera.position,point).length();
+      if(normal.dot(toEye)<=distance*.025)continue;
       const key=sight.owner(entry.cabinet);
       normal.copy(point);
       point.applyMatrix4(camera.matrixWorldInverse);
       entry.d=-point.z;
       if(entry.d<.03 || entry.d>28)continue;
       point.applyMatrix4(camera.projectionMatrix);
-      if(Math.abs(point.x)>1 || Math.abs(point.y)>1 || sight.blocked(key,normal))continue;
+      // Retain one line of neighbours beyond the crop for spacing only.
+      // Otherwise the terminal 1U label jumps as its neighbour leaves the screen.
+      const outsideY=Math.abs(point.y)-1;
+      if(Math.abs(point.x)>1 || outsideY*size.height>56 || sight.blocked(key,normal))continue;
+      entry.outside=outsideY>0;
       entry.x=(1+point.x)*size.width/2;
       entry.y=(1-point.y)*size.height/2;
-      entry.h=THREE.MathUtils.clamp(entry.height*focal/entry.d,rank>=4?32:25,rank>=4?42:35);
+      // Use radial distance for desired size. Optical depth changes on a pan
+      // even without zooming, so use depth only to project the final quad.
+      entry.pixels=focal/distance;
+      const preferred=THREE.MathUtils.clamp(entry.height*entry.pixels,rank>=4?32:25,rank>=4?42:35);
+      entry.h=Math.min(42,preferred*textScale);
       if(!columns.has(key))columns.set(key,[]);
       columns.get(key)!.push(entry);
     }
@@ -155,10 +171,14 @@ export function createLabelLayout(room: RoomData) {
         const spacing=Math.min((rows[i+1]?.y??Infinity)-row.y,row.y-(rows[i-1]?.y??-Infinity));
         // A single scale for both axes. Neighbouring cabinets crossing in
         // screen space must never squeeze the glyphs horizontally.
-        const maxWidth=row.rank>=4?360:THREE.MathUtils.clamp(row.width*focal/row.d*1.24,100,360);
+        const maxWidth=row.rank>=4?360:THREE.MathUtils.clamp(row.width*row.pixels*1.24,100*textScale,360);
         row.h=Math.min(row.h,Math.min(maxWidth,size.width*.93)/row.aspect);
         if(row.rank<4)row.h=Math.min(row.h,Math.max(16,spacing/.55));
       }
+      let visible=0;
+      for(const row of rows) if(!row.outside)rows[visible++]=row;
+      if(!visible) continue;
+      rows.length=visible;
       packRows(rows,size.height);
       // Keep the two ends of a dense stack tied to the actual chassis.
       const first=rows[0],last=rows[rows.length-1];
@@ -195,11 +215,21 @@ export function createLabelLayout(room: RoomData) {
     return true;
   }
   const deviceCount = room.racks.reduce((n,rack) => n + rack.devices.length, room.devices?.length ?? 0);
-  return { add, update, deviceCount };
+  return { add, update, deviceCount, setFontScale };
 }
 
 export function NameplateLayout({room, moving, children}:{room:RoomData; moving:boolean; children:ReactNode}) {
   const layout = useMemo(() => createLabelLayout(room), [room]);
+  const invalidate=useThree(state=>state.invalidate);
+  useLayoutEffect(()=>{
+    function sync() {
+      layout.setFontScale(Number(document.documentElement.dataset.fontScale));
+      invalidate();
+    }
+    sync();
+    window.addEventListener(fontScaleEvent,sync);
+    return ()=>window.removeEventListener(fontScaleEvent,sync);
+  },[layout,invalidate]);
   useFrame(({camera, size}) => { layout.update(camera, size, moving); });
   return <Plates.Provider value={layout}>{children}</Plates.Provider>;
 }

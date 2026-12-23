@@ -64,7 +64,7 @@
   "searchPlaceholder": "搜尋設備、主機、機櫃、告警…",
   "selectDevicePrompt": "請在 3D 畫面中點選設備，查看詳細資訊。",
   "selectModel": "-- 請選擇型號 --",
-  "show3DLabels": "3D 名稱",
+  "show3DLabels": "顯示標籤",
   "slot": "U",
   "snapshotValue": "同步數值",
   "suppliedFrom": "來自",

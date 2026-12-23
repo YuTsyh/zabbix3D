@@ -22,13 +22,30 @@ function Icon({ name }: { name: string }) {
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name] ?? paths.log} /></svg>;
 }
 
+const easing = 'cubic-bezier(.23,1,.32,1)';
+const animateClick = (detail:number) => detail > 0 && !!Element.prototype.animate &&
+  !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 function Detail({ text, lang }: { text: string; lang: string }) {
   const line = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
+  const animation = useRef<Animation | null>(null);
+  function toggle(detail:number) {
+    const el = line.current!;
+    const from = el.getBoundingClientRect().height;
+    animation.current?.cancel();
+    if (animateClick(detail)) {
+      const to = open ? parseFloat(getComputedStyle(el).lineHeight) : el.scrollHeight;
+      animation.current = el.animate([{maxHeight:from+'px'}, {maxHeight:to+'px'}],{duration:180,easing});
+    }
+    setOpen(current=>!current);
+  }
   useLayoutEffect(() => {
     const el = line.current!;
-    const measure = () => setLong(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    const measure = () => {
+      if (el.dataset.open!=='true') setLong(el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -37,7 +54,7 @@ function Detail({ text, lang }: { text: string; lang: string }) {
   }, [text]);
   return <div className={styles.detail}>
     <span ref={line} data-open={open}>{text}</span>
-    {(long || open) && <button aria-expanded={open} onClick={() => setOpen(!open)}>
+    {(long || open) && <button aria-expanded={open} onClick={e=>toggle(e.detail)}>
       {open ? (systemLogText(lang, 'systemLog.less')) : (systemLogText(lang, 'systemLog.more'))}
     </button>}
   </div>;
@@ -56,6 +73,44 @@ function EventRow({ row, lang }: { row: LogEvent; lang: string }) {
   </li>;
 }
 
+// Retain only the closing day for its brief exit. Reverse an in-flight
+// animation from its current height when the operator clicks twice.
+function DayRows({open, slide, events, lang}:{
+  open:boolean; slide:boolean; events:LogEvent[]; lang:string;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const [retained,setRetained] = useState(open);
+  const previous = useRef(open);
+  const motion = useRef<Animation | null>(null);
+  useLayoutEffect(()=>{
+    if (previous.current===open) return;
+    previous.current=open;
+    const el=list.current;
+    const running=motion.current;
+    const from=running && el ? el.getBoundingClientRect().height : open ? 0 : el?.scrollHeight ?? 0;
+    const opacity=running && el ? Number(getComputedStyle(el).opacity) : open ? 0 : 1;
+    running?.cancel();
+    motion.current=null;
+    if (!slide || !el || !el.animate) {setRetained(open);return;}
+    if (open) setRetained(true);
+    const player=el.animate([
+      {height:from+'px',opacity},
+      {height:(open?el.scrollHeight:0)+'px',opacity:open?1:0}
+    ],{duration:open?200:150,easing,fill:open?"none":"forwards"});
+    motion.current=player;
+    player.onfinish=()=>{
+      if (motion.current!==player) return;
+      motion.current=null;
+      if(!open)setRetained(false);
+    };
+  },[open,slide]);
+  useLayoutEffect(()=>()=>{ motion.current?.cancel();motion.current=null; },[]);
+  if (!open && !retained) return null;
+  return <ul className={styles.entries} ref={list} inert={!open} aria-hidden={!open}>
+    {events.map(row=><EventRow key={row.id} row={row} lang={lang}/>)}
+  </ul>;
+}
+
 interface Filters { category: string; days: number; query: string; lang: string }
 interface Page { events: LogRow[]; nextBefore: number | null }
 const batchSize = 250;
@@ -67,6 +122,7 @@ function Results({ category, days, query, lang, clear }: Filters & { clear: () =
   const [mode, setMode] = useState<'first' | 'all' | 'none'>('first');
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const scroll = useRef<HTMLDivElement>(null);
+  const [slideDay,setSlideDay] = useState<string>();
   const today = displayTime(Date.now(), true).slice(0, 10);
   const since = days ? dayOffset(today, 1 - days) : '';
   const rows = useMemo(() => page?.events.map(row => formatEvent(row, lang)) ?? [], [page, lang]);
@@ -75,6 +131,7 @@ function Results({ category, days, query, lang, clear }: Filters & { clear: () =
 
 
   useLayoutEffect(() => {
+    setSlideDay(undefined);
     setLimit(query ? batchSize : 1);
     setMode('first');
     setOverrides({});
@@ -126,13 +183,14 @@ function Results({ category, days, query, lang, clear }: Filters & { clear: () =
               const offset = section.getBoundingClientRect().top - scroll.current.getBoundingClientRect().top;
               if (offset < 0) scroll.current.scrollTop += offset;
             }
-            setOverrides(prev => ({ ...prev, [date]: !open }));
+            setSlideDay(animateClick(event.detail) ? date : undefined);
+            setOverrides(prev => ({ ...prev, [date]: !(prev[date] ?? open) }));
           }}>
             <Icon name="arrow" />{title}
             <span className={styles.count}>{events.length}{partial && '+'}{systemLogText(lang, 'systemLog.events')}</span>
             {failures > 0 && <span className={styles.failure}>{systemLogText(lang, 'systemLog.outages')} {failures}</span>}
           </button></h3>
-          {open && <ul>{events.map(row => <EventRow key={row.id} row={row} lang={lang} />)}</ul>}
+          <DayRows open={open} slide={slideDay===date} events={events} lang={lang}/>
         </section>;
       })}
       {!groups.length && !busy && !error && <div className={styles.empty}>
@@ -147,7 +205,8 @@ function Results({ category, days, query, lang, clear }: Filters & { clear: () =
         <span role="status">{busy ? (systemLogText(lang, 'systemLog.loading')) :
           query ? (systemLogText(lang, 'systemLog.matches', { count, rows: rows.length }))
           : (systemLogText(lang, 'systemLog.loadedCount', { amount: count }))}</span>}
-      {groups.length > 0 && <button onClick={() => {
+      {groups.length > 0 && <button onClick={event => {
+        setSlideDay(animateClick(event.detail) ? groups[0]?.date : undefined);
         setOverrides({});
         setMode(allOpen ? 'none' : 'all');
         if (scroll.current) scroll.current.scrollTop = 0;

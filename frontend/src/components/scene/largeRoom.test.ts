@@ -113,3 +113,63 @@ test('free rack ranges include both boundaries and never bridge an installed dev
     gaps: [{ start: 1, end: 1, size: 1 }, { start: 4, end: 6, size: 3 }, { start: 9, end: 10, size: 2 }],
   });
 });
+
+test('pan preserves label size, font levels invalidate once and zoom stays capped',()=>{
+  const size={width:1280,height:800};
+  const camera=new PerspectiveCamera(45,1.6,.01,50);
+  const layout=createLabelLayout({id:'r',name:'Lab',width:8,depth:8,racks:[]});
+  const parent=new Group(),group=new Group();
+  parent.add(group);
+  layout.add({group,cabinet:'a',aspect:3.2,height:.09,width:.6,rank:0});
+  const cssHeight=()=>{
+    const center=group.getWorldPosition(new Vector3()).applyMatrix4(camera.matrixWorldInverse);
+    return group.scale.y * size.height * camera.projectionMatrix.elements[5] / (-2*center.z);
+  };
+  camera.position.z=3.2;
+  layout.update(camera,size);
+  const before=cssHeight();
+  camera.lookAt(1.55,0,0);
+  layout.update(camera,size);
+  expect(group.visible).toBe(true);
+  expect(cssHeight()).toBeCloseTo(before,5);
+  layout.setFontScale(2);
+  expect(layout.update(camera,size)).toBe(true);
+  expect(cssHeight()).toBeCloseTo(before*1.1,5);
+  expect(layout.update(camera,size)).toBe(false);
+  layout.setFontScale(3);
+  layout.update(camera,size);
+  expect(cssHeight()).toBeCloseTo(before*1.2,5);
+  camera.position.z=.7;
+  camera.lookAt(0,0,0);
+  layout.update(camera,size);
+  expect(cssHeight()).toBeCloseTo(42);
+  expect(group.scale.x/group.scale.y).toBeCloseTo(3.2);
+});
+
+test('dense 1U stacks keep all neighbours, including a neighbour crossing the frame edge',()=>{
+  const size={width:1000,height:700};
+  const camera=new PerspectiveCamera(45,10/7,.01,40);
+  camera.position.z=3;
+  const layout=createLabelLayout({id:'r',name:'Lab',width:8,depth:8,racks:[]});
+  const groups=Array.from({length:30},(_,i)=>{
+    const parent=new Group(),group=new Group();
+    parent.position.y=i*.04445;
+    parent.add(group);
+    layout.add({group,cabinet:'a',aspect:4,height:.09,width:.5,rank:0});
+    return group;
+  });
+  layout.setFontScale(3);
+  camera.position.y=.65;
+  layout.update(camera,size);
+  expect(groups.every(g=>g.visible)).toBe(true);
+  for(let i=1;i<groups.length;i++) {
+    const y=(g:Group)=>g.getWorldPosition(new Vector3()).y;
+    expect(y(groups[i])-y(groups[i-1])).toBeGreaterThanOrEqual((groups[i].scale.y+groups[i-1].scale.y)*.275-1e-7);
+  }
+  const edge=29*.04445-3*Math.tan(Math.PI/8);
+  camera.position.y=edge+.0001; layout.update(camera,size);
+  const before=groups[28].scale.y;
+  camera.position.y=edge-.0001; layout.update(camera,size);
+  expect(groups[29].visible).toBe(false);
+  expect(groups[28].scale.y).toBeCloseTo(before,5);
+});

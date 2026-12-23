@@ -80,8 +80,8 @@ npm run dev --prefix backend
 
 點相機回到預設視角。右鍵或長按相機可將目前角度設為預設，依帳號和機房記在本機瀏覽器。
 
-1. 管理員開啟 AI 設定，輸入相容 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) 的 API 根網址（如 `https://api.openai.com/v1`）或完整的 `/chat/completions` 網址、模型 ID 及選用金鑰。
-2. **測試連線**只送固定短訊息，可能產生費用。預設使用 `max_completion_tokens`，舊版服務可在進階設定改用 `max_tokens`。僅支援文字回覆。確認模型、資料政策與費用後勾選開放並儲存。預設關閉，開放後所有登入者共用。
+1. 管理員開啟 AI 設定，輸入相容 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) 的 API 根網址（如 `https://api.openai.com/v1`）或完整的 `/chat/completions` 網址及選用金鑰。按 **偵測模型** 由伺服器查詢同一路徑下的 [模型清單](https://developers.openai.com/api/reference/resources/models/methods/list/)，用關鍵字搜尋後點選或按 ↑ ↓ 和 Enter。查詢不會傳送機房資料或儲存設定。服務可能未開放清單或只列部分模型，仍可手動輸入模型 ID。
+2. **測試連線**只送固定短訊息，可能產生費用。預設使用 `max_completion_tokens`，只有服務要求時才在進階設定改用 `max_tokens`。兩者都是限制回覆長度的欄位，支援的模型不同。可設定逾時（10–120 秒，預設 45）、帶入的對話（0–3 輪，預設 3）與隨機度（0–2）。隨機度留空時不傳此參數，以支援固定設定的模型。僅支援文字回覆。確認模型、資料政策與費用後勾選開放並儲存。預設關閉，開放後所有登入者共用。
 3. 後端預設接受 HTTPS。可用 `LLM_ALLOWED_ORIGINS` 設定逗號分隔的精確來源清單（協定、主機與非預設連接埠，不含路徑）。HTTP 或本機回環 IP 需明確列入，例如隔離測試用 `http://127.0.0.1:11434`。容器內的回環位址指向容器本身。正式環境請為網頁及模型端點啟用 HTTPS。修改環境設定後重啟後端。
 
 送出時，服務會收到原文問題、最多 3 輪對話、選用的分析偏好與即時讀取的快取摘要。機房摘要含全室狀態統計及最多 24 台代表設備，設備摘要可含最多 16 台次要主機。快照使用代號，限狀態、設備類型、監控時間與數值、告警統計及合約剩餘天數。設備名稱、IP 欄位、備註、告警原文及日誌不納入快照。請勿在問題或偏好中填入機密。模型沒有操作或查詢工具，回答須搭配原始監控值確認，快照無法證明歷史趨勢。

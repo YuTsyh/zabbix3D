@@ -5,7 +5,7 @@ import { commonText } from '../i18n/common';
 import { guideText } from '../i18n/guide';
 import { confirmAction } from '../lib/feedback';
 import { usePanelDialog } from './usePanelDialog';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import {
   DEFAULT_GUIDE_FEATURES,
@@ -73,6 +73,10 @@ export default function UserGuide({
   const { language } = useLanguage();
   const [topTab, setTopTab] = useState<TopTab>('view');
   const [featureId, setFeatureId] = useState<GuideFeatureId>('overview');
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLElement>(null);
   const [overrides, setOverrides] = useState<GuideOverridesMap>({});
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<GuideOverride>({});
@@ -138,8 +142,49 @@ export default function UserGuide({
     [guideMode, overrides, canEdit]
   );
 
-  const active: GuideFeature | undefined =
-    features.find((f) => f.id === featureId) || features[0];
+  const matches = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/);
+    if (!query.trim()) return features;
+    return features.filter(f => {
+      const translated = article(language,f.id);
+      const text = [f.titleZh,f.titleEn,f.controlZh,f.controlEn,...f.pointsZh,...f.pointsEn,
+        translated?.title, translated?.control, ...(translated?.points ?? [])].join(' ').toLowerCase();
+      return words.every(word => text.includes(word));
+    });
+  },[features,query,language]);
+  const active: GuideFeature | undefined = matches.find(f=>f.id===featureId) ?? matches[0];
+
+  useLayoutEffect(()=>{
+    if (!open || !isGuide) return;
+    if (detail.current) detail.current.scrollTop = 0;
+    nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({block:'nearest', inline:'nearest'});
+  },[open,isGuide,active?.id,editing]);
+
+  function navigate(e:KeyboardEvent<HTMLDialogElement>) {
+    if (!isGuide || editing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing || e.keyCode===229) return;
+    const el=e.target as HTMLElement;
+    const typing=el.closest('input,select,textarea,[contenteditable=true]');
+    if (typing && el!==search.current) return;
+    if (e.key==='/' && !typing) {
+      e.preventDefault();e.stopPropagation();
+      search.current?.focus();search.current?.select();
+      return;
+    }
+    if (e.key==='Escape' && query) {
+      e.preventDefault();e.stopPropagation();setQuery('');
+      return;
+    }
+    const fromSearch=el===search.current;
+    if (!matches.length || !['ArrowUp','ArrowDown','Home','End','Enter'].includes(e.key)) return;
+    if ((e.key==='Enter' && !fromSearch) || (fromSearch && (e.key==='Home'||e.key==='End'))) return;
+    e.preventDefault();e.stopPropagation();
+    const current=active ? matches.indexOf(active) : 0;
+    const index=e.key==='Home'?0:e.key==='End'?matches.length-1:
+      fromSearch ? (e.key==='ArrowUp'?matches.length-1:current)
+      : Math.min(matches.length-1,Math.max(0,current+(e.key==='ArrowUp'?-1:1)));
+    setFeatureId(matches[index].id);
+    nav.current?.querySelectorAll<HTMLButtonElement>('[data-guide-feature]')[index]?.focus({preventScroll:true});
+  }
 
   useEffect(() => {
     if (!isGuide) return;
@@ -296,7 +341,7 @@ export default function UserGuide({
     AREA_LABELS[a]?.(language) ?? a;
 
   return (
-    <dialog data-fullscreen="" ref={dialog} className={styles.overlay} aria-label={guideText(language, 'userGuide.helpGuide')}
+    <dialog data-fullscreen="" ref={dialog} onKeyDown={navigate} className={styles.overlay} aria-label={guideText(language, 'userGuide.helpGuide')}
       onCancel={onCancel}>
       <div data-panel-sheet="" className={styles.modal}>
         <header className={styles.header}>
@@ -308,7 +353,7 @@ export default function UserGuide({
           </div>
           <div className={styles.headerActions}>
             {canEdit && isGuide && !editing && (
-              <button type="button" className={styles.secondaryBtn} onClick={startEdit} disabled={saving || loading || guideError}>
+              <button type="button" className={styles.secondaryBtn} onClick={startEdit} disabled={saving || loading || guideError || !active}>
                 <EditIcon size={12} /> {guideText(language, 'userGuide.editPage')}
               </button>
             )}
@@ -355,6 +400,7 @@ export default function UserGuide({
               className={`${styles.modeTab} ${topTab === tab ? styles.modeTabActive : ''}`}
               onClick={() => {
                 setTopTab(tab);
+                setQuery('');
                 if (tab === 'view') setFeatureId('overview');
                 if (tab === 'edit') setFeatureId('adminEnter');
                 setEditing(false);
@@ -367,10 +413,21 @@ export default function UserGuide({
 
         {isGuide ? (
           <div className={styles.body}>
-            <nav className={styles.featureNav}>
-              {features.map((f) => (
+            <div className={styles.directory}>
+              <label className={styles.lookup}>
+                <svg width="16" height="16" aria-hidden="true" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.7">
+                  <circle cx="8" cy="8" r="5.6"/><path d="m12 12 5 5"/>
+                </svg>
+                <input type="search" value={query} ref={search} disabled={editing} onChange={e=>setQuery(e.target.value)}
+                  aria-label={guideText(language,'userGuide.searchTopics')} aria-keyshortcuts="/"
+                  placeholder={guideText(language,'userGuide.searchTopics')}/>
+                {!query && <kbd aria-hidden="true">/</kbd>}
+              </label>
+            <nav ref={nav} className={styles.featureNav} aria-label={guideText(language,'userGuide.helpGuide')}>
+              {matches.map((f) => (
                 <button
-                  key={f.id} data-guide-feature={f.id}
+                  key={f.id} data-guide-feature={f.id} aria-current={active?.id===f.id?'page':undefined}
+                  tabIndex={active?.id===f.id?0:-1} aria-keyshortcuts="ArrowUp ArrowDown Home End"
                   type="button"
                   className={`${styles.featureBtn} ${active?.id === f.id ? styles.featureBtnActive : ''}`}
                   onClick={() => {
@@ -383,13 +440,18 @@ export default function UserGuide({
                 </button>
               ))}
             </nav>
+            {matches.length>0 && <span className={styles.navHelp}><kbd>↑</kbd> <kbd>↓</kbd> {guideText(language,'userGuide.navigate')}</span>}
+            </div>
 
+            {!active && <p className={styles.noMatch} role="status">{guideText(language,'userGuide.noMatch')}</p>}
             {active && (
-              <article className={styles.featureDetail}>
+              <article className={styles.featureDetail} ref={detail} tabIndex={0} aria-label={title}>
                 {!editing ? (
                   <>
-                    <div className={styles.detailIconLarge} aria-hidden>{active.glyph}</div>
-                    <h3 className={styles.detailTitle}>{title}</h3>
+                    <div className={styles.topicHeading}>
+                      <span className={styles.detailIconLarge} aria-hidden>{active.glyph}</span>
+                      <h3 className={styles.detailTitle} aria-live="polite">{title}</h3>
+                    </div>
                     <div className={styles.controlChip}>
                       {guideText(language, 'userGuide.where')}: {control}
                     </div>

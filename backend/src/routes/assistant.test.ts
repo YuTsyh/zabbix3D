@@ -20,8 +20,12 @@ test('opt-in monitoring assistant', async t => {
   const provider = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    requests.push({ path: req.url!, auth: req.headers.authorization, body: JSON.parse(body) });
+    requests.push({ path: req.url!, auth: req.headers.authorization, body: body ? JSON.parse(body) : undefined });
     res.writeHead(status, { 'Content-Type': 'application/json' });
+    if (req.method === 'GET' && status === 200) {
+      res.end(JSON.stringify({ data: [{id:'z'}, {id:'a:2'}, {id:'z'}, {id:secret}, {id:'<html>'}, null], owned_by:'private' }));
+      return;
+    }
     res.end(JSON.stringify(status === 200
       ? { choices: [{ message: { role: 'assistant', content: 'Check [D1]' }, finish_reason: 'stop' }] }
       : { error: { message: 'Private provider diagnostic' } }));
@@ -51,7 +55,7 @@ test('opt-in monitoring assistant', async t => {
     assert.equal((await app.inject({ url: '/api/assistant' })).statusCode, 401);
     assert.equal((await app.inject({ method:'POST', url: ask, headers: viewer,
       payload: { roomId: 'room', question: 'why?' } })).statusCode, 409);
-    for (const [method, url] of [['GET',config],['PUT',config],['POST',config + '/test']] as const) {
+    for (const [method, url] of [['GET',config],['PUT',config],['POST',config + '/test'],['POST',config + '/models']] as const) {
       assert.equal((await app.inject({ method, url, headers: viewer,
         ...(method !== 'GET' && {payload: settings}) })).statusCode, 403);
     }
@@ -66,6 +70,10 @@ test('opt-in monitoring assistant', async t => {
     assert.equal(requests[0].path, '/v1/chat/completions');
     assert.equal(requests[0].auth, 'Bearer ' + secret);
     assert.equal(requests[0].body.messages.length, 1);
+    assert.equal(requests[0].body.temperature, undefined);
+    for (const invalid of [{timeoutSeconds:9}, {timeoutSeconds:121}, {historyTurns:4}, {historyTurns:0.5}, {temperature:2.1}, {temperature:'0'}]) {
+      assert.equal((await save({...settings, ...invalid})).statusCode, 400);
+    }
     assert.equal((await app.inject({ url: '/api/assistant', headers: viewer })).json().enabled, false);
     const saved = await save(settings);
     assert.equal(saved.statusCode, 200);
@@ -82,6 +90,25 @@ test('opt-in monitoring assistant', async t => {
     const detail = await app.inject({url:config, headers:admin});
     assert.equal(detail.json().hasKey, true);
     assert.ok(!detail.body.includes(secret));
+  });
+  await t.test('model discovery is explicit, scoped to the saved URL, and never forwards a prompt or raw response', async () => {
+    const endpoint = origin + '/v1/chat/completions';
+    const list = (extra = {}) => app.inject({method:'POST',url:config+'/models',headers:admin,payload:{endpoint,...extra}});
+    assert.equal((await list({ endpoint: origin + '/other/v1' })).json().error,'newKey');
+    assert.equal((await list({ endpoint: origin + '/v1?redirect=true' })).json().error,'endpoint');
+    const found = await list();
+    assert.equal(found.statusCode,200);
+    assert.deepEqual(found.json(),{models:['a:2','z'],partial:false});
+    assert.deepEqual(requests.at(-1),{path:'/v1/models',auth:'Bearer '+secret,body:undefined});
+    assert.equal((await list({ endpoint:origin+'/gateway/v1', apiKey:'replacement' })).statusCode,200);
+    assert.equal(requests.at(-1)?.path,'/gateway/v1/models');
+    assert.equal(requests.at(-1)?.auth,'Bearer replacement');
+    status = 404;
+    assert.deepEqual((await list({clearKey:true})).json(), {error:'catalog'});
+    assert.equal(requests.at(-1)?.auth, undefined);
+    status = 401;
+    assert.deepEqual((await list()).json(), {error:'denied'});
+    status = 200;
   });
   await t.test('viewer questions use scoped anonymous facts, not raw events, names or user roles', async () => {
     const model = await prisma.assetModel.create({data: { name: 'Private model', type:'SERVER', heightU: 2 }});
@@ -137,9 +164,11 @@ test('opt-in monitoring assistant', async t => {
     assert.equal((await send()).statusCode,409);
   });
   await t.test('legacy provider compatibility, changing configuration, expiry and per-user limits', async () => {
-    const full = { ...settings, endpoint:origin+'/v1/chat/completions', legacyTokens:true, apiKey:'', clearKey:true };
+    const full = { ...settings, endpoint:origin+'/v1/chat/completions', legacyTokens:true, temperature:0, historyTurns:0, timeoutSeconds:90, apiKey:'', clearKey:true };
     const save = () => app.inject({method:'PUT',url:config,headers:admin,payload:full});
     const initial = (await save()).json();
+    assert.equal(initial.timeoutSeconds,90);
+    assert.equal(initial.historyTurns,0);
     const room = await prisma.room.findFirstOrThrow();
     const askOnce = (extra:object={}) => app.inject({method:'POST',url:ask,headers:admin,
       payload:{roomId:room.id, question:'Snapshot', revision:initial.revision, ...extra}});
@@ -148,7 +177,10 @@ test('opt-in monitoring assistant', async t => {
     assert.equal(requests.at(-1)?.auth,undefined);
     assert.equal(requests.at(-1)?.body.max_tokens,640);
     assert.equal(requests.at(-1)?.body.max_completion_tokens,undefined);
+    assert.equal(requests.at(-1)?.body.temperature,0);
     const {conversation} = first.json();
+    assert.equal((await askOnce({conversation})).statusCode,200);
+    assert.equal(requests.at(-1)?.body.messages.length,2);
     assert.equal((await app.inject({method:'DELETE',url:ask+'/'+conversation,headers:admin})).statusCode,204);
     assert.equal((await askOnce({conversation})).json().error,'expired');
     await save();

@@ -408,13 +408,13 @@ html[data-lamp-motion="off"]::view-transition-old(root) { animation-duration: 46
   dialog[data-panel-motion][open],
   dialog[data-panel-motion][open]::backdrop,
   dialog[data-panel-motion][open] > [data-panel-sheet] {
-    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,0,0,1);
+    transition: opacity 160ms cubic-bezier(.23,1,.32,1), translate 180ms cubic-bezier(.23,1,.32,1);
   }
   dialog[data-panel-motion="closing"][open],
   dialog[data-panel-motion="closing"][open]::backdrop,
   dialog[data-panel-motion="closing"][open] > [data-panel-sheet] {
-    transition-duration: 110ms;
-    transition-timing-function: ease-in;
+    transition-duration: 125ms;
+    transition-timing-function: cubic-bezier(.23,1,.32,1);
     opacity: 0;
   }
   dialog[data-panel-motion="closing"]:not([data-fullscreen]),
