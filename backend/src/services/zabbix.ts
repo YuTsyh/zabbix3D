@@ -80,6 +80,13 @@ export class ZabbixClient {
             || !Number.isFinite(Number(row.value_avg))) throw Error('Invalid trend');
           continue;
         }
+        if (method === 'event.get') {
+          if (!/^\d+$/.test(row?.eventid) || !/^[0-5]$/.test(row.severity) || !/^\d+$/.test(row.clock)
+            || typeof row.name !== 'string' || !Array.isArray(row.hosts) || !/^\d+$/.test(row.r_eventid)
+            || !row.hosts.some((host: any) => typeof host?.hostid==='string' && params.hostids.includes(host.hostid)))
+            throw Error('Invalid trigger event');
+          continue;
+        }
         if (method === 'history.get') {
           if (!row || !Number.isFinite(Number(row.clock)) || !Number.isFinite(Number(row.value))) throw Error('Invalid history');
           continue;
@@ -162,6 +169,16 @@ export class ZabbixClient {
     return this.request('host.get', {
       ...(hostIds ? { hostids: hostIds } : {}),
       output: ['hostid', 'host', 'name', 'status', 'maintenance_status'],
+    });
+  }
+
+  async recentEvents(hostids: string[], limit:number) {
+    // Zabbix treats an empty host filter as unrestricted. Never send it.
+    if (!hostids.length || hostids.some(id=>!/^\d+$/.test(id))) return [];
+    return this.request('event.get', {
+      source:0, object:0, value:1, hostids, selectHosts:['hostid'],
+      output:['eventid','clock','name','severity','r_eventid'],
+      sortfield:['clock','eventid'], sortorder:'DESC', limit,
     });
   }
 

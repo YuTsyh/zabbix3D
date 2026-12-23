@@ -139,3 +139,11 @@
 .settings small,.settings p { overflow-wrap:anywhere; line-height:1.5; }
 .settings p { margin:0; font-size:.84rem; }
 .settings { scroll-padding-bottom:58px; overscroll-behavior:contain; }
+
+.feedTitle,.history article small { display:block; color:var(--text-secondary); font-size:.8rem; line-height:1.5; }
+.history article .warning { color:var(--tone-warn); }
+.events { padding:0; margin:6px 0 0; list-style:none; }
+.events li,.reading { padding:8px 0; border-top:1px solid var(--stroke); font-size:.86rem; line-height:1.45; }
+.events li>div { display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; font-size:.76rem; color:var(--text-secondary); }
+.events time { font-variant-numeric:tabular-nums; }
+.events [data-high=true] { color:var(--tone-warn); }

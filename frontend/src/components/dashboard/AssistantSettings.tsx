@@ -105,7 +105,7 @@ export default function AssistantSettings({config, t, saved, back}: Props) {
         method: confirm ? 'DELETE' : test ? 'POST' : 'PUT', signal: controller.signal,
         body: confirm ? undefined : JSON.stringify({
           ...target, model: String(data.get('model')).trim(), enabled: data.has('enabled'),
-          legacyTokens: data.has('legacy'), maxTokens: Number(data.get('limit')), guidance: data.get('guidance'),
+          modelRouting:data.has('routing'), legacyTokens: data.has('legacy'), maxTokens: Number(data.get('limit')), guidance: data.get('guidance'),
           timeoutSeconds: Number(data.get('timeout')), historyTurns: Number(data.get('history')),
           temperature: data.get('temperature') ? Number(data.get('temperature')) : undefined,
         }),
@@ -148,6 +148,8 @@ export default function AssistantSettings({config, t, saved, back}: Props) {
             defaultValue={config.historyTurns ?? 3}/></label>
         </div>
         <small>{t('parameterHint')}</small>
+        <label className={css.toggle}><input type="checkbox" name="routing" defaultChecked={config.modelRouting!==false}/>{t('routing')}</label>
+        <small>{t('routingHint')}</small>
         <label className={css.toggle}><input type="checkbox" name="legacy" defaultChecked={config.legacyTokens}/>{t('legacy')}</label>
         <small>{t('legacyHint')}</small>
         <label>{t('guidance')}<textarea name="guidance" rows={2} maxLength={400} placeholder={t('preference')}

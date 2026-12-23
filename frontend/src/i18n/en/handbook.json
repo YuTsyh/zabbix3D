@@ -89,8 +89,8 @@
     "points": [
       "Search all rooms by device, model, rack, U position, host or alert. Separate keywords with spaces.",
       "Press / to focus search. Use Tab or the arrow keys to select equipment, Enter to locate and Escape to clear.",
-      "With no matches and the Enter / Ask AI hint visible, Enter sends your text and a monitoring summary directly to the enabled AI service. Never enter secrets.",
-      "Select AI or press Alt+Enter to draft a question in place. Tab fills the suggested question, Enter sends, Shift+Enter adds a line and Escape returns to search. Changing scope starts a new conversation.",
+      "With no matches and the Enter / Ask AI hint visible, Enter submits the question. Relevant readings are selected by topic. For complex questions, the model can check alerts and then request relevant device readings. Only the final answer and sources appear. Never enter secrets.",
+      "Select AI or press Alt+Enter to draft a question in place. Tab fills the suggested question, Enter sends, Shift+Enter adds a line and Escape returns to search. Changing scope starts a new conversation. “Last five events” directly queries Zabbix, including resolved events. Select a device to locate it.",
       "Select a cited device to locate it. Use the camera controls to see its front, rear, top or rack, or frame the entire room.",
       "In AI settings, admins can enter an API URL and optional key. Use Find models to search the list or type a model ID. Test with a short fixed prompt before enabling and saving. Advanced settings control length, timeout, temperature and previous turns."
     ]

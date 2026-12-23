@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { requestJson } from '../../api/client';
 import { assistantText, type AssistantKey } from '../../i18n/assistant';
+import { displayTime, zoneLabel } from '../../lib/displayTime';
 import { locale } from '../../i18n/runtime';
 import { adminPath, chatPath, failure, forget, type Result, type Settings, type Translate } from './assistantApi';
 import AssistantSettings from './AssistantSettings';
@@ -64,7 +65,7 @@ function useQuestionHint(active:boolean) {
   return {key:suggestions[index], fading};
 }
 
-function Answer({ result, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Result; t: Translate }) {
+function Answer({ result, reuse, lang, t, deviceName, locate, camera, hasRack }: Pick<Props,'lang'|'deviceName'|'locate'|'camera'|'hasRack'> & { result: Result; t: Translate; reuse: (question:string)=>void }) {
   const sources = new Map(result.devices.map(d => [d.ref, d.id]));
   const [expanded, setExpanded] = useState(false);
   const link = (ref: string, key: string | number) => {
@@ -73,13 +74,49 @@ function Answer({ result, lang, t, deviceName, locate, camera, hasRack }: Pick<P
     return id && name ? <button key={key} className={css.link} type="button"
       onClick={() => locate(id)}>{ref} · {name}</button> : <span key={key}>[{ref}]</span>;
   };
+  const pct=(label:string,main?:number,peak?:number)=>{
+    if(main==null && peak==null)return;
+    const values=main==null ? '' : label+' '+main+'%';
+    const highest=peak!=null && (main==null || peak>main) ? t('hostPeak')+' '+peak+'%' : '';
+    return [values || label,highest].filter(Boolean).join(' / ');
+  };
+  const kind=result.kind;
+  const prompt=<div className={css.user}>{result.question}</div>;
+  if(kind && kind!=='limited' && kind!=='events') return <article>
+    {prompt}<div className={css.answer}>{t(('reply.'+kind) as AssistantKey)}</div>
+    {kind==='test' && <small>{t('noInventory')}</small>}
+  </article>;
+  if(kind==='events') return <article>
+    {prompt}<div className={css.feedTitle}>{t(result.feed==='history'?'eventHistory':result.feed==='active'?'eventCurrent':'eventCached')} · {zoneLabel}</div>
+    {!result.events?.length && <small>{t('eventNone')}</small>}
+    <ol className={css.events}>{result.events?.map((event,i)=><li key={i}>
+      <div><time>{displayTime(event.clock*1000,true)}:{displayTime(event.clock*1000).slice(-2)}</time>
+        <span data-high={!event.recovered && event.severity>=4}>S{event.severity} · {t(event.recovered?'eventRecovered':'eventOpen')}</span>
+        {event.demo && <span>{t('eventDemo')}</span>}</div>
+      {link(event.ref,i)} {event.name}
+    </li>)}</ol>
+  </article>;
+  const topics=result.topics?.map(item=>t(('topic.'+item) as AssistantKey)).join(' / ');
   return <article>
-    <div className={css.user}>{result.question}</div>
-    <div className={css.answer}>{result.answer.split(/(\[D\d+\])/g).map((part,i) =>
-      i % 2 ? link(part.slice(1,-1),i) : part)}</div>
+    {prompt}
+    {kind==='limited' ? <>
+      <small className={css.warning}>{t('localFallback')} {result.retryAfter && t('retryTime')+' '+displayTime(Date.parse(result.observed)+result.retryAfter*1000)}</small>
+      {!result.readings?.length && <p>{t('noValues')}</p>}
+      {result.readings?.map(r=><div className={css.reading} key={r.ref}>{link(r.ref,r.ref)} {[
+        pct('CPU',r.cpuPct,r.peakPct?.cpu),
+        pct(t('topic.memory'),r.memoryPct,r.peakPct?.memory),
+        pct(t('topic.disk'),r.diskPct,r.peakPct?.disk),
+        r.rxBps!=null && '↓ '+r.rxBps.toLocaleString()+' bps',
+        r.txBps!=null && '↑ '+r.txBps.toLocaleString()+' bps',
+        r.activeAlerts!=null && t('topic.alerts')+' '+r.activeAlerts,
+        r.contractDaysUTC!=null && t('daysLeft')+' '+r.contractDaysUTC,
+      ].filter(Boolean).join(' · ') || '—'}</div>)}
+      <button type="button" className={css.link} onClick={()=>reuse(result.question)}>{t('reuse')}</button>
+    </> : <div className={css.answer}>{result.answer.split(/(\[D\d+\])/g).map((part,i) =>
+      i % 2 ? link(part.slice(1,-1),i) : part)}</div>}
     <CameraActions {...{result,deviceName,camera,hasRack,t}}/>
     <details className={css.sources} onToggle={e => setExpanded(e.currentTarget.open)}>
-      <summary>{t('sources')} · {result.devices.length}/{result.total} · {new Date(result.observed).toLocaleTimeString(locale(lang))}</summary>
+      <summary>{topics || t('sources')} · {result.devices.length}/{result.total} · {new Date(result.observed).toLocaleTimeString(locale(lang))}</summary>
       {expanded && <div>{result.devices.map(({ref}) => link(ref,ref))}</div>}
     </details>
   </article>;
@@ -251,7 +288,7 @@ export default function AssistantPanel({autoSend=false,visible=true,admin, devic
         {!room && <small>{t('noRoom')}</small>}
         {config.enabled && config.origin?.startsWith('http:') && <small className={css.warning}>{t('http')}</small>}
         {(turns.length>0 || waiting) && <div className={css.history} role="log" aria-live="polite" ref={log}>
-          {turns.map((result,i)=><Answer key={result.observed+i} {...{result,lang,t,deviceName,locate,camera,hasRack}}/>)}
+          {turns.map((result,i)=><Answer reuse={text=>{setDraft(text);box.current?.focus();}} key={result.observed+i} {...{result,lang,t,deviceName,locate,camera,hasRack}}/>)}
           {waiting && <p role="status" className={css.wait}>{t('thinking')}</p>}
         </div>}
         {errors}

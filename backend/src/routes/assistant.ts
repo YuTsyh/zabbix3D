@@ -1,3 +1,7 @@
+import { investigate } from '../services/assistantTools.js';
+import { eventList } from '../services/assistantEvents.js';
+import { resolveScope, shortMessage, type Focus } from '../services/assistantScope.js';
+import { ZabbixClient } from '../services/zabbix.js';
 import { randomUUID } from 'node:crypto';
 import { messages, question, snapshot } from '../services/assistantSnapshot.js';
 import type { Message } from '../services/assistantProvider.js';
@@ -18,7 +22,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
   const settings = { preHandler: requireAdmin, bodyLimit: 8192 };
   let revision = randomUUID();
   const active = new Map<string, AbortController>();
-  const threads = new Map<string, { owner: string; scope: string; expires: number; turns: Message[] }>();
+  const threads = new Map<string, { owner: string; roomId:string; deviceId?:string; fingerprint:string; focus:Focus; expires: number; turns: Message[] }>();
   const cleanup = setInterval(() => {
     for (const [id, thread] of threads) if (thread.expires <= Date.now()) threads.delete(id);
   }, 60000).unref();
@@ -26,7 +30,10 @@ export default async function assistantRoutes(app: FastifyInstance) {
   const attempts = new Map<string, number[]>();
   app.addHook('onRequest', async (_, reply) => { reply.header('Cache-Control', 'private, no-store'); });
   app.setErrorHandler((error, _, reply) => {
-    if (error instanceof AssistantError) return reply.code(error.status).send({ error: error.code });
+    if (error instanceof AssistantError) {
+      if(error.retryAfter)reply.header('Retry-After',String(error.retryAfter));
+      return reply.code(error.status).send({error:error.code});
+    }
     throw error;
   });
 
@@ -36,9 +43,12 @@ export default async function assistantRoutes(app: FastifyInstance) {
     for (const [id, timestamps] of attempts) {
       if (timestamps[timestamps.length - 1] < now - 60000) attempts.delete(id);
     }
-    const recent = (attempts.get(user) ?? []).filter(ts => ts > now - 60000);
-    if (recent.length >= 10 || active.has(user) || active.size >= 6) throw new AssistantError('busy', 429);
-    attempts.set(user, [...recent, now]);
+    const bucket = user + (req.routeOptions.url === '/api/assistant/chat' ? ':chat' : ':setup');
+    const recent = (attempts.get(bucket) ?? []).filter(ts => ts > now - 60000);
+    if (active.has(user)) throw new AssistantError('inProgress',429);
+    if (active.size >= 6) throw new AssistantError('busy',429);
+    if (recent.length >= 10) throw new AssistantError('localLimit',429,Math.ceil((recent[0]+60000-now)/1000));
+    attempts.set(bucket, [...recent, now]);
     const controller = new AbortController();
     const abort = () => controller.abort();
     active.set(user, controller);
@@ -96,21 +106,89 @@ export default async function assistantRoutes(app: FastifyInstance) {
       const owner = req.user.id;
       if (q.conversation && (!thread || thread.owner !== owner || thread.expires <= Date.now()))
         throw new AssistantError('expired', 409);
-      const { data, devices, fingerprint } = await snapshot(q);
-      const scope = JSON.stringify([q.roomId, q.deviceId, fingerprint]);
-      if (thread && thread.scope !== scope) throw new AssistantError('expired', 409);
-      const prior = thread?.turns ?? [];
-      const answer = await complete(config, messages(q, data, prior, config.guidance), signal);
-      if (signal.aborted || revision !== started || (thread && !threads.has(conversation)))
-        throw new AssistantError('expired', 409);
-      threads.delete(conversation);
-      if (threads.size >= 128) threads.delete(threads.keys().next().value!);
-      const turns: Message[] = config.historyTurns === 0 ? [] : [
-        ...prior, { role: 'user', content: q.question }, { role: 'assistant', content: answer.slice(0, 2000) },
-      ];
-      threads.set(conversation, { scope, owner, expires: Date.now() + 15 * 60000,
-        turns: turns.slice(-2 * config.historyTurns) });
-      return { answer, conversation, devices, observed: data.observed, total: data.total };
+      if (thread && (thread.roomId !== q.roomId || thread.deviceId !== q.deviceId)) throw new AssistantError('expired',409);
+      const basic = { conversation:q.conversation, observed:new Date().toISOString(), total:0, devices:[], answer:'' };
+      const small = shortMessage(q.question);
+      if (small === 'test') {
+        await complete(config,[{role:'user',content:'Reply only with OK.'}],signal,true);
+        return {...basic,kind:'test'};
+      }
+      if (small) return {...basic,kind:small};
+
+      const last = config.historyTurns ? thread?.focus : undefined;
+      const selection = await resolveScope(q,last);
+      const { fingerprint, focus, question:text } = selection;
+      if (thread && thread.fingerprint !== fingerprint) throw new AssistantError('expired',409);
+      if (selection.unmatched) return {...basic,kind:'noMatch'};
+      const historyTurns=config.historyTurns;
+      function remember(turns:Message[]) {
+        if (signal.aborted || revision !== started || (thread && !threads.has(conversation)))
+          throw new AssistantError('expired',409);
+        threads.delete(conversation);
+        if (threads.size >= 128) threads.delete(threads.keys().next().value!);
+        threads.set(conversation,{owner,roomId:q.roomId,deviceId:q.deviceId,fingerprint,focus,
+          expires:Date.now()+15*60000,turns:historyTurns ? turns.slice(-2*historyTurns) : []});
+      }
+
+      const timeline=(scope:typeof selection)=>{
+        const client=app.monitoring.info().configured ?
+          new ZabbixClient({...app.monitoring.get(),timeoutMs:Math.min(18000,config.timeoutSeconds*1000,app.syncOptions().timeoutMs ?? 18000)}) : undefined;
+        return eventList(scope,client);
+      };
+      const analysis=/分析|比較|為何|為什麼|可能|原因|關聯|影響|建議|如何處理|瓶頸|變慢|不穩|卡頓|卡住|slow|bottleneck|unstable|troubleshoot|analy[sz]|why|compare|correlat|cause|impact|recommend/i.test(text);
+      // Skip the model for exact event lists. Raw alert titles stay in the UI.
+      if (focus.topics.includes('events') && (!analysis || config.modelRouting===false)) {
+        const feed=await timeline(selection);
+        remember([]);
+        return {...basic,...feed,kind:'events',conversation};
+      }
+      const narrow = !!q.deviceId || !!focus.targets.length;
+      const sameTarget = last && JSON.stringify(last.targets)===JSON.stringify(focus.targets);
+      const sameTopics = last?.topics.join()===focus.topics.join();
+      const prior = sameTarget && (sameTopics || analysis && /^(?:那|它|這|再|為何|為什麼|why|and |what about|how )/i.test(text))
+        ? thread?.turns ?? [] : [];
+      const keepAnswer=(answer:string)=>remember([...prior,{role:'user',content:text},{role:'assistant',content:answer.slice(0,2000)}]);
+      const query={...q,question:text};
+      const complex=analysis || focus.topics.length!==1 || focus.topics[0]==='overview';
+      let limitedBy:AssistantError|undefined;
+      if (complex && config.modelRouting!==false) {
+        try {
+          const turns=messages(query,undefined,prior,config.guidance);
+          const result=await investigate(config,selection,turns,signal,timeline,narrow);
+          if ('kind' in result) return {...basic,kind:'clarify'};
+          focus.topics=result.topics;
+          keepAnswer(result.answer);
+          return {...result,conversation};
+        } catch(error) {
+          if (!(error instanceof AssistantError)) throw error;
+          if(error.code==='formatAfterRead')throw new AssistantError('format',502);
+          if (error.code==='providerLimit') limitedBy=error;
+          else if(!['model','planner','format'].includes(error.code))throw error;
+          if (!focus.topics.length) {
+            if(limitedBy)throw limitedBy;
+            return {...basic,kind:'unsupported'};
+          }
+        }
+      }
+      if (focus.topics.includes('events')) {
+        const feed=await timeline(selection);
+        remember([]);
+        return {...basic,...feed,kind:'events',conversation};
+      }
+      if (!focus.topics.length) return {...basic,kind:'clarify'};
+      const {data,devices}=await snapshot(selection,narrow);
+      const result = { conversation, devices, observed:data.observed, total:data.total, topics:focus.topics };
+      try {
+        if(limitedBy)throw limitedBy;
+        const answer=await complete(config,messages(query,data,prior,config.guidance),signal);
+        keepAnswer(answer);
+        return {...result,answer};
+      } catch(error) {
+        if (!(error instanceof AssistantError) || error.code!=='providerLimit') throw error;
+        req.log.warn({code:'assistant.providerLimit',retryAfter:error.retryAfter},'Model rate limit, showing cached values');
+        remember(prior);
+        return {...result,answer:'',kind:'limited',retryAfter:error.retryAfter,readings:data.devices.slice(0,5)};
+      }
     });
   });
 }

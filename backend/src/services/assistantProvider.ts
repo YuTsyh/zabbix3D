@@ -9,11 +9,11 @@ export const assistantKey = 'assistant.connection.v1';
 export type Provider = {
   endpoint: string; apiKey: string; model: string; enabled: boolean;
   maxTokens: number; legacyTokens: boolean; guidance: string;
-  temperature?: number; timeoutSeconds: number; historyTurns: number;
+  modelRouting?: boolean; temperature?: number; timeoutSeconds: number; historyTurns: number;
 };
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 export class AssistantError extends Error {
-  constructor(readonly code: string, readonly status = 400) { super(code); }
+  constructor(readonly code: string, readonly status = 400, readonly retryAfter?:number) { super(code); }
 }
 
 function endpointFor(input: unknown) {
@@ -51,16 +51,16 @@ const defaults = { timeoutSeconds: 45, historyTurns: 3 };
 
 export function configure(data: unknown, prior?: Provider): Provider {
   const target = connection(data, prior);
-  const { model, enabled, maxTokens = 900, legacyTokens = false, guidance = '', temperature,
+  const { model, enabled, maxTokens = 900, legacyTokens = false, guidance = '', temperature, modelRouting = true,
     timeoutSeconds = defaults.timeoutSeconds, historyTurns = defaults.historyTurns } = data as Record<string, unknown>;
   if (typeof model !== 'string' || !modelName.test(model) ||
-    typeof enabled !== 'boolean' || typeof legacyTokens !== 'boolean' ||
+    typeof modelRouting !== 'boolean' || typeof enabled !== 'boolean' || typeof legacyTokens !== 'boolean' ||
     typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens < 128 || maxTokens > 4096 ||
     typeof timeoutSeconds !== 'number' || !Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 120 ||
     typeof historyTurns !== 'number' || !Number.isInteger(historyTurns) || historyTurns < 0 || historyTurns > 3 ||
     (temperature !== undefined && (typeof temperature !== 'number' || !Number.isFinite(temperature) || temperature < 0 || temperature > 2)) ||
     typeof guidance !== 'string' || guidance.length > 400) throw new AssistantError('invalid');
-  return { ...target, model, enabled, maxTokens, legacyTokens, guidance: guidance.trim(),
+  return { ...target, model, modelRouting, enabled, maxTokens, legacyTokens, guidance: guidance.trim(),
     timeoutSeconds, historyTurns, temperature };
 }
 
@@ -107,7 +107,13 @@ async function providerJson(target: Pick<Provider, 'endpoint' | 'apiKey'>, signa
         const code = res.statusCode;
         if (code !== 200) {
           res.destroy();
-          reject(new AssistantError(code === 401 || code === 403 ? 'denied' : code === 429 ? 'busy'
+          if(code===429) {
+            const raw = res.headers['retry-after']?.trim() ?? '';
+            const wait = /^\d+$/.test(raw) ? Number(raw) : Math.ceil((Date.parse(raw)-Date.now())/1000);
+            reject(new AssistantError('providerLimit',502, Number.isSafeInteger(wait) && wait>0 && wait<=86400 ? wait : undefined));
+            return;
+          }
+          reject(new AssistantError(code === 401 || code === 403 ? 'denied'
             : listing ? 'catalog' : code === 400 || code === 404 || code === 422 ? 'model' : 'unavailable', 502));
           return;
         }
@@ -145,18 +151,41 @@ export async function listModels(target: ReturnType<typeof connection>, signal: 
   return { models: [...ids].sort(), partial: result?.has_more === true };
 }
 
-export async function complete(config: Provider, messages: Message[], signal: AbortSignal, probe = false) {
+export type Call = { id:string; type:'function'; function:{name:string;arguments:string} };
+export type Turn = Message | { role:'assistant'; content:null; tool_calls:Call[] }
+  | { role:'tool'; tool_call_id:string; content:string };
+
+// Retain only the fields the tool protocol needs. Never echo provider diagnostics,
+// reasoning traces, or text from an intermediate tool call to the user.
+export async function modelTurn(config:Provider, messages:Turn[], signal:AbortSignal,
+  tools?:object[], probe=false): Promise<{answer:string; calls?:never}|{calls:Call[]; answer?:never}> {
   const { apiKey, model, legacyTokens, temperature } = config;
-  const body = JSON.stringify({ model, messages, stream: false, temperature,
+  const body = JSON.stringify({model,messages,stream:false,temperature,
+    ...(tools?.length && {tools,tool_choice:'auto'}),
     [legacyTokens ? 'max_tokens' : 'max_completion_tokens']: probe ? 128 : config.maxTokens });
-  const result = await providerJson(config, signal, body) as {
-    choices?: { message?: { content?: unknown; tool_calls?: unknown; function_call?: unknown }; finish_reason?: string }[];
+  const result = await providerJson(config,signal,body) as {
+    choices?: {message?:{content?:unknown;tool_calls?:unknown;function_call?:unknown};finish_reason?:string}[];
   };
-  const choice = result?.choices?.[0];
-  const message = choice?.message;
-  const text = message?.content;
-  if (typeof text !== 'string' || !text.trim() || message?.tool_calls || message?.function_call)
-    throw new AssistantError('format', 502);
-  const answer = apiKey ? text.replaceAll(apiKey, '[redacted]') : text;
-  return answer.trim().slice(0, 12000) + (choice?.finish_reason === 'length' || answer.length > 12000 ? ' …' : '');
+  const choice=result?.choices?.[0], message=choice?.message;
+  const calls=message?.tool_calls;
+  if (Array.isArray(calls) && calls.length) {
+    if(!tools?.length || calls.length>5)throw new AssistantError('planner',502);
+    return {calls:calls.map(call=>{
+      const fn=call?.function;
+      if(call?.type!=='function' || typeof call.id!=='string' || !/^[\w.:-]{1,160}$/.test(call.id) ||
+        typeof fn?.name!=='string' || !/^[a-z_]{1,48}$/.test(fn.name) ||
+        typeof fn.arguments!=='string' || fn.arguments.length>768)throw new AssistantError('planner',502);
+      return {id:call.id,type:'function',function:{name:fn.name,arguments:fn.arguments}};
+    })};
+  }
+  const text=message?.content;
+  if(typeof text!=='string'||!text.trim()||message?.function_call)throw new AssistantError('format',502);
+  const answer=apiKey?text.replaceAll(apiKey,'[redacted]'):text;
+  return {answer:answer.trim().slice(0,12000)+(choice?.finish_reason==='length'||answer.length>12000?' …':'')};
+}
+
+export async function complete(config:Provider, messages:Message[], signal:AbortSignal, probe=false) {
+  const result=await modelTurn(config,messages,signal,undefined,probe);
+  if(result.calls)throw new AssistantError('format',502);
+  return result.answer;
 }
