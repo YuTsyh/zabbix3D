@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import type { AssetRevisions } from './assets.js';
 
-export function registerConnections(app: FastifyInstance, databaseRevision: () => number) {
+export function registerConnections(app: FastifyInstance, revisions: AssetRevisions) {
   // --- DEVICE CONNECTIONS ENDPOINTS ---
-  let cableSnapshot: { revision: number; body: string; etag: string } | undefined;
+  let cableSnapshot: { wiring: string; body: string; etag: string } | undefined;
   app.get('/api/device-connections', { preHandler: requireAuth as any }, async (request, reply) => {
     const { sourceDeviceId, targetDeviceId } = request.query as { sourceDeviceId?: string; targetDeviceId?: string };
     const where: any = {};
@@ -16,13 +17,15 @@ export function registerConnections(app: FastifyInstance, databaseRevision: () =
 
     // Only retain the full graph, not an unbounded map of filtered requests.
     const full = !sourceDeviceId && !targetDeviceId;
-    const revision = full ? databaseRevision() : -1;
-    const sendSnapshot = ({ body, etag }: NonNullable<typeof cableSnapshot>) => {
+    const revision = full ? revisions.database() : -1;
+    let wiring = full ? revisions.wiring(revision) : undefined;
+    const sendSnapshot = ({ body, etag }: { body: string; etag: string }) => {
       reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
+      if (wiring) reply.header('X-Twin-Wiring', wiring);
       if (hasMatchingValidator(request.headers['if-none-match'], etag)) return reply.code(304).send();
       return reply.type('application/json; charset=utf-8').send(body);
     };
-    if (full && cableSnapshot?.revision === revision) return sendSnapshot(cableSnapshot);
+    if (wiring && cableSnapshot?.wiring === wiring) return sendSnapshot(cableSnapshot);
 
     const connections = await prisma.deviceConnection.findMany({
       where,
@@ -36,11 +39,11 @@ export function registerConnections(app: FastifyInstance, databaseRevision: () =
     if (!full) return connections;
     const body = JSON.stringify(connections);
     const etag = `W/"links-${createHash('sha256').update(body).digest('base64url')}"`;
-    const snapshot = { revision, body, etag };
     // A commit during the read must not become a cached snapshot for a newer
     // version. Recalculate on the next request rather than guessing.
-    if (databaseRevision() === revision) cableSnapshot = snapshot;
-    return sendSnapshot(snapshot);
+    if (wiring && revisions.database() !== revision) wiring = undefined;
+    if (wiring) cableSnapshot = { wiring, body, etag };
+    return sendSnapshot({ body, etag });
   });
 
   app.post('/api/device-connections', {

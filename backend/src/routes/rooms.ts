@@ -14,6 +14,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
 import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 import { dashboardWorkspace, registerCapacity } from './capacity.js';
+import type { AssetRevisions } from './assets.js';
 
 const roomPostSchema = {
   body: {
@@ -74,7 +75,7 @@ const rackPatchSchema = {
 };
 
 
-export function registerRooms(app: FastifyInstance, databaseRevision: () => number) {
+export function registerRooms(app: FastifyInstance, revisions: AssetRevisions) {
   registerCapacity(app);
   const reminderKey = 'contractReminderDays';
   app.put<{ Body: { days: number } }>('/api/settings/contract-reminder', {
@@ -118,7 +119,9 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const query = request.query as { view?: string; layout?: string; detail?: string };
     const compact = query.view === 'dashboard';
     const detail = typeof query.detail === 'string' ? query.detail : undefined;
-    const revision = databaseRevision();
+    const revision = revisions.database();
+    const wiring = compact && revisions.wiring(revision);
+    if (wiring) reply.header('X-Twin-Wiring', wiring);
     const site = monitoringSite(app);
     const workspace = compact ? dashboardWorkspace(request.user.id, site) : undefined;
     if (workspace) reply.header('X-Twin-Workspace', workspace);
@@ -179,7 +182,7 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const hasSamples = [...cacheMap.keys()].some(hostId => hostId.startsWith('demo:'));
     const currentTag = tag(hasSamples ? demoTick() : 0);
     reply.header('ETag', currentTag);
-    const stable = databaseRevision() === revision;
+    const stable = revisions.database() === revision;
     if (stable) samples = hasSamples;
     const enriched = rooms.map(room => ({
       ...room,
