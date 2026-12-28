@@ -22,6 +22,9 @@ jobs:
       - run: npm run check:i18n --prefix frontend
       - run: npm run build --prefix backend
       - run: npm run build --prefix frontend
+      - name: Rehearse recovery in a disposable offline database
+        working-directory: backend
+        run: node scripts/drill-recovery.mjs
       - run: npm test --prefix backend
       - run: npm test --prefix frontend
       - name: Install the locked Playwright Chromium headless shell
@@ -33,6 +36,9 @@ jobs:
       - name: Check admin and viewer sessions
         timeout-minutes: 5
         run: node frontend/e2e/operator-clarity.mjs
+      - name: Verify idle tabs and recovery from a temporary API failure
+        timeout-minutes: 5
+        run: node frontend/e2e/visibility-soak.mjs
       - name: Check the 1,000-device topology and impact preview
         timeout-minutes: 10
         env:

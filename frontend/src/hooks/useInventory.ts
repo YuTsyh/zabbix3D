@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { assembleInventory, type LayoutCache } from '../api/inventory';
 import { withDeadline } from '../lib/request';
+import { whileVisible } from '../lib/visibleRead';
 import { acceptReminderDays, currentReminderRevision } from '../utils/contractReminder';
 import { dashboardText } from '../i18n/dashboard';
 import { useLanguage } from '../context/LanguageContext';
@@ -149,32 +150,35 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       const interval = setInterval(updateFallbackMetrics, 10000);
       return () => clearInterval(interval);
     }
-    let stopped = false;
-    let pending = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      clearTimeout(timer);
-      if (document.hidden || pending) return;
-      pending = true;
-      try { await fetchDashboardData(); }
-      finally {
-        pending = false;
-        if (!stopped && !document.hidden) timer = setTimeout(poll, 10000);
-      }
-    };
     const cancel = () => {
       loadSequence.current++;
       activeLoad.current?.abort();
-      clearTimeout(timer);
+      activeLoad.current = null;
     };
-    document.addEventListener('visibilitychange', poll);
+    const stop = whileVisible(() => {
+      let stopped = false;
+      let timer: ReturnType<typeof setTimeout>;
+      let scheduled: AbortController | null;
+      const poll = async () => {
+        if (document.hidden) return;
+        const pending = fetchDashboardData();
+        scheduled = activeLoad.current;
+        await pending;
+        if (!stopped && !document.hidden) timer = setTimeout(poll, 10000);
+      };
+      void poll();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        // A manual refresh after an edit can supersede this poll.
+        if (scheduled && activeLoad.current === scheduled) cancel();
+      };
+    });
     window.addEventListener('pagehide', cancel);
-    void poll();
     return () => {
-      stopped = true;
+      stop();
       cancel();
       window.removeEventListener('pagehide', cancel);
-      document.removeEventListener('visibilitychange', poll);
     };
   }, [isFallback, fetchDashboardData]);
 

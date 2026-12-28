@@ -57,6 +57,21 @@ From `frontend`, run `node scripts/bench-scene.mjs --devices=1000` or use `--dev
 
 For a 24-hour run, use `node scripts/bench-scene.mjs --devices=1000 --soak=86400`. Use `--soak=259200` for 72 hours. The duration is a minimum in seconds. The last cycle finishes before exit. These runs do not connect to the API. Separately, `dashboardRefresh.test.tsx` advances the status poll through 72 hours on a virtual clock and checks stalled responses, recovery and unmount.
 
+## Dashboard visibility and recovery
+
+After installing both sets of dependencies, building the frontend and installing Playwright Chromium, run from the project root.
+
+```sh
+node frontend/e2e/visibility-soak.mjs
+node frontend/e2e/visibility-soak.mjs --hours=24
+```
+
+Without flags the test runs a one-minute cycle. For a real-time run choose 24 to 72 whole hours. Keep the computer awake, leave the build in place and capture standard output as private JSON Lines. Check the exit code and final `pass` record. An interrupted run is incomplete.
+
+The browser stays on one dashboard backed by a temporary loopback Demo Lab. The harness simulates Page Visibility events with real timers. It does not reproduce operating system background throttling. It checks that hidden tabs send no API reads, visible tabs resume inventory and status reads, and a temporary 503 clears on retry. Long runs alternate every minute, inject one failure per hour and renew the test account session every 12 hours without reloading the scene.
+
+Each sample records the JavaScript heap after garbage collection, WebGL allocations minus explicit deletes, context losses and request counts. The test fails if the visible heap grows by more than 64 MiB over baseline or any tracked WebGL object count grows by more than 64. These are test limits, not measurements of system memory or GPU bytes. A lost context, replaced canvas or missed deadline also fails the run. The separate 72-hour virtual timer test covers repeated status errors and tab switches without waiting for real time.
+
 ## Regression coverage
 
 These are generated inputs and enumerated state spaces exercised against the TypeScript code. The history column points to representative changes that motivate the checks.

@@ -201,6 +201,86 @@ test('a stalled status body becomes unavailable until the next successful poll',
   expect(result.current.zabbixSyncStatus).toMatchObject({ lastSuccessAt: 'latest', lastError: null });
 });
 
+test('a pending inventory read cannot delay a tab return or overwrite its new snapshot', async () => {
+  vi.useFakeTimers();
+  const setHidden = trackTabVisibility();
+  const rooms = (id: string) => Response.json([{ id, name: id, racks: [], devices: [] }]);
+  let resolve!: (value: Response) => void;
+  const held = new Promise<Response>(done => { resolve = done; });
+  const request = vi.fn().mockResolvedValueOnce(rooms('first')).mockReturnValueOnce(held)
+    .mockResolvedValueOnce(rooms('current')).mockResolvedValueOnce(rooms('next'));
+  vi.stubGlobal('fetch', request);
+  const selection = { current: null };
+  const { result } = renderHook(() => useInventory(selection));
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  setHidden(true);
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(result.current.rooms[0].id).toBe('first');
+  expect(request).toHaveBeenCalledTimes(2);
+  setHidden(false);
+  setHidden(false);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.rooms[0].id).toBe('current');
+  await act(async () => { resolve(rooms('stale')); });
+  expect(result.current.rooms[0].id).toBe('current');
+  expect(result.current.loadError).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(result.current.rooms[0].id).toBe('next');
+});
+
+test('hiding the dashboard does not abort an explicit inventory read after an edit', async () => {
+  vi.useFakeTimers();
+  const setHidden = trackTabVisibility();
+  let finish!: (value: Response) => void;
+  const request = vi.fn().mockResolvedValueOnce(Response.json([]))
+    .mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+  vi.stubGlobal('fetch', request);
+  const selection = { current: null };
+  const { result } = renderHook(() => useInventory(selection));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const pending = result.current.readRooms();
+  setHidden(true);
+  expect(request.mock.calls[1][1].signal.aborted).toBe(false);
+  await act(async () => {
+    finish(Response.json([{ id: 'updated', name:'Updated', racks:[], devices:[] }]));
+    expect(await pending).toBe('ok');
+  });
+  expect(result.current.rooms[0].id).toBe('updated');
+});
+
+test('72 virtual hours alternating visible and hidden keep inventory and status on one schedule each', async () => {
+  vi.useFakeTimers();
+  const setHidden = trackTabVisibility();
+  const selection = { current: null };
+  const calls = { inventory: 0, status: 0, hidden: 0 };
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (document.hidden) calls.hidden++;
+    if (url === '/api/sync/zabbix/status') {
+      calls.status++;
+      return calls.status % 60 === 1 ? new Response(null, { status: 503 }) :
+        Response.json({ serverTime: Date.now(), lastSuccessAt: String(calls.status) });
+    }
+    calls.inventory++;
+    return calls.inventory === 1 ? Response.json([{ id: 'a', name:'A', racks:[], devices:[] }]) :
+      new Response(null, { status: 304 });
+  });
+  const { result, unmount } = renderHook(() => {
+    const inventory = useInventory(selection);
+    return useMonitoringSync(false, false, inventory.fetchDashboardData);
+  });
+  for (let hour = 1; hour <= 72; hour++) {
+    if (hour > 1) setHidden(false);
+    await act(() => vi.advanceTimersByTimeAsync(1_799_999));
+    expect(result.current.zabbixSyncStatus).toMatchObject({ lastError: null, lastSuccessAt: String(60 * hour) });
+    setHidden(true);
+    await act(() => vi.advanceTimersByTimeAsync(1_800_001));
+    expect(calls).toEqual({ inventory: 180 * hour, status: 60 * hour, hidden: 0 });
+  }
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+}, 30000);
+
 test('72 virtual hours of status polling keep a single schedule and stop on unmount', async () => {
   vi.useFakeTimers();
   let polls = 0;

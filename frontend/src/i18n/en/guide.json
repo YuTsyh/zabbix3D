@@ -1,4 +1,7 @@
 {
+  "release.v090": "v0.9.0 · Backups and offline recovery drills",
+  "release.drill": "Server backups now include inspection and replay archives. Verify the files and rehearse recovery in a separate directory. The contents of inventory JSON exports in Admin are unchanged.",
+  "release.resume": "Returning to the tab requests fresh room data immediately. The last view stays visible while you wait. Server monitoring continues in the background.",
   "release.v080": "v0.8.0 · Room capacity and cabling",
   "release.rackSpace": "Open Room capacity to find racks with enough consecutive units and free network ports. Locate a rack in 3D and return to your filtered list.",
   "release.wiring": "Monitoring updates reuse the current wiring diagram. The dashboard refreshes cabling when another tab changes a wire or renames a connected device.",

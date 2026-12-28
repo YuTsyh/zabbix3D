@@ -6,7 +6,7 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.8.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.9.0 beta** · English and Traditional Chinese · Works without a Zabbix server
 
 Open **Room capacity** to find a rack with enough consecutive units and free network ports. Select a result to locate it in 3D and return to the filtered list. Counts include free endpoints on both hosts and switches in that rack. Enter zero ports to check space alone. Monitoring updates reuse the current wiring diagram, and edits in other tabs refresh it automatically.
 
@@ -105,6 +105,8 @@ SQLite stores the last 20 exchanges per account and room encrypted, including th
 Model context stays in memory for up to 15 minutes of inactivity. Provider retention policies apply independently. Each account can submit ten questions per minute. Settings checks have a separate allowance. Each server process permits six concurrent requests with a default timeout of 45 seconds. Only settings changes enter the system log. Settings and transcripts are excluded from inventory exports. Keep a backup of `LLM_ENCRYPTION_KEY` (optional, 32 or more characters) or the default key source, `COOKIE_SECRET`.
 
 ## Backup and restore
+
+Use the [server backup and offline drill](docs/recovery.md) to preserve SQLite, inspection history, replay frames and optional GLB models. You can rehearse sign-in, alert links and history with disposable data. No backup schedule is enabled by default.
 
 From **Admin → Export**, save a **JSON v3.0** inventory backup. **Replace** restores inventory and portable settings, checks the result before committing and rolls back on a mismatch. **Merge** keeps the destination settings. Always export the destination first.
 
