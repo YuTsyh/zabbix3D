@@ -1,4 +1,5 @@
 import { dashboardFeed } from '../services/dashboardFeed.js';
+import { hasMatchingValidator } from '../utils/hasMatchingValidator.js';
 import { hostAliases, hostAliasScope } from '../services/hostAliases.js';
 import { vmPinsForRooms } from '../services/vmPins.js';
 import { reconcileBags, snackLayout } from '../services/snackLayout.js';
@@ -109,6 +110,7 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
   });
 
   let samples = false;
+  let cachedSummary: { etag: string; days: string; feed: ReturnType<typeof dashboardFeed> } | undefined;
   const instanceId = randomUUID();
   app.get('/api/rooms', { preHandler: requireAuth as any }, async (request, reply) => {
     const query = request.query as { view?: string; layout?: string; detail?: string };
@@ -116,12 +118,21 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const detail = typeof query.detail === 'string' ? query.detail : undefined;
     const variant = compact ? 'dash-' + createHash('sha256').update(detail ?? '').digest('hex').slice(0, 16) + '-' : '';
     const revision = databaseRevision();
-    const etag = `W/"${variant}${instanceId}-${revision}-${samples ? demoTick() : 0}"`;
+    const scope = hostAliasScope(app);
+    const tag = (tick: number) => `W/"${variant}${instanceId}-${scope ?? ''}-${revision}-${tick}"`;
+    const etag = tag(samples ? demoTick() : 0);
     reply.header('Cache-Control', 'private, no-store').header('ETag', etag);
-    if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+    if (hasMatchingValidator(request.headers['if-none-match'], etag)) return reply.code(304).send();
+    const forClient = (feed: ReturnType<typeof dashboardFeed>) =>
+      query.layout === feed.layoutVersion ? { ...feed, rooms: undefined } : feed;
+    if (compact && !detail && cachedSummary?.etag === etag) {
+      reply.header('X-Contract-Reminder-Days', cachedSummary.days);
+      return forClient(cachedSummary.feed);
+    }
 
     const settings = await prisma.appSetting.findMany({ where: { key: { in: [reminderKey, orderKey] } } });
-    reply.header('X-Contract-Reminder-Days', settings.find(s => s.key === reminderKey)?.value ?? '30');
+    const days = settings.find(s => s.key === reminderKey)?.value ?? '30';
+    reply.header('X-Contract-Reminder-Days', days);
     const ranks = new Map<string, number>();
     try {
       const order: unknown = JSON.parse(settings.find(s => s.key === orderKey)?.value ?? '[]');
@@ -155,12 +166,15 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const pinsFor = await vmPinsForRooms();
     const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
     const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
-    const aliases = await hostAliases(hostAliasScope(app));
+    const aliases = await hostAliases(scope);
     const cacheMap = await linkedStatusCache(rooms.flatMap(room =>
       [...room.devices, ...room.racks.flatMap(rack => rack.devices)]));
 
-    samples = [...cacheMap.keys()].some(hostId => hostId.startsWith('demo:'));
-    if (samples) reply.header('ETag', `W/"${variant}${instanceId}-${revision}-${demoTick()}"`);
+    const hasSamples = [...cacheMap.keys()].some(hostId => hostId.startsWith('demo:'));
+    const currentTag = tag(hasSamples ? demoTick() : 0);
+    reply.header('ETag', currentTag);
+    const stable = databaseRevision() === revision;
+    if (stable) samples = hasSamples;
     const enriched = rooms.map(room => ({
       ...room,
       snacks: (() => {
@@ -173,7 +187,10 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
         devices: rack.devices.map(device => enrichDeviceWithStatus({ ...device, vmPins:pinsFor(device.zabbixHostId), inspectionRank: ranks.get(device.id) ?? null }, cacheMap, aliases))
       }))
     }));
-    return compact ? dashboardFeed(enriched, query.layout, detail) : enriched;
+    if (!compact) return enriched;
+    const feed = dashboardFeed(enriched, detail);
+    if (!detail && stable) cachedSummary = { etag: currentTag, days, feed };
+    return forClient(feed);
   });
 
   app.put<{ Params: { id: string } }>('/api/rooms/:id/snacks', { preHandler: requireAdmin }, async (req, reply) => {

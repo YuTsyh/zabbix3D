@@ -13,7 +13,7 @@ function compact(reading: Reading, full: boolean) {
 
 // Only the dashboard opts in. Other clients still receive the complete rooms array.
 // Hosts are serialized once. The primary summary and VM list are views of the same data.
-export function dashboardFeed(rooms: Layout[], knownLayout?: string, detail?: string) {
+export function dashboardFeed(rooms: Layout[], detail?: string) {
   const telemetry: { id: string; status: string; metrics: Reading }[] = [];
   const split = ({ status, metrics, ...asset }: Device) => {
     const full = detail === asset.id;
@@ -31,5 +31,5 @@ export function dashboardFeed(rooms: Layout[], knownLayout?: string, detail?: st
     racks: room.racks.map(rack => ({ ...rack, devices: rack.devices.map(split) })),
   }));
   const layoutVersion = createHash('sha256').update(JSON.stringify(inventory)).digest('base64url');
-  return { layoutVersion, rooms: layoutVersion === knownLayout ? undefined : inventory, telemetry };
+  return { layoutVersion, rooms: inventory, telemetry };
 }

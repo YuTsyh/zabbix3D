@@ -10,16 +10,16 @@
 .lamp:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .lamp span, .fixture { position: absolute; display: block; pointer-events: none; }
 .fixture { inset: 0; width: 100%; height: 100%; overflow: visible; }
-.led { stroke:#8ab1da; transition:stroke .22s,filter .26s; }
-.lamp[aria-pressed=true] .led,.lamp:hover .led,.lamp:focus-visible .led {
+.led { stroke:#8ab1da; }
+.lamp[aria-pressed=true] .led,.lamp:focus-visible .led {
   stroke:#f6fdff; filter:drop-shadow(0 0 6px #68cfff);
 }
 .beam {
   left:50%; top:-.38em; width:3.6em; height:2.5em; margin-left:-1.8em;
   background:radial-gradient(ellipse at 50% 40%, #a5ddffb8, #75acff42 34%, transparent 66%);
-  opacity:0; transition:opacity .38s;
+  opacity:0; transition:opacity 160ms ease;
 }
-.lamp:hover .beam { opacity:.48; }
+.lamp:focus-visible .beam { transition:none; }
 .lamp[aria-pressed=true] .beam { opacity:1; }
 .cord {
   position:absolute; pointer-events:none; left:50%; top:48%;
@@ -30,11 +30,10 @@
   border:max(1.5px,.021em) solid #92aec9; border-radius:50%;
   box-shadow:inset 0 0 1px #091326,0 0 1px #091326; background:#79dfff24;
 }
-.lamp:hover .grip { border-color:#75dfff; box-shadow:0 0 6px #64caff; }
-.halo { transform-box:fill-box; transform-origin:center; }
-@media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .lamp:hover .halo { animation:orbit 1.35s ease-in-out; }
+@media (hover:hover) and (pointer:fine) {
+  .lamp:hover .grip { border-color:#75dfff; box-shadow:0 0 6px #64caff; }
+  .lamp:hover .led { stroke:#f6fdff; filter:drop-shadow(0 0 6px #68cfff); }
+  .lamp[aria-pressed=false]:hover .beam { opacity:.48; }
 }
-@keyframes orbit { 0%,100% { transform:rotate(0) } 35% { transform:rotate(-14deg) } 68% { transform:rotate(6deg) } }
 @media (max-width:760px) { .lamp:not([data-login=true]) { font-size:53px; } }
 @media (prefers-reduced-motion:reduce) { .lamp * { transition:none; } }

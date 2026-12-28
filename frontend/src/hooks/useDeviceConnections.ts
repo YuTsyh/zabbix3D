@@ -1,5 +1,6 @@
 import { cablingText } from '../i18n/cabling';
 import { confirmAction, notify } from '../lib/feedback';
+import { withDeadline } from '../lib/request';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { indexDeviceConnections, type DeviceConnectionRow } from '../lib/connectionIndex';
 import type { HistoryAction } from './useLayoutHistory';
@@ -65,27 +66,30 @@ export function useDeviceConnections(opts: {
   const [allConnections, setAllConnections] = useState<DeviceConnectionRow[]>([]);
 
   const refs = useRef(new Map<string, CableId>());
-  const sequence = useRef(0);
+  const active = useRef<AbortController | null>(null);
   const version = useRef<string | null>(null);
   const [connectionsReady, setConnectionsReady] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
 
   const refreshAllConnections = useCallback(async () => {
-    const request = ++sequence.current;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
     try {
       const forwarded = version.current;
-      const res = await fetch('/api/device-connections', {
-        cache: 'no-store',
-        headers: forwarded ? { 'If-None-Match': forwarded } : {},
-      });
-      if (request !== sequence.current) return;
+      const { res, data } = await withDeadline(async signal => {
+        const res = await fetch('/api/device-connections', {
+          signal, cache: 'no-store',
+          headers: forwarded ? { 'If-None-Match': forwarded } : {},
+        });
+        return { res, data: res.ok ? await res.json() : null };
+      }, request);
+      if (request !== active.current) return;
       if (res.status === 304 && forwarded) {
         setConnectionError(false);
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
-      if (request !== sequence.current) return;
       if (!Array.isArray(data) || data.some(row => !row?.id)) throw new Error('Invalid cables');
       const ids = new Set(data.map(row => row.id));
       for (const key of refs.current.keys()) if (!ids.has(key)) refs.current.delete(key);
@@ -94,7 +98,9 @@ export function useDeviceConnections(opts: {
       setConnectionsReady(true);
       setConnectionError(false);
     } catch {
-      if (request === sequence.current) setConnectionError(true);
+      if (request === active.current) setConnectionError(true);
+    } finally {
+      if (request === active.current) active.current = null;
     }
   }, []);
 
@@ -106,8 +112,24 @@ export function useDeviceConnections(opts: {
       setAllConnections([]);
       setConnectionsReady(false);
     }
-    return () => { sequence.current++; };
+    return () => {
+      active.current?.abort();
+      active.current = null;
+    };
   }, [refreshAllConnections, roomsVersion, enabled]);
+
+  useEffect(() => {
+    if (!enabled || !connectionError) return;
+    const retry = () => {
+      if (!document.hidden && !active.current) void refreshAllConnections();
+    };
+    const timer = window.setInterval(retry, 30000);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [enabled, connectionError, refreshAllConnections]);
 
   const connectionIndex = useMemo(() => indexDeviceConnections(allConnections), [allConnections]);
 

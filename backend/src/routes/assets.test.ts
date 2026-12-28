@@ -74,6 +74,31 @@ test('Asset REST APIs', async (t) => {
     assert.ok(Array.isArray(delta.telemetry));
     assert.equal((await read('?view=dashboard', result.headers.etag)).statusCode, 304);
     assert.equal((await read('', result.headers.etag)).statusCode, 200);
+
+    const poll = (etag: string) => read('?view=dashboard&layout=' + first.layoutVersion, etag);
+    const unchanged = await poll(`"older,version", ${result.headers.etag.slice(2)}`);
+    assert.equal(unchanged.statusCode, 304, `Unchanged poll sent ${unchanged.rawPayload.length} bytes`);
+    assert.equal(unchanged.body, '');
+    assert.equal(unchanged.headers.etag, result.headers.etag);
+    assert.equal((await poll('*')).statusCode, 304);
+    const device = first.telemetry[0];
+    const selected = await read('?view=dashboard&detail=' + device.id, result.headers.etag);
+    assert.equal(selected.json().telemetry[0].metrics.summaryOnly, false);
+    assert.equal((await poll(selected.headers.etag)).json().telemetry[0].metrics.summaryOnly, true);
+
+    const key = 'contractReminderDays';
+    await prisma.appSetting.create({ data: { key, value: '7' } });
+    try {
+      const changed = await poll(result.headers.etag);
+      assert.equal(changed.statusCode, 200);
+      assert.equal(changed.headers['x-contract-reminder-days'], '7');
+      assert.equal(changed.json().rooms, undefined);
+      const reload = await read('?view=dashboard');
+      assert.equal(reload.headers['x-contract-reminder-days'], '7');
+      assert.deepEqual(reload.json(), first);
+    } finally {
+      await prisma.appSetting.delete({ where: { key } });
+    }
   });
 
   await t.test('Undo restores the original rack, device and wire exactly once, scoped to its administrator', async () => {
@@ -117,6 +142,9 @@ test('Asset REST APIs', async (t) => {
     const get = (etag?: string, query = '', cookie = viewerCookie) => app.inject({ url: url + query,
       headers: { cookie, ...(etag ? { 'if-none-match': etag } : {}) } });
     const initial = await get();
+    const dashboard = (etag?: string) => app.inject({ url: '/api/rooms?view=dashboard',
+      headers: { cookie: viewerCookie, ...(etag ? { 'if-none-match': etag } : {}) } });
+    const beforeWire = await dashboard();
     const etag = initial.headers.etag;
     assert.equal(initial.statusCode, 200);
     assert.match(etag, /^W\/"links-/);
@@ -129,6 +157,8 @@ test('Asset REST APIs', async (t) => {
     const wire = await prisma.deviceConnection.create({ data: { sourceDeviceId: src.id, targetDeviceId: dst.id,
       sourcePort: 'Port 1', targetPort: 'Port 2' } });
     const added = await get(etag);
+    assert.equal((await dashboard(beforeWire.headers.etag)).statusCode, 200,
+      'a cable-only change must signal dashboards to reload the connection graph');
     assert.equal(added.statusCode, 200);
     assert.ok(added.json().some((c: any) => c.id === wire.id));
     assert.deepEqual((await get(undefined, `?sourceDeviceId=${src.id}`)).json(), added.json().filter((c: any) => c.sourceDeviceId === src.id));

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { TOUCH, Vector3 } from 'three';
 import { fitCable, fitRoom, type CameraViewState, type CameraRequest } from './cameraTypes';
+import { useReducedMotion } from './useReducedMotion';
 
 function isValidVec3(v: unknown): v is [number, number, number] {
   return (
@@ -45,6 +46,18 @@ export function OrbitCameraBridge({
   sceneKey?: string;
 }) {
   const { camera, size, invalidate } = useThree();
+  const reducedMotion = useReducedMotion();
+  const keyboard = useRef(false);
+  useLayoutEffect(() => {
+    const onKey = () => { keyboard.current = true; };
+    const onPointer = () => { keyboard.current = false; };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
   // A camera request changes refs, not mesh props. Wake the demand loop explicitly.
   useLayoutEffect(() => { invalidate(); }, [invalidate, sceneKey, request, guidePath]);
   const controlsRef = useRef<any>(null);
@@ -111,7 +124,7 @@ export function OrbitCameraBridge({
           duration: request.zoom ? .2 : .48,
           from: camera.position.clone(), to: new Vector3(...next.position),
           pivot: controls.target.clone(), target: new Vector3(...next.target),
-          elapsed: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : 0,
+          elapsed: keyboard.current ? 1 : 0,
         };
       }
     }
@@ -119,7 +132,7 @@ export function OrbitCameraBridge({
     if (move) {
       // The first frame after a long idle may contain the whole idle interval.
       move.elapsed += Math.min(delta, 0.05);
-      const t = Math.min(1, move.elapsed / move.duration);
+      const t = reducedMotion ? 1 : Math.min(1, move.elapsed / move.duration);
       const ease = t * t * (3 - 2 * t);
       camera.position.lerpVectors(move.from, move.to, ease);
       controls.target.lerpVectors(move.pivot, move.target, ease);

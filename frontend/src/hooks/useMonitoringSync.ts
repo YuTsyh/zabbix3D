@@ -14,7 +14,7 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
   const [syncComplete, setSyncComplete] = useState(false);
   // Cancel stale status reads when an administrator starts a manual sync.
   const syncPoll = useRef<AbortController | null>(null);
-  const manualSync = useRef(false);
+  const manualSync = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!syncComplete) return;
     const timer = window.setTimeout(() => setSyncComplete(false), 4000);
@@ -22,30 +22,45 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
   }, [syncComplete]);
 
   const handleForceZabbixSync = async () => {
-    if (syncingZabbix || isFallback || !admin) return;
+    if (manualSync.current || isFallback || !admin) return;
     setSyncComplete(false);
-    manualSync.current = true;
+    const controller = new AbortController();
+    manualSync.current = controller;
+    const { signal } = controller;
     syncPoll.current?.abort();
     setSyncingZabbix(true);
     try {
-      const res = await fetch('/api/sync/zabbix', { method: 'POST' });
+      const res = await fetch('/api/sync/zabbix', { method: 'POST', signal });
+      if (signal.aborted) return;
       if (res.status === 401) return expireSession();
       const data = await res.json();
+      if (signal.aborted) return;
       if (!res.ok || !data.sync?.ok) throw new Error('Sync failed');
       const clockOffset = data.sync.serverTime - Date.now();
       setZabbixSyncStatus(prev => ({ ...prev, clockOffset, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
       setSyncComplete(true);
       await fetchDashboardData();
     } catch {
+      if (signal.aborted) return;
       setZabbixSyncStatus(prev => ({
         ...prev, lastError: 'failed',
         lastSuccessAt: prev?.lastSuccessAt ?? null,
       }));
     } finally {
-      manualSync.current = false;
-      setSyncingZabbix(false);
+      if (manualSync.current === controller) {
+        manualSync.current = null;
+        setSyncingZabbix(false);
+      }
     }
   };
+
+  function cancelSync() {
+    syncPoll.current?.abort();
+    manualSync.current?.abort();
+    manualSync.current = null;
+    setSyncingZabbix(false);
+    setSyncComplete(false);
+  }
 
   useEffect(() => {
     if (isFallback) return;
@@ -79,13 +94,13 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
     document.addEventListener('visibilitychange', pollSync);
     return () => {
       document.removeEventListener('visibilitychange', pollSync);
-      syncPoll.current?.abort();
+      cancelSync();
       clearInterval(interval);
     };
   }, [expireSession, isFallback]);
 
   function connectionChanged(configured: boolean) {
-    syncPoll.current?.abort();
+    cancelSync();
     setZabbixSyncStatus({ configured, lastSuccessAt: null, lastError: null });
   }
   return { zabbixSyncStatus, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged };

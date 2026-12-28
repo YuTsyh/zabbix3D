@@ -36,7 +36,7 @@ node frontend/e2e/demo-smoke.mjs
 To use an already installed compatible browser, set `TWIN_CHROMIUM_EXECUTABLE` to its
 executable path instead. The test starts loopback-only servers with a new SQLite database,
 random test credentials and no Zabbix connection. It checks the pre-login JavaScript
-budget (350 KiB decoded), a desktop and mobile layout, WebGL interactions, alert
+and CSS budgets (350 KiB and 32 KiB decoded), desktop and mobile layouts, WebGL interactions, alert
 navigation, metric history, pins, cables, language, theme and sign-out. Browser failures
 or unexpected external requests fail the run. Software rendering tests behavior, not GPU speed. Set
 `TWIN_EVIDENCE_DIR=.run/browser-evidence` to save original PNGs in a new subfolder.

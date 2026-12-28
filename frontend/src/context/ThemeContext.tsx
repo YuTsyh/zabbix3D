@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { flushSync } from 'react-dom';
 
 const storageKey = 'ui_theme';
-const ThemeContext = createContext({ light: false, toggle: () => {}, scenePainted: (_light: boolean) => {} });
+const ThemeContext = createContext({ light: false, toggle: (_instant?: boolean) => {}, scenePainted: (_light: boolean) => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [light, setLight] = useState(() => {
     try { return localStorage.getItem(storageKey) === 'light'; } catch { return false; }
   });
   const active = useRef<ViewTransition | null>(null);
-  const pending = useRef(false);
+  const target = useRef(light);
   const frame = useRef<{ light: boolean; finish: () => void } | null>(null);
   const scenePainted = useCallback((mode: boolean) => {
     if (frame.current?.light === mode) frame.current.finish();
@@ -20,25 +20,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(storageKey, light ? 'light' : 'dark'); } catch { /* session only */ }
   }, [light]);
 
-  useLayoutEffect(() => () => {
-    pending.current = false;
+  function finishTransition() {
+    active.current = null;
     frame.current?.finish();
+    delete document.documentElement.dataset.lampMotion;
+  }
+
+  useLayoutEffect(() => () => {
     active.current?.skipTransition();
+    finishTransition();
   }, []);
 
-  function toggle() {
-    // A second pull reverses the pending change without exposing a half-painted scene.
-    if (active.current) { pending.current = !pending.current; return; }
+  function toggle(instant = false) {
+    const next = !target.current;
+    target.current = next;
     const root = document.documentElement;
-    if (!document.startViewTransition || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (active.current) {
+      active.current.skipTransition();
+      finishTransition();
+      instant = true;
+    }
+    if (instant || !document.startViewTransition || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       || root.dataset.adminMotion || document.hidden) {
-      setLight(prev => !prev);
+      setLight(next);
       return;
     }
 
-    const next = root.dataset.theme !== 'light';
     root.dataset.lampMotion = next ? 'on' : 'off';
     const transition = document.startViewTransition(async () => {
+      if (active.current !== transition) return;
       // The WebGL renderer commits separately from React DOM. Wait for its first
       // matching draw, with a ceiling for a suspended canvas or lost context.
       const painted = document.querySelector('canvas[data-room-scene]') && new Promise<void>(resolve => {
@@ -55,10 +65,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
     active.current = transition;
     const finish = () => {
-      delete root.dataset.lampMotion;
-      active.current = null;
-      frame.current?.finish();
-      if (pending.current) { pending.current = false; toggle(); }
+      if (active.current === transition) finishTransition();
     };
     transition.finished.then(finish, finish);
   }

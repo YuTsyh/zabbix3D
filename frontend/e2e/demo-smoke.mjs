@@ -142,11 +142,13 @@ try {
     await chooseLanguage(page, 'zh');
     await expect(language).toHaveAttribute('lang', 'zh-Hant');
     if (mobile) await assertViewport(page, width, 'login');
-    const loginJs = await page.evaluate(() => performance.getEntriesByType('resource')
-      .filter(r => new URL(r.name).pathname.endsWith('.js'))
-      .reduce((bytes, r) => bytes + r.decodedBodySize, 0));
+    const [loginJs, loginCss] = await page.evaluate(() => ['.js', '.css'].map(ext =>
+      performance.getEntriesByType('resource')
+        .filter(r => new URL(r.name).pathname.endsWith(ext))
+        .reduce((bytes, r) => bytes + r.decodedBodySize, 0)));
+    assert(loginCss > 0 && loginCss <= 32 * 1024, 'Pre-sign-in CSS must be measurable and stay within 32 KiB');
     measurements.push(loginJs);
-    console.log(`${width}px pre-sign-in JS: ${(loginJs / 1024).toFixed(1)} KiB`);
+    console.log(`${width}px pre-sign-in JS: ${(loginJs / 1024).toFixed(1)} KiB, CSS: ${(loginCss / 1024).toFixed(1)} KiB`);
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
     await page.locator('button[type=submit]').click();
@@ -209,12 +211,18 @@ try {
   for (const [metric, label, name] of [
     ['disk', '磁碟別名', '佇列資料區'], ['netIn', '介面別名', '佇列上行'],
   ]) {
+    const selectInterface = async dialog => {
+      if (metric !== 'netIn') return;
+      await expect(dialog.getByRole('button', { name: '合計', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await dialog.getByRole('group', { name: '網路介面' }).getByRole('button', { name: /^eth0\b/ }).click();
+    };
     const open = async () => {
       await queue.locator('[data-usage=' + metric + ']').click();
       await expect(chart.getByRole('slider')).toBeVisible();
       return page.getByRole('dialog');
     };
     const dialog = await open();
+    await selectInterface(dialog);
     await dialog.getByRole('button', { name: /^更名/ }).click();
     await dialog.getByRole('textbox', { name: label }).fill(name);
     await dialog.getByRole('button', { name: '儲存', exact: true }).click();
@@ -226,6 +234,7 @@ try {
     await page.keyboard.press('Escape');
     await expect(chart).toHaveCount(0);
     await page.locator('[data-tour=info-metrics] [data-usage=' + metric + ']').click();
+    await selectInterface(dialog);
     await expect(dialog.getByRole('button', { name: /^更名/ })).toBeVisible();
     await expect(dialog.getByText(name, { exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -440,7 +449,8 @@ try {
   await page.locator('[data-tour=header-theme]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(canvas).toBeVisible();
-  await page.getByRole('button', { name: 'Views' }).click();
+  const camera = page.getByRole('button', { name: /^Default view\./ });
+  await camera.press('Shift+F10');
   const views = page.getByRole('dialog', { name: 'Views' });
   await views.getByRole('button', { name: 'Copy view link' }).click();
   await expect(views.getByRole('status')).toContainText('Copied');
@@ -456,7 +466,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(centerX + 95, centerY - 70, { steps: 9 });
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Views' }).click();
+  await camera.click({ button: 'right' });
   await views.getByRole('button', { name: 'Copy view link' }).click();
   await expect(views.getByRole('status')).toContainText('Copied');
   const shareAfter = await page.evaluate(() => navigator.clipboard.readText());
@@ -471,6 +481,27 @@ try {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   okay('English and light theme survive reload; 3D orbit changes the shareable camera without changing selection');
   await capture(page, '05-desktop-light-shared-camera', '切英文、亮色，拖曳 3D 再以複製的定位連結重新載入。', '選取 Demo API-C，視角序列已變且還原同設備；英文與亮色保存。', false, true);
+  await page.keyboard.press('Control+Shift+F8');
+  await expect(page.locator('#system-log')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#system-log')).not.toBeVisible();
+  const lamp = page.locator('[data-tour=header-theme]');
+  await lamp.press('Enter');
+  assert.equal(await lamp.getAttribute('aria-pressed'), 'false');
+  await lamp.press('Space');
+  assert.equal(await lamp.getAttribute('aria-pressed'), 'true');
+  const admin = page.locator('[data-tour=admin-toggle]');
+  await admin.press('Enter');
+  assert.equal(await admin.getAttribute('aria-expanded'), 'true');
+  await admin.press('Enter');
+  assert.equal(await admin.getAttribute('aria-expanded'), 'false');
+  await expect(canvas).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await selectBySearch(page, 'Demo Switch-A');
+  await selectBySearch(page, 'Demo Storage-B');
+  await expect(heading('Demo Storage-B')).toBeVisible();
+  await expect(canvas).toBeVisible();
+  okay('admin log, keyboard theme and admin toggles, reduced-motion 3D selection');
   await context.close();
 
   const { page: mobile, canvas: smallCanvas } = await start(390, 844, true);

@@ -12,10 +12,10 @@ test('only the selected device carries item data, once per host, and status chan
   assert.equal(JSON.stringify(initial).includes('"items":'), false);
   assert.equal(JSON.stringify(initial).includes('"interfaces":'), false);
   device.status = 'WARNING';
-  const selected = dashboardFeed(rooms, initial.layoutVersion, 'a');
-  assert.equal(selected.rooms, undefined);
+  const selected = dashboardFeed(rooms, 'a');
+  assert.equal(selected.layoutVersion, initial.layoutVersion);
   assert.equal(selected.telemetry[0].status, 'WARNING');
   assert.equal(JSON.stringify(selected).match(/"items":/g)?.length, 1);
   device.name = 'Updated';
-  assert.ok(dashboardFeed(rooms, initial.layoutVersion).rooms);
+  assert.notEqual(dashboardFeed(rooms).layoutVersion, initial.layoutVersion);
 });

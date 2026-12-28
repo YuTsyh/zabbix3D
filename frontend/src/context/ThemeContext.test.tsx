@@ -57,13 +57,49 @@ test('short, sideways and cancelled pulls leave the light unchanged', () => {
   expect(lamp).toHaveAttribute('aria-pressed','true');
 });
 
+test('keyboard activation changes the theme immediately without capturing a transition', () => {
+  const start = vi.fn();
+  Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start });
+  try {
+    render(<ThemeProvider><PendantLamp /></ThemeProvider>);
+    const lamp = screen.getByRole('button');
+    fireEvent.click(lamp, { detail: 0 });
+    expect(lamp).toHaveAttribute('aria-pressed', 'true');
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(document, 'startViewTransition');
+  }
+});
+
+test('a late pointer transition cannot undo a newer keyboard switch', async () => {
+  let paint!: () => Promise<void>;
+  const transition = { skipTransition: vi.fn(), finished: new Promise(() => {}) };
+  Object.defineProperty(document, 'startViewTransition', { configurable: true, value: (update: typeof paint) => {
+    paint = update;
+    return transition;
+  } });
+  try {
+    render(<ThemeProvider><PendantLamp /></ThemeProvider>);
+    const lamp = screen.getByRole('button');
+    fireEvent.click(lamp, { detail: 1 });
+    expect(document.documentElement.dataset.lampMotion).toBe('on');
+    fireEvent.click(lamp, { detail: 0 });
+    await paint();
+    expect(lamp).toHaveAttribute('aria-pressed', 'false');
+    expect(document.documentElement.dataset.lampMotion).toBeUndefined();
+    expect(localStorage.getItem('ui_theme')).toBe('dark');
+  } finally {
+    Reflect.deleteProperty(document, 'startViewTransition');
+  }
+});
+
 test('reduced motion bypasses snapshots and still remembers the setting', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   const start = vi.fn();
   Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start });
   try {
     render(<ThemeProvider><PendantLamp /></ThemeProvider>);
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole('button'), { detail: 1 });
     expect(start).not.toHaveBeenCalled();
     expect(localStorage.getItem('ui_theme')).toBe('light');
   } finally {

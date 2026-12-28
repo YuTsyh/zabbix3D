@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Accounts, UserGuide, useHeaderWarmup } from './headerPanels';
+import { Accounts, UserGuide } from './headerPanels';
 import { appTitle } from '../../i18n/common';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -19,12 +19,11 @@ type Props = {
   hasSamples: boolean;
   isFallback: boolean;
   stale: boolean;
-  toggleAdmin: () => void;
+  toggleAdmin: React.MouseEventHandler<HTMLButtonElement>;
   openGuide: () => void;
 };
 
 export function DashboardHeader({ room, sync, username, isAdmin, showAdmin, hasSamples, isFallback, stale, toggleAdmin, openGuide }: Props) {
-  useHeaderWarmup();
   const { logout } = useAuth();
   const { t, language } = useLanguage();
   const [accounts, setAccounts] = useState<'manage' | 'personal' | null>(null);
@@ -54,7 +53,8 @@ export function DashboardHeader({ room, sync, username, isAdmin, showAdmin, hasS
             type="button"
             data-tour="header-help"
             aria-label={dashboardText(language, 'dashboardView.help')}
-            onPointerEnter={UserGuide.warm} onPointerDown={UserGuide.warm} onFocus={UserGuide.warm}
+            onPointerEnter={UserGuide.warm} onPointerDown={UserGuide.warm}
+            onFocus={e => { if (e.currentTarget.matches(':focus-visible')) UserGuide.warm(); }}
             onClick={openGuide}
             className="btn-cyber"
           >

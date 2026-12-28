@@ -55,6 +55,7 @@ test('retiring a snapshot ignores an in-flight response and does not send its va
   rerender({ revision: 2, enabled: true });
   expect(request.mock.calls[1][1].headers).toEqual({ 'If-None-Match': tagA });
   rerender({ revision: 2, enabled: false });
+  expect(request.mock.calls[1][1].signal?.aborted).toBe(true);
   expect(result.current.allConnections).toEqual([]);
   await act(async () => resolveLate(success(wire, tagA)));
   expect(result.current.connectionsReady).toBe(false);
@@ -62,4 +63,23 @@ test('retiring a snapshot ignores an in-flight response and does not send its va
   rerender({ revision: 3, enabled: true });
   await waitFor(() => expect(result.current.allConnections).toEqual([otherWire]));
   expect(request.mock.calls[2][1].headers).toEqual({});
+});
+
+test('a temporary cable failure recovers even if the room keeps returning 304', async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(success(wire, tagA));
+    vi.stubGlobal('fetch', request);
+    const { result } = renderHook(useTest, { initialProps: { revision: 1, enabled: true } });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.connectionError).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    expect(result.current.allConnections).toEqual([wire]);
+    expect(result.current.connectionError).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

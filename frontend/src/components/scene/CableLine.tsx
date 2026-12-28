@@ -1,17 +1,20 @@
 import * as THREE from 'three';
-import { useMemo, useRef, type ComponentRef } from 'react';
+import { useRef, type ComponentRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Line, Html } from '@react-three/drei';
+import { useReducedMotion } from './useReducedMotion';
 
 const noPick = () => null;
 
 function Flow({ points, reverse, color }: { points: THREE.Vector3[]; reverse: boolean; color: string }) {
+  const reduceMotion = useReducedMotion();
   const line = useRef<ComponentRef<typeof Line>>(null);
   useFrame(({ invalidate }, dt) => {
     if (!line.current) return;
     line.current.material.dashOffset += (reverse ? 1 : -1) * Math.min(dt, .05) * .24;
     invalidate();
   });
+  if (reduceMotion) return null;
   return <Line ref={line} points={points} color={color} raycast={noPick}
     dashed dashSize={.055} gapSize={.16} lineWidth={1.7}
     transparent depthWrite={false} toneMapped={false} renderOrder={214} />;
@@ -31,7 +34,6 @@ type Props = {
 };
 
 export function CableLine({ points, light, color, isReversed, dimmed, focused, guided, label, onHoverChange, onSelect }: Props) {
-  const reduceMotion = useMemo(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
   const ink = light ? '#083da7' : '#f5fcff';
   const width = focused ? 4.2 : dimmed ? 1.35 : 1.9;
   const stroke = focused ? ink : color;
@@ -63,7 +65,7 @@ export function CableLine({ points, light, color, isReversed, dimmed, focused, g
         onSelect();
       }}
     />
-    {focused && !reduceMotion && <Flow points={points} color={light ? '#b8f3ff' : color} reverse={isReversed} />}
+    {focused && <Flow points={points} color={light ? '#b8f3ff' : color} reverse={isReversed} />}
     {focused && guided && [points[0], points[points.length - 1]].map((point, i) => (
       <Html key={i} position={point} center pointerEvents="none" zIndexRange={[30, 20]}>
         <span data-tour="cable-end" style={{

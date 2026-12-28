@@ -16,7 +16,8 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
   const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
   const [loading, setLoading] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const loadError = failed ? dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection') : null;
   // Geometry is independent of the telemetry overlay. Preserve references
   // across status changes so expensive spatial indexes remain valid.
   const [layoutRooms, setLayoutRooms] = useState<Room[]>();
@@ -35,7 +36,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
     setDevicesStatus(FALLBACK_STATUS_MAP);
     setIsFallback(true);
     setLoading(false);
-    setLoadError(null);
+    setFailed(false);
   }, []);
 
   function reconnect() {
@@ -67,7 +68,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       if (sequence !== loadSequence.current) return 'superseded';
       if (roomsRes.status === 401) { expireSession(); return 'superseded'; }
       if (roomsRes.status === 304) {
-        setLoadError(null);
+        setFailed(false);
         return 'ok';
       }
       if (!roomsRes.ok) throw new Error('Failed to fetch rooms');
@@ -90,12 +91,12 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       setRooms(assembledRooms);
       setDevicesStatus(statusMap);
       setIsFallback(false);
-      setLoadError(null);
+      setFailed(false);
       return 'ok';
     } catch (err) {
       if (sequence !== loadSequence.current) return 'superseded';
       console.error('Failed to load datacenter dashboard data', err);
-      setLoadError(dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection'));
+      setFailed(true);
       return 'failed';
     } finally {
       if (sequence === loadSequence.current) {
@@ -103,7 +104,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
         setLoading(false);
       }
     }
-  }, [language, expireSession]);
+  }, [selectedDeviceIdRef, expireSession]);
 
   const fetchDashboardData = useCallback(async () => { await readRooms(); }, [readRooms]);
   const updateFallbackMetrics = () => {

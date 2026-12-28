@@ -1,4 +1,5 @@
 import { DashboardHeader } from './dashboard/DashboardHeader';
+import SystemLog from './SystemLog';
 import { loadDeviceStatus } from '../api/inventory';
 import { useInventory } from '../hooks/useInventory';
 import { useMonitoringSync } from '../hooks/useMonitoringSync';
@@ -65,6 +66,13 @@ interface DashboardViewProps {
 }
 
 export default function DashboardView({ user }: DashboardViewProps) {
+  return <>
+    <Dashboard user={user} />
+    {user.role === 'ADMIN' && <SystemLog />}
+  </>;
+}
+
+function Dashboard({ user }: DashboardViewProps) {
   const { logout, error: authError } = useAuth();
   const { t, language } = useLanguage();
   const [selectedDevice, setSelectedDevice] = useState<DeviceData | null>(null);
@@ -92,14 +100,14 @@ export default function DashboardView({ user }: DashboardViewProps) {
   const [newRoomRequest, setNewRoomRequest] = useState(0);
   const [showAdmin, setShowAdmin] = useState(false);
   const adminTransition = useRef<ViewTransition | null>(null);
-  const toggleAdmin = () => {
+  const toggleAdmin = (event: React.MouseEvent<HTMLButtonElement>) => {
     setSelectedRackId(undefined);
     const toggle = () => setShowAdmin(current => !current);
-    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    adminTransition.current?.skipTransition();
+    if (!event.detail || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       toggle();
       return;
     }
-    adminTransition.current?.skipTransition();
     const root = document.documentElement;
     root.dataset.adminMotion = showAdmin ? 'close' : 'open';
     const transition = document.startViewTransition(() => flushSync(toggle));

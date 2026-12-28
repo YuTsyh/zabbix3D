@@ -118,7 +118,10 @@ export function PendantLamp({ login = false }: { login?: boolean }) {
     onPointerDown={start} onPointerMove={e => move(e)} onPointerUp={e => move(e,true)}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
     onClick={e => {
-      if (!ignoreClick.current || e.detail === 0) {
+      if (e.detail === 0) {
+        settle();
+        toggle(true);
+      } else if (!ignoreClick.current) {
         const rest = (fixture.current?.getBoundingClientRect().height || 60) * .37;
         release(0,rest + 14,rest,true);
       }
@@ -134,7 +137,7 @@ export function PendantLamp({ login = false }: { login?: boolean }) {
       <rect x="125" y="-2" width="10" height="20" fill={`url(#${steel})`}/>
       <rect x="112" y="10" width="36" height="18" rx="4" fill={`url(#${steel})`}/>
       {[18,-18].map(angle=><g key={angle} transform={`rotate(${angle} 130 113)`}>
-        <g className={angle < 0 ? styles.halo : undefined} fill="none">
+        <g fill="none">
           <ellipse cx="130" cy="113" rx="87" ry="27" stroke="#0a1a2e" strokeWidth="15"/>
           <ellipse cx="130" cy="113" rx="87" ry="27" stroke={`url(#${steel})`} strokeWidth="12"/>
           <ellipse className={styles.led} cx="130" cy="114" rx="87" ry="27" strokeWidth="5"/>

@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(cwd);
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean);
 const allowed = /^(?:scripts\/(?:bench-pairing\.mts|prove\.py)|frontend\/src\/i18n\/[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\/[a-zA-Z]+\.json|frontend\/scripts\/(?:check-i18n\.mjs|bench-scene\.mjs|scene-fixture\.jsx)|docs\/verification\.md|LICENSE|CONTRIBUTING\.md|README\.zh-TW\.md|docs\/operations\.md|compose\.yaml|Dockerfile|\.dockerignore|nginx\.conf|README\.md|SECURITY\.md|\.gitignore|\.github\/workflows\/check\.yml|scripts\/check-public\.mjs|(?:backend|frontend)\/(?:\.env\.example|package(?:-lock)?\.json|tsconfig\.json|src\/[\w./-]+\.(?:tsx?|css))|backend\/(?:prisma\.config\.ts|prisma\/(?:schema\.prisma|seed\.ts)|scripts\/[\w-]+\.ts)|frontend\/(?:e2e\/[\w-]+\.mjs|index\.html|vite\.config\.ts))$/;
 // Only visually reviewed, metadata-free captures from an isolated Demo Lab.
 const screenshots = new Map([
@@ -23,13 +22,54 @@ const patterns = [
   /^[ \t]*(?:JWT_SECRET|COOKIE_SECRET|ZABBIX_ENCRYPTION_KEY|ZABBIX_API_TOKEN)[ \t]*=[ \t]*\S+/m,
   /https?:\/\/[^/\s]+:[^/\s]+@/,
 ];
-const tracked = new Set(git('ls-files', '-z', '--cached').split('\0'));
+function* readBatch(entries) {
+  const batch = execFileSync('git', ['cat-file', '--batch'], {
+    input: entries.map(({ oid }) => oid + '\n').join(''), maxBuffer: 32 * 1024 * 1024,
+  });
+  let offset = 0;
+  for (const { oid, size, path } of entries) {
+    const header = oid + ' blob ' + size + '\n';
+    const start = offset + header.length;
+    const end = start + size;
+    if (batch.toString('ascii', offset, start) !== header || batch[end] !== 10) {
+      throw new Error('Cannot read indexed file ' + path);
+    }
+    yield { path, indexed: batch.subarray(start, end) };
+    offset = end + 1;
+  }
+}
+
+function* publicFiles() {
+  const format = '--format=%(objectname) %(objectsize) %(stage)%x09%(path)';
+  let entries = [];
+  let bytes = 0;
+  for (const line of git('ls-files', '-z', format).split('\0').filter(Boolean)) {
+    const match = /^([0-9a-f]+) (\d+) 0\t(.+)$/s.exec(line);
+    if (!match) throw new Error('Cannot verify an unresolved or non-blob index entry');
+    const [, oid, length, path] = match;
+    const size = Number(length);
+    const limit = screenshots.has(path) ? 2 : 16;
+    if (size > limit * 1024 * 1024) throw new Error('Oversized indexed file ' + path);
+    if (bytes + size > 16 * 1024 * 1024 || entries.length === 4096) {
+      yield* readBatch(entries);
+      entries = [];
+      bytes = 0;
+    }
+    entries.push({ oid, size, path });
+    bytes += size;
+  }
+  if (entries.length) yield* readBatch(entries);
+  for (const path of git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean)) yield { path };
+}
+
 let failed = false;
-for (const path of files) {
+let count = 0;
+for (const { path, indexed } of publicFiles()) {
+  count++;
   if (screenshots.has(path)) {
     const verify = bytes => createHash('sha256').update(bytes).digest('hex') === screenshots.get(path);
     if (!lstatSync(path).isFile() || !verify(readFileSync(path)) ||
-        (tracked.has(path) && !verify(execFileSync('git', ['show', ':' + path], { maxBuffer: 2 * 1024 * 1024 })))) {
+        (indexed && !verify(indexed))) {
       console.error('Review demo screenshot', path);
       failed = true;
     }
@@ -41,7 +81,7 @@ for (const path of files) {
     continue;
   }
   const versions = [readFileSync(path, 'utf8')];
-  if (tracked.has(path)) versions.push(git('show', ':' + path));
+  if (indexed) versions.push(indexed.toString('utf8'));
   for (const text of new Set(versions)) {
     if (text.includes('\0') || patterns.some(p => p.test(text))) {
       console.error('Review private data in', path);
@@ -49,5 +89,5 @@ for (const path of files) {
     }
   }
 }
-if (!files.length || failed) process.exitCode = 1;
-else console.log('Publication check passed for', files.length, 'files');
+if (!count || failed) process.exitCode = 1;
+else console.log('Publication check passed for', count, 'files');
