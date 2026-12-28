@@ -1,7 +1,8 @@
 import { splitHostIds } from '../utils/hostIds.js';
 import type { UsageSource } from '../utils/metricValues.js';
 import { demoHistory } from './demoTelemetry.js';
-import { freshStatus, type scopedStatusCache } from './deviceHealth.js';
+import { freshStatus } from './deviceHealth.js';
+import type { scopedStatusCache } from './linkedStatusCache.js';
 import type { ZabbixClient } from './zabbix.js';
 
 const fields = ['cpu', 'memory', 'disk'] as const;

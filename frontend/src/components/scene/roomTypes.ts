@@ -3,6 +3,8 @@ import type { RackData } from '../Rack3D';
 import type { DeviceData, DeviceTransformPatch } from '../../domain/device';
 import type { CameraViewState, CameraRequest } from './cameraTypes';
 
+export type SavePlacement = (deviceId: string, patch: DeviceTransformPatch) => Promise<void>;
+
 export interface RoomData {
   snacks?: { revision: string; items: import('../../../../backend/src/utils/kuai').Snack[] };
   id: string;
@@ -34,7 +36,7 @@ export interface ThreeCanvasProps {
   cameraStateRef?: React.MutableRefObject<CameraViewState | null>;
   allowManipulate?: boolean;
   snackRefresh?: () => Promise<void>;
-  onDeviceTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
+  onDeviceTransform?: SavePlacement;
   pinnedCableId?: string | null;
   onPinnedCableChange?: (id: string | null) => void;
   /**

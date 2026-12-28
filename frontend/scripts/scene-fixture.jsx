@@ -25,11 +25,19 @@ if (drag) room.devices = [{
   id:'floor',name:'Floor',uPosition:null,x:5,y:6,z:.1,rotation:30,width:1,height:1,depth:1,
   assetModel:room.racks[0].devices[0].assetModel,
 }];
-const statuses = {}, related = [];
+const related = [];
 const stats = window.stats = {frames:0, losses:0};
 document.addEventListener('webglcontextlost', () => stats.losses++, true);
 let camera, started;
 const chassis = [];
+window.trackChassis = (x,y,z) => {
+  const point = new Vector3(x,y,z);
+  const position = obj => new Vector3().setFromMatrixPosition(obj.matrixWorld);
+  const body = chassis.find(obj => position(obj).distanceTo(point) < .001);
+  if (!body) throw Error('Missing device at '+point.toArray());
+  window.atPosition = coords => position(body).distanceTo(new Vector3(...coords)) < .001;
+  window.intensity = () => body.material.emissiveIntensity;
+};
 Scene.prototype.onBeforeRender = function() { started = performance.now(); };
 Scene.prototype.onAfterRender = function(renderer, scene, cam) {
   const submitted = performance.now();
@@ -59,9 +67,25 @@ const hover = d => { stats.hover = d?.id; };
 const select = d => { stats.pick = d?.id; };
 function Fixture() {
   const [, setParent] = useState('');
+  const [layout, setLayout] = useState(room);
+  const [statuses, setStatuses] = useState({});
+  React.useEffect(() => { window.alertDevice = id => setStatuses({[id]:'CRITICAL'}); }, []);
+  const save = React.useCallback(async (id, patch) => {
+    if (stats.rejectNext) {
+      stats.rejectNext = false;
+      return new Promise((_, reject) => {
+        window.rejectPlacement = () => reject(Error('Simulated placement conflict'));
+      });
+    }
+    stats.saved = {id, ...patch};
+    const move = d => d.id === id ? {...d, ...patch} : d;
+    setLayout(current => id === 'floor'
+      ? {...current, devices:current.devices.map(move)}
+      : {...current, racks:current.racks.map(r => ({...r, devices:r.devices.map(move)}))});
+  }, []);
   const onHover = React.useCallback(d => { hover(d); setParent(d?.id); }, []);
-  return <ThreeCanvas room={room} devicesStatus={statuses} selectedDevice={null} showLabel
-    allowManipulate={drag} onDeviceTransform={(id,patch) => { stats.saved = {id,...patch}; }}
+  return <ThreeCanvas room={layout} devicesStatus={statuses} selectedDevice={null} showLabel
+    allowManipulate={drag} onDeviceTransform={save}
     onSelectDevice={select} onHoverDevice={onHover} allConnections={wires}
     deviceConnections={wires} extraRelatedDeviceIds={related}/>;
 }

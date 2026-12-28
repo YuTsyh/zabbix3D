@@ -1,4 +1,5 @@
 import { commonText } from '../../i18n/common';
+import { insightsText } from '../../lib/insights';
 import { analysisText } from '../../lib/sceneAnalysis';
 import { dashboardText } from '../../i18n/dashboard';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
@@ -17,6 +18,7 @@ type Props = {
   lang: string;
   data: Operations;
   filter: QueueFilter;
+  restoreId?: string | null;
   onFilter: (filter: QueueFilter) => void;
   onOpen: (row: OperationRow) => void;
   days: number;
@@ -65,8 +67,7 @@ function Handover({ text, lang, close }: { text: string; lang: string; close: ()
   </dialog>;
 }
 
-export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder, onAnalyze }: Props) {
-  const [editing, setEditing] = useState(false);
+function CenterButton({lang,data,onOpen,device}:Pick<Props,'lang'|'data'|'onOpen'> & {device?:string}) {
   const [center, setCenter] = useState(false);
   const centerTrigger = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
@@ -74,6 +75,25 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
     centerTrigger.current?.focus({preventScroll:true});
     centerTrigger.current = null;
   }, [center]);
+  return <>
+    <button type="button" className={device ? styles.diagnose : styles.center}
+      data-tour={device ? 'device-diagnosis' : 'ops-center'} aria-haspopup="dialog"
+      onClick={event => { centerTrigger.current = event.currentTarget; setCenter(true); }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M2 12h5l3-8 4 16 3-8h5" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      {device ? insightsText(lang,'diagnosis') : dashboardText(lang,'operationsPanel.center')}
+      {!device && <span aria-hidden="true">›</span>}
+    </button>
+    {center && <Suspense fallback={<span role="status">{dashboardText(lang,'operationsPanel.center')}…</span>}>
+      <OperationsCenter lang={lang} data={data} initialDevice={device} close={() => setCenter(false)}
+        locate={row => { setCenter(false); onOpen(row); }} />
+    </Suspense>}
+  </>;
+}
+
+export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
+  const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
   const rows = lists[filter];
@@ -101,14 +121,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {dashboardText(lang, 'operationsPanel.handover')}
       </button>}
     </div>
-    {!demo && <button type="button" className={styles.center} data-tour="ops-center"
-      aria-haspopup="dialog" onClick={event => { centerTrigger.current = event.currentTarget; setCenter(true); }}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <path d="M2 12h5l3-8 4 16 3-8h5" strokeLinejoin="round" strokeLinecap="round" />
-      </svg>
-      {dashboardText(lang,'operationsPanel.center')}
-      <span aria-hidden="true">›</span>
-    </button>}
+    {!demo && <CenterButton lang={lang} data={data} onOpen={onOpen}/>}
     {onAnalyze && <button type="button" className={styles.center} data-tour="analysis-open" onClick={onAnalyze}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
         <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" strokeLinejoin="round" strokeLinecap="round" />
@@ -116,10 +129,6 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
       {analysisText(lang,'open')}
       <span aria-hidden="true">›</span>
     </button>}
-    {center && !demo && <Suspense fallback={<span role="status">{dashboardText(lang,'operationsPanel.center')}…</span>}>
-      <OperationsCenter lang={lang} data={data} close={() => setCenter(false)}
-        locate={row => { setCenter(false); onOpen(row); }} />
-    </Suspense>}
     <div className={styles.scope}>
       <span>{dashboardText(lang, 'operationsPanel.allRooms')}</span>
       <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
@@ -152,8 +161,29 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {dashboardText(lang, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
       </button>}
     </div>}
-    <ul className={styles.list}>
-      {rows.map(row => {
+    <Queue key={filter} rows={rows} lang={lang} filter={filter} onOpen={onOpen} restoreId={restoreId}/>
+    {editing && onReorder && <InspectionOrder devices={lists.all} lang={lang} close={() => setEditing(false)} refresh={onReorder} />}
+    {report && <Handover text={report} lang={lang} close={() => setReport('')} />}
+  </div>;
+}
+
+const pageSize = 50;
+
+function Queue({rows,lang,filter,onOpen,restoreId}:Pick<Props,'lang'|'filter'|'onOpen'|'restoreId'> & {rows:OperationRow[]}) {
+  const [limit,setLimit] = useState(() => {
+    const index = restoreId ? rows.findIndex(row=>row.id===restoreId) : -1;
+    return pageSize * (1 + Math.floor(Math.max(0,index) / pageSize));
+  });
+  const list = useRef<HTMLUListElement>(null);
+  const focusFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusFrom.current === null) return;
+    list.current?.children[focusFrom.current]?.querySelector('button')?.focus();
+    focusFrom.current = null;
+  }, [limit]);
+  return <>
+    <ul ref={list} className={styles.list}>
+      {rows.slice(0,limit).map(row => {
         const due = row.remaining !== null;
         const gap = row.gaps[0];
         const contractFirst = filter === 'contracts' || (filter === 'priority' && !row.alarm && due);
@@ -188,12 +218,15 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         </li>;
       })}
     </ul>
-    {editing && onReorder && <InspectionOrder devices={lists.all} lang={lang} close={() => setEditing(false)} refresh={onReorder} />}
-    {report && <Handover text={report} lang={lang} close={() => setReport('')} />}
-  </div>;
+    {rows.length > limit && <button className={styles.center} type="button" onClick={()=>{
+      focusFrom.current = limit;
+      setLimit(limit+pageSize);
+    }}>{insightsText(lang,'more')} · {limit}/{rows.length}</button>}
+  </>;
 }
 
-export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle }: {
+export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle, diagnosis }: {
+  diagnosis?: Pick<Props,'data'|'onOpen'>;
   row: OperationRow; lang: string; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
   cycle?: { index: number; total: number; move: (step: number) => void };
 }) {
@@ -208,7 +241,10 @@ export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHo
         <button type="button" title={dashboardText(lang, 'operationsPanel.next')} aria-label={dashboardText(lang, 'operationsPanel.next')} onClick={() => cycle.move(1)}>›</button>
       </>}
     </div>
-    <div data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</div>
+    <div className={styles.place}>
+      <div data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</div>
+      {diagnosis && <CenterButton key={row.id} device={row.id} lang={lang} {...diagnosis}/>}
+    </div>
     {row.gaps.length === 1 && <div className={styles.gap}>{gapLabel(row.gaps[0], lang)}</div>}
     {row.gaps.length > 1 && <details className={styles.gap}>
       <summary>{dashboardText(lang, 'operationsPanel.monitoringGaps')} · {row.gaps.length}</summary>

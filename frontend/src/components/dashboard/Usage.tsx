@@ -2,6 +2,8 @@ import { commonText } from '../../i18n/common';
 import { monitoringText } from '../../i18n/monitoring';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { sampleTime } from './sampleTime';
+import { useAuth } from '../../context/AuthContext';
+import { readWhileVisible } from '../../lib/visibleRead';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OrderDialog } from '../OrderDialog';
@@ -30,33 +32,22 @@ const rateText = (s?: Rate) => s ? formatMetricDisplay(s.value, s.units) : '—'
 const traffic = (p: Port) => '↓ ' + rateText(p.netIn) + ' · ↑ ' + rateText(p.netOut);
 
 function useIdlePorts(device?: string, hostId?: string, enabled = false) {
-  const [check, setCheck] = useState<{ hostId: string; idle?: Map<string,string>; failed?: boolean }>();
+  const { expireSession } = useAuth();
+  const [check, setCheck] = useState<{ device: string; hostId: string; idle?: Map<string,string>; failed?: boolean }>();
   useEffect(() => {
-    if (!enabled || !device || !hostId || hostId.startsWith('demo:')) {
-      setCheck(undefined);
-      return;
-    }
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh(id: string, host: string) {
-      try {
-        const response = await fetch('/api/devices/' + encodeURIComponent(id) + '/idle-interfaces', {
-          method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hostId: host }),
-        });
-        if (!response.ok) throw Error();
-        const { idle } = await response.json();
+    setCheck(undefined);
+    if (!enabled || !device || !hostId || hostId.startsWith('demo:')) return;
+    return readWhileVisible<{ idle: [string,string][] }>({
+      url: '/api/devices/' + encodeURIComponent(device) + '/idle-interfaces',
+      body: JSON.stringify({ hostId }), intervalMs: 180000, expireSession,
+      receive({ idle }) {
         if (!Array.isArray(idle)) throw Error();
-        if (!controller.signal.aborted) setCheck({ hostId: host, idle: new Map(idle) });
-      } catch {
-        if (!controller.signal.aborted) setCheck({ hostId: host, failed: true });
-      }
-      if (!controller.signal.aborted) timer = setTimeout(() => refresh(id,host), 180000);
-    }
-    void refresh(device,hostId);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [device,hostId,enabled]);
-  return enabled && check?.hostId === hostId ? check : undefined;
+        setCheck({ device, hostId, idle: new Map(idle) });
+      },
+      failed() { setCheck({ device, hostId, failed: true }); },
+    });
+  }, [device,hostId,enabled,expireSession]);
+  return enabled && check?.hostId === hostId && check?.device === device ? check : undefined;
 }
 
 function capacity(value: number, source: Source, rate: boolean, lang: string) {

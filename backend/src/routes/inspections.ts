@@ -3,10 +3,10 @@ import { requireAuth } from '../middleware/auth.js';
 import { prisma, resolveSqliteDatabaseUrl } from '../prisma.js';
 import { healthSnapshot } from '../services/deviceHealth.js';
 import { archive, capture, hour, periods } from '../services/inspections.js';
-import { interfaceSourceScope } from '../services/zabbixConnection.js';
+import { monitoringSite } from '../services/linkedStatusCache.js';
 
 export default async function inspections(app: FastifyInstance) {
-  const site = () => app.monitoring.info().configured ? interfaceSourceScope(app.monitoring.get()) : 'offline';
+  const site = () => monitoringSite(app);
   const file = (source: string | undefined) => resolveSqliteDatabaseUrl().slice(5) + '.inspections-' + source + '.json';
   let current: { source?: string; at:number; read: ReturnType<typeof read> } | undefined;
   let failed: string | undefined;
@@ -36,6 +36,7 @@ export default async function inspections(app: FastifyInstance) {
   async function record() {
     const source = site();
     try {
+      if (!source) return;
       const { sample } = await latest(source);
       if (site() !== source) return;
       await archive(file(source), sample);
@@ -58,6 +59,7 @@ export default async function inspections(app: FastifyInstance) {
   app.get('/api/operations/inspections', {preHandler:requireAuth}, async (_request,reply) => {
     reply.header('Cache-Control','private, no-store');
     const source = site();
+    if (!source) return reply.code(503).send({error:'Monitoring source unavailable'});
     const { rows, sample } = await latest(source);
     const path = file(source);
     let unavailable = failed === path;

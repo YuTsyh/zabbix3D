@@ -12,7 +12,7 @@ import { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
-import { linkedStatusCache } from '../services/linkedStatusCache.js';
+import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 
 const roomPostSchema = {
   body: {
@@ -118,6 +118,7 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const detail = typeof query.detail === 'string' ? query.detail : undefined;
     const variant = compact ? 'dash-' + createHash('sha256').update(detail ?? '').digest('hex').slice(0, 16) + '-' : '';
     const revision = databaseRevision();
+    const site = monitoringSite(app);
     const scope = hostAliasScope(app);
     const tag = (tick: number) => `W/"${variant}${instanceId}-${scope ?? ''}-${revision}-${tick}"`;
     const etag = tag(samples ? demoTick() : 0);
@@ -167,8 +168,9 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const snackRows = await prisma.appSetting.findMany({ where:{ key:{ in:rooms.map(room => snackPrefix + room.id) } } });
     const snacks = new Map(snackRows.map(row => [row.key,readSnacks(row.value)]));
     const aliases = await hostAliases(scope);
-    const cacheMap = await linkedStatusCache(rooms.flatMap(room =>
-      [...room.devices, ...room.racks.flatMap(rack => rack.devices)]));
+    const cacheMap = await scopedStatusCache(rooms.flatMap(room =>
+      [...room.devices, ...room.racks.flatMap(rack => rack.devices)]), site);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
 
     const hasSamples = [...cacheMap.keys()].some(hostId => hostId.startsWith('demo:'));
     const currentTag = tag(hasSamples ? demoTick() : 0);
@@ -241,6 +243,7 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
 
   // --- RACKS ENDPOINTS ---
   app.get('/api/racks', { preHandler: requireAuth as any }, async (request, reply) => {
+    const site = monitoringSite(app);
     const racks = await prisma.rack.findMany({
       include: {
         devices: {
@@ -251,7 +254,8 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
       }
     });
     const aliases = await hostAliases(hostAliasScope(app));
-    const cacheMap = await linkedStatusCache(racks.flatMap(rack => rack.devices));
+    const cacheMap = await scopedStatusCache(racks.flatMap(rack => rack.devices), site);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
 
     return racks.map(rack => ({
       ...rack,

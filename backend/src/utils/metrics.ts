@@ -52,7 +52,7 @@ export function enrichDeviceWithStatus<T extends {
   zabbixHostName?: string | null;
 }>(
   device: T,
-  cacheMap: Map<string, { hostId: string; status: string; metrics: string }>,
+  cacheMap: Map<string, { hostId: string; status: string; metrics: string; parsed?: object }>,
   aliases?: ReadonlyMap<string, string>
 ): T & { status: string; metrics: any } {
   if (!device.zabbixHostId) {
@@ -76,7 +76,7 @@ export function enrichDeviceWithStatus<T extends {
     if (c) {
       status = Object.hasOwn(SEVERITY_RANK, c.status) ? c.status as StatusSeverity : 'UNKNOWN';
       try {
-        parsed = JSON.parse(c.metrics);
+        parsed = c.parsed ? { ...c.parsed } : JSON.parse(c.metrics);
         if (hId.startsWith('demo:')) parsed = demoMetrics(hId, parsed);
       } catch {
         if (status === 'OK') status = 'UNKNOWN';

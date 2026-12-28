@@ -7,6 +7,7 @@ import { prisma } from '../prisma.js';
 import { idleCandidatePairs, ZabbixClient, ZabbixTimeout } from '../services/zabbix.js';
 import { requireAuth } from '../middleware/auth.js';
 import { splitHostIds } from '../utils/hostIds.js';
+import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 
 export function registerTelemetryQueries(app: FastifyInstance, monitoring: () => ZabbixClient) {
   // Only check a linked host on demand. Coalesce simultaneous viewers and bound the cache lifetime.
@@ -17,20 +18,23 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
     idleChecks.clear();
   }
   app.post('/api/devices/:id/idle-interfaces', { preHandler: requireAuth }, async (request, reply) => {
+    const site = monitoringSite(app);
     const { id } = request.params as { id: string };
     const host = (request.body as { hostId?: string })?.hostId;
     if (typeof host !== 'string' || !/^\d+$/.test(host)) return reply.code(400).send({ error: 'invalid' });
     const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
     if (!splitHostIds(device?.zabbixHostId).includes(host)) return reply.code(404).send({ error: 'unknown' });
-    if (!app.monitoring.info().configured) return reply.code(409).send({ error: 'offline' });
-    const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
-    const ports: NetworkPort[] = row ? JSON.parse(row.metrics).interfaces ?? [] : [];
+    if (!site || site === 'offline') return reply.code(409).send({ error: 'offline' });
+    const row = (await scopedStatusCache([{zabbixHostId:host}],site)).get(host);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
+    if (!row) return reply.code(404).send({error:'unknown'});
+    const ports: NetworkPort[] = (row.parsed ?? JSON.parse(row.metrics)).interfaces ?? [];
     const pairs = ports.length < 2 ? [] : idleCandidatePairs(ports);
     if (!pairs.length) {
       idleChecks.delete(host);
       return { idle: [] };
     }
-    const candidates = JSON.stringify(pairs);
+    const candidates = JSON.stringify([site,pairs]);
     const connectionRevision = idleConnectionRevision;
     const now = performance.now();
     for (const [id, job] of idleChecks) if (job.until <= now) idleChecks.delete(id);
@@ -49,7 +53,7 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
     }
     try {
       const idle = await job.task;
-      if (connectionRevision !== idleConnectionRevision) return reply.code(409).send({ error: 'changed' });
+      if (connectionRevision !== idleConnectionRevision || site !== monitoringSite(app)) return reply.code(409).send({ error: 'changed' });
       // A refreshed inventory may change the candidates during the request.
       if (idleChecks.get(host) !== job) return reply.code(409).send({ error: 'changed' });
       return { idle };
@@ -58,6 +62,7 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
   });
 
   app.post('/api/devices/:id/history', { preHandler: requireAuth }, async (request, reply) => {
+    const site = monitoringSite(app);
     const { id } = request.params as { id: string };
     const body = request.body as { key?: string; hours?: number; hostId?: string; metric?: string };
     const key = body?.key, hours = body?.hours;
@@ -71,10 +76,11 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
       return reply.code(400).send({ error: 'invalid' });
     }
     const demo = host.startsWith('demo:');
-    if (!demo && (!/^\d+$/.test(host) || !app.monitoring.info().configured)) return reply.code(409).send({ error: 'offline' });
-    const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
+    if (!demo && (!/^\d+$/.test(host) || !site || site === 'offline')) return reply.code(409).send({ error: 'offline' });
+    const row = (await scopedStatusCache([{zabbixHostId:host}],site)).get(host);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
     if (!row) return reply.code(404).send({ error: 'unknown' });
-    const cache = JSON.parse(row.metrics);
+    const cache = row.parsed ?? JSON.parse(row.metrics);
     const cached = demo ? demoMetrics(host, cache) : cache;
     if (metric === 'networkTotal') {
       // Only a bound host's own cached selection is allowed, never caller-supplied item IDs.
@@ -89,6 +95,7 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
           return { ...sumTraffic(new Map(selection.counters.map(c => [c.key, c])), rows, hours === 1 ? 300 : 3600), sample: true };
         }
         const total = await monitoring().networkHistory(host, cached.interfaces, hours);
+        if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
         return total ?? reply.code(404).send({ error: 'unknown' });
       } catch (error) {
         if (error instanceof ZabbixTimeout) return reply.code(504).send({ error: 'timeout' });
@@ -105,6 +112,7 @@ export function registerTelemetryQueries(app: FastifyInstance, monitoring: () =>
     if (metric ? !source : !cached.items?.some((item: Choice) => item.key === key)) return reply.code(404).send({ error: 'unknown' });
     try {
       const data = demo ? demoHistory(host, key, hours) : await monitoring().history(host, key, hours);
+      if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
       if (!data) return reply.code(404).send({ error: 'unknown' });
       if (!source || source.mode === 'raw') return data;
       const points = data.points.flatMap(([time, raw]) => {

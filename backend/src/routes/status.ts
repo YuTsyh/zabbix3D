@@ -14,6 +14,7 @@ import { getZabbixSyncStatus } from '../plugins/zabbixSync.js';
 import { candidate, connectionKey, sealConnection, serverManaged } from '../services/zabbixConnection.js';
 import { metricMap, metricMapKey, validMap, defaults, limits, settingsKey, validOptions } from '../services/zabbixSettings.js';
 import { registerTelemetryQueries } from './telemetryQueries.js';
+import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 
 function probeFailure(error: unknown) {
   const message = error instanceof Error ? error.message : '';
@@ -50,15 +51,17 @@ export default async function statusRoutes(app: FastifyInstance) {
     app.route({ method, url: '/api/admin/devices/:id/sources/:host', ...access, bodyLimit: 262144,
       async handler(request, reply) {
         reply.header('Cache-Control', 'no-store');
+        const site = monitoringSite(app);
         const { id, host } = request.params as { id: string; host: string };
         const device = await prisma.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
         if (!splitHostIds(device?.zabbixHostId).includes(host)) return reply.code(404).send({ error: 'unknown' });
-        const row = await prisma.zabbixStatusCache.findUnique({ where: { hostId: host } });
+        const row = (await scopedStatusCache([{zabbixHostId:host}],site)).get(host);
         if (!row) return reply.code(404).send({ error: 'unknown' });
-        const cache = JSON.parse(row.metrics);
+        const cache = row.parsed ?? JSON.parse(row.metrics);
         const demo = host.startsWith('demo:');
         const key = rulesKey(host);
         const setting = await prisma.appSetting.findUnique({ where: { key } });
+        if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
         const saved = readRules(setting?.value);
         const rules = method === 'PUT' ? request.body : saved;
         if (!validRules(rules)) return reply.code(400).send({ error: 'invalid' });
@@ -93,6 +96,7 @@ export default async function statusRoutes(app: FastifyInstance) {
           summary = hostSummary(usable, map, rules);
           if (method === 'GET') defaults = Object.keys(rules).length ? hostSummary(usable, map, {}).sources : summary.sources;
         }
+        if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
         if (method === 'GET') {
           // Link capacity and percentage items by the entire datastore stem, never by row order.
           const names = new Map<string,string>();
@@ -122,6 +126,7 @@ export default async function statusRoutes(app: FastifyInstance) {
         const next = demo ? { ...cache, sourceRules: rules } : { ...cache, custom: null, ...summary, items, itemsStored: items.length };
         const stored = await prisma.$transaction(async tx => {
           const current = await tx.device.findUnique({ where: { id }, select: { zabbixHostId: true } });
+          if (site !== monitoringSite(app)) return false;
           if (!splitHostIds(current?.zabbixHostId).includes(host)) return false;
           const changed = await tx.zabbixStatusCache.updateMany({
             where: { hostId: host, metrics: row.metrics }, data: { metrics: JSON.stringify(next), updatedAt: row.updatedAt },
@@ -250,13 +255,12 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/status/overview - Summarizes devices in different statuses
   app.get('/api/status/overview', { preHandler: requireAuth as any }, async (request, reply) => {
+    const site = monitoringSite(app);
     const devices = await prisma.device.findMany({
       select: { zabbixHostId: true }
     });
-    const caches = await prisma.zabbixStatusCache.findMany({
-      select: { hostId: true, status: true }
-    });
-    const cacheMap = new Map(caches.map(c => [c.hostId, c.status as any]));
+    const cacheMap = await scopedStatusCache(devices,site);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
 
     let ok = 0;
     let warning = 0;
@@ -270,7 +274,9 @@ export default async function statusRoutes(app: FastifyInstance) {
       let finalStatus: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN' = 'OK';
 
       for (const hId of hostIds) {
-        finalStatus = resolveStatusSeverity(finalStatus, cacheMap.get(hId) ?? 'UNKNOWN');
+        const status = cacheMap.get(hId)?.status;
+        finalStatus = resolveStatusSeverity(finalStatus,
+          status === 'OK' || status === 'WARNING' || status === 'CRITICAL' ? status : 'UNKNOWN');
       }
 
       if (finalStatus === 'OK') {
@@ -289,6 +295,7 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   // GET /api/devices/:id/status - Retrieve status and metrics for a specific device
   app.get('/api/devices/:id/status', { preHandler: requireAuth as any }, async (request, reply) => {
+    const site = monitoringSite(app);
     const { id } = request.params as { id: string };
     const device = await prisma.device.findUnique({
       where: { id }
@@ -305,12 +312,9 @@ export default async function statusRoutes(app: FastifyInstance) {
       };
     }
 
-    const caches = await prisma.zabbixStatusCache.findMany({
-      where: { hostId: { in: splitHostIds(device.zabbixHostId) } }
-    });
-    const cacheMap = new Map(caches.map(c => [c.hostId, c]));
-
+    const cacheMap = await scopedStatusCache([device],site);
     const enriched = enrichDeviceWithStatus(device, cacheMap, await hostAliases(hostAliasScope(app)));
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
     return {
       status: enriched.status,
       metrics: enriched.metrics

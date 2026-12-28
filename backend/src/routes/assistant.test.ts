@@ -461,6 +461,49 @@ test('opt-in monitoring assistant', async t => {
     assert.equal(requests.length,before+1);
     assert.equal(await prisma.assistantHistory.count({where:{roomId:room.id}}),0);
   });
+  await t.test('switching a monitoring site isolates chat facts, events and pending tool calls', async test => {
+    const { interfaceSourceScope } = await import('../services/zabbixConnection.js');
+    const a = {url:'https://a.example.invalid/',token:randomUUID(),web:true as const};
+    const b = {...a,url:'https://b.example.invalid/'};
+    test.after(()=>{ app.monitoring.set(); plan=undefined; });
+    const room = await prisma.room.create({data:{name:'Site test',width:4,height:3,depth:4}});
+    const model = await prisma.assetModel.findFirstOrThrow();
+    const hostId = '865431';
+    const device = await prisma.device.create({data:{name:'Node',roomId:room.id,zabbixHostId:hostId,assetModelId:model.id}});
+    await prisma.zabbixStatusCache.create({data:{hostId,status:'CRITICAL',metrics:JSON.stringify({
+      interfaceAliasScope:interfaceSourceScope(a),disk:91.25,
+      problems:[{name:'Previous site alert',severity:4,clock:Math.floor(Date.now()/1000)-40}],
+    })}});
+    const manager = await session('ADMIN'), reader = await session('VIEWER');
+    const configure = async (modelRouting:boolean) => (await app.inject({
+      method:'PUT',url:config,headers:manager,payload:{...settings,modelRouting},
+    })).json().revision;
+    let revision = await configure(false);
+    const send = (question:string,conversation?:string) => app.inject({
+      url:ask,method:'POST',headers:reader,payload:{revision,question,conversation,roomId:room.id,deviceId:device.id},
+    });
+    app.monitoring.set(a);
+    const first = await send('disk');
+    assert.equal(first.statusCode,200);
+    assert.match(JSON.stringify(requests.at(-1)!.body),/91\.25/);
+    assert.equal((await send('active events')).json().events[0].name,'Previous site alert');
+    app.monitoring.set(b);
+    const before = requests.length;
+    assert.equal((await send('disk',first.json().conversation)).statusCode,409);
+    assert.deepEqual((await send('active events')).json().events,[]);
+    assert.equal(requests.length,before);
+    assert.equal((await send('disk')).statusCode,200);
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)!.body),/91\.25/);
+    revision = await configure(true);
+    app.monitoring.set(a);
+    plan = () => {
+      app.monitoring.set(b);
+      return {tool_calls:[{id:'read',type:'function',function:{name:'read_metrics',arguments:'{"fields":["disk"]}'}}]};
+    };
+    const turns = requests.length;
+    assert.equal((await send('analyze disk')).statusCode,409);
+    assert.equal(requests.length,turns+1);
+  });
   await t.test('diagnostics reject unscoped readings and changes of monitoring server during a history read', async test => {
     const { ZabbixClient } = await import('../services/zabbix.js');
     const { interfaceSourceScope } = await import('../services/zabbixConnection.js');

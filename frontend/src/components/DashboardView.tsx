@@ -12,6 +12,7 @@ import { rackView } from './dashboard/capacity';
 import ConnectionMap from './LazyConnectionMap';
 import { buildDeviceNameIndex } from '../lib/topology';
 import { withDeadline } from '../lib/request';
+import { notify } from '../lib/feedback';
 import {ViewTools} from './dashboard/ViewTools';
 import {ActiveAlerts,ZabbixWeb,useViewLinks,preset} from './dashboard/viewLinks';
 import { useMetricPins, withConfirmedPins, type PinReceipt } from './dashboard/useMetricPins';
@@ -75,7 +76,7 @@ export default function DashboardView({ user }: DashboardViewProps) {
 }
 
 function Dashboard({ user }: DashboardViewProps) {
-  const { logout, error: authError } = useAuth();
+  const { logout, expireSession, error: authError } = useAuth();
   const { t, language } = useLanguage();
   const [selectedDevice, setSelectedDevice] = useState<DeviceData | null>(null);
   /** Ignore stale /status responses when user clicks devices quickly */
@@ -501,22 +502,27 @@ function Dashboard({ user }: DashboardViewProps) {
     const after: Record<string, unknown> = { ...before, ...patch };
 
     try {
-      const res = await fetch(`/api/devices/${deviceId}`, {
+      const res = await withDeadline(signal => fetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
+        signal,
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
-      });
+      }));
+      if (res.status === 401) return expireSession();
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        console.error('Device transform failed', err);
+        notify(dashboardText(language, 'dashboardView.moveFailed'),
+          dashboardText(language, res.status === 400 || res.status === 409
+            ? 'dashboardView.checkPlacement' : 'dashboardView.checkConnection'), true);
         return;
       }
       captureDeviceChange(deviceId, before, after);
       await fetchDashboardData();
-    } catch (err) {
-      console.error('Device transform error', err);
+    } catch {
+      notify(dashboardText(language, 'dashboardView.moveUnconfirmed'),
+        dashboardText(language, 'dashboardView.checkConnection'), true);
+      void fetchDashboardData();
     }
-  }, [captureDeviceChange, fetchDashboardData]);
+  }, [captureDeviceChange, fetchDashboardData, expireSession, language]);
 
   // Telemetry enriches the details pane, not the scene geometry or cable list.
   const canvasDeviceConnections = cut ? [cut] : viewDevice
@@ -725,7 +731,7 @@ function Dashboard({ user }: DashboardViewProps) {
                 if (compact) mobile.setSheet('half');
               }}/>}
             {!analyzing && !viewDevice && !activeRack && rooms.length > 0 && (
-              <OperationsPanel lang={language} data={operations} filter={filter} days={days}
+              <OperationsPanel lang={language} data={operations} filter={filter} days={days} restoreId={lastOpened.current}
                 onAnalyze={canAnalyze ? () => {
                   setAnalysisRoom(viewRoom.id);
                   if (sidebar.current) sidebar.current.scrollTop = 0;
@@ -744,6 +750,12 @@ function Dashboard({ user }: DashboardViewProps) {
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
             {selectedRow && <DeviceNavigation row={selectedRow} lang={language}
+              diagnosis={rackEnabled && !isFallback && selectedRow.monitored ? {
+                data:operations, onOpen:row => {
+                  queueFocusRequest.current = 'device';
+                  openRow(row, row.id === selectedRow.id ? route : undefined);
+                },
+              } : undefined}
               backToRack={rackEnabled && route?.rackId === selectedRow.rack?.id && !!route?.rackId}
               onBack={() => {
                 if (practice?.full) setPractice({ ...practice, deviceId: undefined, inspect: false });
@@ -874,7 +886,12 @@ function Dashboard({ user }: DashboardViewProps) {
             handleSelectDeviceById(id);
           }}
           showAdmin={adminMode} syncConfigured={zabbixSyncStatus?.configured}
-          onConnection={connectionChanged}
+          onConnection={configured => {
+            selectStatusReqRef.current++;
+            statusRequest.current?.abort();
+            connectionChanged(configured);
+            void fetchDashboardData();
+          }}
           forceTab={adminForceTab} newRoomRequest={newRoomRequest}
           guideRow={tour === 'context' ? example : undefined}
           previewRack={guide?.slot && { rackId: guide.slot.rackId, uPosition: stage === 2 ? String(guide.slot.u) : '' }}

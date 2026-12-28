@@ -39,7 +39,7 @@ test('Zabbix event list is newest first, deduplicated, scoped to linked hosts, a
   const client=new ZabbixClient({url:'http://127.0.0.1:'+address.port, token:'test'});
   assert.deepEqual(await client.recentEvents([],5),[]);
   assert.equal(calls,0);
-  const scope:Selection={fingerprint:'x',question:'最近五個事件',focus:chooseFocus('最近五個事件',[]),unmatched:false,
+  const scope:Selection={site:'test',checkSite:()=>{},fingerprint:'x',question:'最近五個事件',focus:chooseFocus('最近五個事件',[]),unmatched:false,
     rows:[{id:'local-id',name:'local',assetModel:{type:'SERVER'},contractEndDate:null,zabbixHostName:null,
       zabbixHostId:'42,43',ref:'D1'}]};
   const out=await eventList(scope,client);

@@ -56,7 +56,13 @@
 .due { color: var(--tone-contract); }
 .gap { color: var(--text-secondary); }
 .navigation .gap { color: var(--tone-warn); margin-top: 4px; }
-.navigation .location { margin-top: 10px; overflow-wrap: anywhere; }
+.place { display: flex; align-items: center; gap: 8px; margin-top: 8px; justify-content: space-between; }
+.navigation .location { overflow-wrap: anywhere; min-width: 0; }
+.diagnose {
+  display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 34px; padding: 5px 9px;
+  color: var(--accent); background: var(--surface-selected); border: 1px solid var(--accent-border);
+  border-radius: 7px; font: 600 .8rem var(--font-sans); cursor: pointer;
+}
 .actions { gap: 5px; justify-content: flex-start; }
 .actions button { flex: 1 0 auto; padding-inline: 6px; min-height: 34px; }
 .empty { display: grid; gap: 14px; color: var(--text-secondary); padding: 24px 10px; text-align: center; line-height: 1.7; }
@@ -68,7 +74,7 @@
   resize: vertical; background: var(--surface-inset); color: var(--text-primary); padding: 14px; border: 1px solid var(--stroke-control);
   border-radius: 6px; margin-bottom: 12px; }
 .dialog [role="status"] { color: var(--accent); }
-.panel button:hover, .actions button:hover { background-color: var(--surface-hover); border-color: var(--accent-border); }
+.panel button:hover, .actions button:hover, .diagnose:hover { background-color: var(--surface-hover); border-color: var(--accent-border); }
 @media (max-width: 760px) {
   .tabs button { padding: 6px; align-items: center; }
   .tabs strong { font-size: 1rem; }
@@ -95,7 +101,7 @@
 
 /* Coarse pointers need deliberate target sizes even when the viewport is tall. */
 @media (pointer: coarse) {
-  .heading button, .actions button, .hint button, .tabs button, .empty button {
+  .heading button, .actions button, .hint button, .tabs button, .empty button, .diagnose, .center {
     min-block-size: 44px;
   }
   .actions button[aria-label] { min-inline-size: 44px; }

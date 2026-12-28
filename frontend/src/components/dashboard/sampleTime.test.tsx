@@ -4,6 +4,11 @@ import { Usage } from './Usage';
 import MetricHistory from './MetricHistory';
 import { readingTime, sampleTime } from './sampleTime';
 
+vi.mock('../../context/AuthContext', () => {
+  const expireSession = vi.fn();
+  return { useAuth: () => ({ expireSession }) };
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

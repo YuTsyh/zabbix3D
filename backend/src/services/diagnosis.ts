@@ -2,15 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { AssistantError, type Message } from './assistantProvider.js';
-import { scopedStatusCache } from './deviceHealth.js';
+import { monitoringSite, scopedStatusCache } from './linkedStatusCache.js';
 import { resourceForecast } from './resourceForecast.js';
 import { rootCauses } from './rootCauses.js';
 import { ZabbixClient } from './zabbix.js';
-import { interfaceSourceScope } from './zabbixConnection.js';
-
-export function monitoringSite(app: FastifyInstance) {
-  return app.monitoring.info().configured ? interfaceSourceScope(app.monitoring.get()) : 'offline';
-}
 
 export function diagnosisQuery(raw: unknown) {
   const { roomId, deviceId, slot, language } = raw as Record<string, unknown>;
@@ -44,13 +39,8 @@ export async function diagnose(app:FastifyInstance, target:Target) {
   const host = splitHostIds(device.zabbixHostId)[target.slot-1];
   const [diagnosis, forecasts] = await Promise.all([
     rootCauses(device, now, intervalSec, site, target.roomId),
-    scopedStatusCache([{zabbixHostId:host}],site).then(cache => {
-      const sample = cache.get(host);
-      if (sample && !host.startsWith('demo:') && JSON.parse(sample.metrics).interfaceAliasScope !== site) {
-        cache.delete(host);
-      }
-      return resourceForecast({device,slot:target.slot,cache,now,intervalSec,client});
-    }),
+    scopedStatusCache([{zabbixHostId:host}],site).then(cache =>
+      resourceForecast({device,slot:target.slot,cache,now,intervalSec,client})),
   ]);
   if ((await subject(target)).zabbixHostId !== device.zabbixHostId || site !== monitoringSite(app)) {
     throw new AssistantError('changed',409);

@@ -1,14 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../middleware/auth.js';
 import { prisma, resolveSqliteDatabaseUrl } from '../prisma.js';
-import { freshStatus, scopedStatusCache } from '../services/deviceHealth.js';
+import { freshStatus } from '../services/deviceHealth.js';
 import { replayInterval, roomHistory, saveReplay, type Snapshot } from '../services/replay.js';
-import { interfaceSourceScope } from '../services/zabbixConnection.js';
+import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 
 const codes = new Map([['OK','O'], ['WARNING','W'], ['CRITICAL','C']]);
 
 export default async function replay(app: FastifyInstance) {
-  const source = () => app.monitoring.info().configured ? interfaceSourceScope(app.monitoring.get()) : 'offline';
+  const source = () => monitoringSite(app);
   const file = (site: string) => resolveSqliteDatabaseUrl().slice(5) + '.replay-' + site + '.json';
 
   async function capture(site: string, roomId?: string): Promise<Snapshot> {

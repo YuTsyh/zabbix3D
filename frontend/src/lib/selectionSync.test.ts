@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   findDeviceInRooms,
+  mergeDeviceMetrics,
   mergeSelectedDeviceFromRooms,
 } from './selectionSync';
 
@@ -30,6 +31,15 @@ const rooms: TestRoom[] = [
     ],
   },
 ];
+
+it('drops old details and item counts when the monitoring source changes for a linked VM', () => {
+  const host = (site?:string) => ({metrics:{interfaceAliasScope:site}});
+  const old = {itemsSkipped:3,linkedHosts:[host(),host('first')]};
+  const fresh = {summaryOnly:true,linkedHosts:[host(),host('second')]};
+  expect(mergeDeviceMetrics(fresh,old)).toEqual(fresh);
+  expect(mergeDeviceMetrics({summaryOnly:true,linkedHosts:old.linkedHosts},old)).toBe(old);
+  expect(mergeDeviceMetrics({cpu:null},{...old,interfaceAliasScope:'first'})).toEqual({cpu:null});
+});
 
 describe('findDeviceInRooms', () => {
   it('finds rack devices by id', () => {

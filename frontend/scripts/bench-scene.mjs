@@ -41,16 +41,35 @@ try {
   await page.waitForTimeout(1500);
   if(process.env.SCENE_CAPTURE) await page.screenshot({path:process.env.SCENE_CAPTURE});
   if (options.drag) {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(() => { trackChassis(4.5,1.05,4); alertDevice('70'); });
+    await page.waitForFunction(() => intensity() > .15);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(() => intensity() === .14);
+    console.log('PASS critical pulse and reduced motion while a room is open');
     for (const [id, x, y, z, dx, dy] of [['floor',5,.6,6,40,0],['90',5.5,1.05,4.45,0,-10]]) {
+      const origin = [x,y,id==='floor'?z:4];
       const [px,py] = await page.evaluate(coords => project(...coords), [x,y,z]);
+      await page.evaluate(coords => { trackChassis(...coords); delete stats.saved; },origin);
       await page.mouse.move(px,py);
-      await page.evaluate(() => { delete stats.saved; });
       await page.mouse.down();
       await page.mouse.move(px+dx,py+dy,{steps:3});
+      await page.waitForFunction(coords => !atPosition(coords),origin);
       await page.evaluate(() => document.querySelector('canvas').dispatchEvent(
         new PointerEvent('pointercancel',{bubbles:true, pointerId:1, pointerType:'mouse'})));
       await page.mouse.up();
+      await page.waitForFunction(coords => atPosition(coords),origin);
       assert.equal(await page.evaluate(() => stats.saved),undefined, 'cancel should discard the preview');
+      await page.evaluate(() => { stats.rejectNext = true; delete window.rejectPlacement; });
+      await page.mouse.move(px,py);
+      await page.mouse.down();
+      await page.mouse.move(px+dx,py+dy,{steps:4});
+      await page.mouse.up();
+      await page.waitForFunction(coords => window.rejectPlacement && !atPosition(coords),origin);
+      await page.evaluate(() => rejectPlacement());
+      await page.waitForFunction(coords => atPosition(coords),origin);
+      assert.equal(await page.evaluate(() => stats.saved),undefined);
+      console.log('PASS '+id+' cancellation and rejected placement restore world coordinates');
       await page.mouse.move(px,py);
       await page.mouse.down();
       assert.equal(await page.evaluate(() => stats.pick),id);
@@ -60,6 +79,8 @@ try {
       assert.equal(saved?.id,id,'lost drag for '+id);
       if(id==='floor') assert.ok(saved.x > 5 && saved.x <= 12 && saved.y >= 0 && saved.y <= 8);
       else assert.ok(saved.uPosition > 21 && saved.uPosition <= 41);
+      await page.waitForFunction(coords => atPosition(coords),id==='floor'
+        ? [saved.x,y,saved.y] : [x,(saved.uPosition-1)*.05+.05,4]);
       console.log(saved);
     }
     assert.deepEqual(errors,[]);

@@ -2,7 +2,8 @@ import { useHardware } from './scene/hardware';
 import { RackTrim } from './scene/RoomSurfaces';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
-import Device3D, { DeviceData, DeviceTransformPatch } from './Device3D';
+import Device3D, { type DeviceData } from './Device3D';
+import type { SavePlacement } from './scene/roomTypes';
 import { Edges } from '@react-three/drei';
 
 /** Disable raycasting on a subtree (glass must not hide Html labels with occlude). */
@@ -44,7 +45,7 @@ interface Rack3DProps {
   allowManipulate?: boolean;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  onDeviceTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
+  onDeviceTransform?: SavePlacement;
 }
 
 export default function Rack3D({

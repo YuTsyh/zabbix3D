@@ -9,7 +9,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
 import { serializePinnedMetricKeys } from '../utils/pinnedMetrics.js';
 import { ContractValidationError, normalizeAndValidateContract } from '../utils/contractValidation.js';
-import { linkedStatusCache } from '../services/linkedStatusCache.js';
+import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
 
 const devicePostSchema = {
   body: {
@@ -105,9 +105,11 @@ const contractPatchSchema = {
 export function registerDevices(app: FastifyInstance) {
   // --- DEVICES ENDPOINTS ---
   app.get('/api/devices', { preHandler: requireAuth as any }, async (request, reply) => {
+    const site = monitoringSite(app);
     const devices = await prisma.device.findMany();
     const aliases = await hostAliases(hostAliasScope(app));
-    const cacheMap = await linkedStatusCache(devices);
+    const cacheMap = await scopedStatusCache(devices, site);
+    if (site !== monitoringSite(app)) return reply.code(409).send({error:'changed'});
 
     return devices.map(d => enrichDeviceWithStatus(d, cacheMap, aliases));
   });

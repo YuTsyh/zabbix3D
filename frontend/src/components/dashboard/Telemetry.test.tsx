@@ -1,9 +1,12 @@
 import { LanguageProvider } from '../../context/LanguageContext';
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { AlarmList, Usage } from './Telemetry';
 import DeviceVMList from './DeviceVMList';
+
+const session = vi.hoisted(() => ({ expireSession: vi.fn() }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => session }));
 
 test('keeps info separate, limits initial alerts and links a specific VM', () => {
   const onOpen = vi.fn();
@@ -162,4 +165,43 @@ test('only hides confirmed idle pairs, preserves the period and can reveal every
     expect(screen.queryByRole('button',{ name:/LAN 0/ })).toBeNull();
     result.unmount();
   } finally { restore(); vi.unstubAllGlobals(); }
+});
+
+test('idle checks have a deadline, stop while hidden and expire a stale session on return', async () => {
+  const restore = stubDialog();
+  vi.useFakeTimers();
+  let hidden = false;
+  const visibility = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const idle = vi.fn().mockImplementationOnce(({signal}: RequestInit) => new Promise((_, reject) =>
+    signal!.addEventListener('abort', () => reject(signal!.reason))))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) => url.endsWith('/idle-interfaces')
+    ? idle(options) : Promise.resolve(Response.json({ points: [], count: 0 })));
+  try {
+    const interfaces = [0,1].map(i => ({
+      label: 'LAN ' + i, netIn: { key: 'rx' + i, units: 'bps', value: 0 },
+      netOut: { key: 'tx' + i, units: 'bps', value: 0 },
+    }));
+    const result = render(<Usage device="rack" hostId="71" lang="zh" metrics={{ interfaces, netIn: 0, netOut: 0,
+      netInUnits: 'bps', netOutUnits: 'bps', sources: { netIn: { key: 'rx0', mode: 'raw' }, netOut: { key: 'tx0', mode: 'raw' } } }} />, {wrapper: LanguageProvider});
+    fireEvent.click(screen.getByRole('button', { name: /接收/ }));
+    expect(idle).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(screen.getByText(/無法確認近 24h/)).toBeVisible();
+    hidden = true;
+    fireEvent(document, new Event('visibilitychange'));
+    await act(() => vi.advanceTimersByTimeAsync(360000));
+    expect(idle).toHaveBeenCalledTimes(1);
+    hidden = false;
+    fireEvent(document, new Event('visibilitychange'));
+    await act(() => vi.advanceTimersByTimeAsync(180000));
+    expect(idle).toHaveBeenCalledTimes(2);
+    expect(session.expireSession).toHaveBeenCalledOnce();
+    result.unmount();
+  } finally {
+    visibility.mockRestore();
+    vi.useRealTimers();
+    restore();
+    vi.unstubAllGlobals();
+  }
 });

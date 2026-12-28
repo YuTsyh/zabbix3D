@@ -82,7 +82,13 @@ Switching scales keeps the selected sample and its original value.
 
 ## AI diagnostics
 
-Upgrade the API and frontend together for v0.5.0. No schema change, background polling job or new model configuration is required. Open **AI diagnostics** in the operations center, or choose **Investigate now** on an active alert. Select the device and the host or VM to forecast. Refresh to repeat the analysis. Device links return to the 3D room.
+Upgrade the API and frontend together for v0.6.0. No schema change or new model configuration is required. Open **AI diagnostics** from a monitored device or the operations center, or choose **Investigate now** on an active alert. Select the host or VM to forecast. Refresh to repeat the analysis. Device links return to the 3D room.
+
+The monitoring endpoint identifies the source of a cached reading. While connected, the server ignores readings from other endpoints and legacy readings without a source. Wait for a successful sync after switching sites. Existing AI chat sessions tied to another site expire. Saved history remains available for reference. Offline mode still supports demo hosts and untagged legacy readings. Host IDs and custom metric mappings need checking when moving to another server.
+
+The inspection queue initially renders up to 50 devices. **Show more** extends it in batches of 50. The device navigation buttons traverse the full inspection order. Returning to the list includes the last inspected device if it still matches the filter.
+
+If a 3D placement is rejected, the preview returns to the last loaded coordinates. A timeout can occur after a successful save. Check the refreshed view before retrying.
 
 **Possible causes.** The API compares the selected device's primary host and linked VMs with primary hosts on directly connected network peers and upstream power sources in the same room. It uses current, unsuppressed S2–S5 alerts outside maintenance from the same monitoring source. Shared event identities, matching symptoms, alerts that start up to 15 minutes earlier and start times within two minutes help prioritize checks. A local alert alone is a starting point. A physical connection alone proves no service dependency. There are no neighbor hypotheses without a local alert. Each review examines up to 64 links, 32 host slots on the target and 16 cached problems per slot. The panel shows up to five leads and flags truncation.
 

@@ -148,12 +148,12 @@ function Health({feed,...ctx}:Context & {feed:Inspections}) {
   </>;
 }
 
-export default function OperationsCenter({close,...ctx}:Props) {
+export default function OperationsCenter({close,initialDevice,...ctx}:Props & {initialDevice?:string}) {
   const { lang } = ctx;
   const { dialog, dismiss } = usePanelDialog(close);
   const { expireSession } = useAuth();
-  const [section,setSection] = useState<Section>('events');
-  const [target,setTarget] = useState<string>();
+  const [section,setSection] = useState<Section>(initialDevice ? 'diagnosis' : 'events');
+  const [target,setTarget] = useState(initialDevice);
   const [timeline,setTimeline] = useState<Timeline>();
   const [inspection,setInspection] = useState<Inspections>();
   const [reload,setReload] = useState(0);

@@ -1,12 +1,12 @@
 import { prisma } from '../prisma.js';
 import { splitHostIds } from '../utils/hostIds.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
-import { linkedStatusCache } from './linkedStatusCache.js';
+import { scopedStatusCache } from './linkedStatusCache.js';
 
 const fields = ['cpu', 'memory', 'disk'] as const;
 type Field = typeof fields[number];
 type Device = { id: string; zabbixHostId: string | null; contractEndDate: string | null };
-type StatusCache = Awaited<ReturnType<typeof linkedStatusCache>>;
+type StatusCache = Awaited<ReturnType<typeof scopedStatusCache>>;
 type Reading = Record<Field, number | null> & {
   monitoringIssue?: string;
   unavailable?: string[];
@@ -128,16 +128,4 @@ export function healthRows(devices: Device[], cache: StatusCache, now: number, i
 export async function healthSnapshot(now: number, intervalSec: number, configured: boolean, scope?:string): Promise<HealthRow[]> {
   const devices = await prisma.device.findMany({ select: { id: true, zabbixHostId: true, contractEndDate: true } });
   return healthRows(devices, await scopedStatusCache(devices,scope), now, intervalSec, configured);
-}
-
-export async function scopedStatusCache(devices: Pick<Device,'zabbixHostId'>[], scope?: string) {
-  const cache = await linkedStatusCache(devices);
-  if (scope) for (const [id,entry] of cache) {
-    if (id.startsWith('demo:')) continue;
-    try {
-      const origin = JSON.parse(entry.metrics).interfaceAliasScope;
-      if (origin && origin !== scope) cache.delete(id);
-    } catch { cache.delete(id); }
-  }
-  return cache;
 }

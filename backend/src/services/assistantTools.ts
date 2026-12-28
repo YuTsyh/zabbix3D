@@ -3,7 +3,7 @@ import type { AlertDetail } from './assistantAlerts.js';
 import { snapshot } from './assistantSnapshot.js';
 import type { Selection, Topic } from './assistantScope.js';
 import type { eventList } from './assistantEvents.js';
-import { linkedStatusCache } from './linkedStatusCache.js';
+import { scopedStatusCache } from './linkedStatusCache.js';
 
 const metrics = ['cpu','memory','disk','network'] as const;
 const descriptions = {
@@ -64,7 +64,7 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
     topics.add('alerts');
     for(const {ref,id} of initial.devices){known.add(ref);devices.set(ref,id);}
   }
-  let cache:ReturnType<typeof linkedStatusCache>|undefined;
+  let cache:ReturnType<typeof scopedStatusCache>|undefined;
   let eventRead=false;
   const observed=new Date().toISOString();
   let remaining=maxReads-(initial?1:0);
@@ -74,6 +74,7 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
     devices:[...devices].map(([ref,id])=>({ref,id}))});
   for(let round=0;round<=maxRounds;round++){
     signal.throwIfAborted();
+    scope.checkSite();
     const tools=round===maxRounds || finish || remaining===0 ? undefined :
       catalog([...known],remaining).filter(tool=>!initial || !['read_alerts','read_events'].includes(tool.function.name));
     const result=await modelTurn(config,messages,signal,tools).catch(error=>{
@@ -81,6 +82,7 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
         throw new AssistantError('formatAfterRead',502);
       throw error;
     });
+    scope.checkSite();
     if (!result.calls) {
       // A reply without a read is never evidence of a device state.
       if(!topics.size)throw new AssistantError('planner',502);
@@ -119,7 +121,7 @@ export async function investigate(config:Provider, scope:Selection, messages:Tur
       } else {
         const needsCache=task.name!=='read_contracts';
         const data=await snapshot(view,single || task.name==='inspect_hosts',
-          needsCache ? await (cache??=linkedStatusCache(scope.rows)) : undefined);
+          needsCache ? await (cache??=scopedStatusCache(scope.rows,scope.site)) : undefined);
         remember(data.devices);
         for(const entry of data.localAlerts) {
           if(!localAlerts.some(a=>a.ref===entry.ref && a.title===entry.title && a.startedAt===entry.startedAt && a.host===entry.host))

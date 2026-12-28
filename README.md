@@ -6,7 +6,9 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.5.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.6.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+
+Select a monitored device and choose **AI diagnostics** to open its alerts and trends directly. Long inspection lists show 50 devices at a time. Hidden tabs pause heatmap updates, idle interface checks and replay. After a Zabbix site change, readings can appear as unknown until the new site syncs.
 
 Choose **AI diagnostics** in the operations center to investigate possible causes and forecast resource pressure. Correlation and forecasts run locally. When a model is enabled, preview the anonymized evidence before requesting a review. See [AI diagnostics](docs/operations.md#ai-diagnostics) for scope and data requirements.
 

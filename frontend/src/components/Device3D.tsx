@@ -2,6 +2,8 @@ import { DeviceNameLabel } from './scene/DeviceNameLabel';
 import { AnalysisMode } from './scene/AnalysisLayer';
 import { createModelInstance } from './scene/modelInstance';
 import { useHardware } from './scene/hardware';
+import { useReducedMotion } from './scene/useReducedMotion';
+import type { SavePlacement } from './scene/roomTypes';
 import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
 import { ConnectedPorts, SocketPanel } from './scene/SocketPanel';
 import { DeviceFace } from './scene/RoomSurfaces';
@@ -47,7 +49,7 @@ export interface Device3DProps {
   rackHeightU?: number;
   onDragStart?: () => void;
   onDragEnd?: () => void;
-  onTransform?: (deviceId: string, patch: DeviceTransformPatch) => void;
+  onTransform?: SavePlacement;
 }
 
 interface GLBModelProps {
@@ -65,6 +67,36 @@ function GLBModel({ path, width, height, depth }: GLBModelProps) {
     [instance, width, height, depth],
   );
   return <group scale={scale} position={position}><primitive object={instance.object} /></group>;
+}
+
+function CriticalPulse({ material, muted }: {
+  material: React.RefObject<THREE.MeshStandardMaterial | null>;
+  muted: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const invalidate = useThree(state => state.invalidate);
+  const [start] = useState(() => performance.now());
+  const finished = useRef(false);
+  React.useLayoutEffect(() => {
+    const target = material.current;
+    if (muted || reduced) finished.current = true;
+    if (!finished.current) invalidate();
+    return () => {
+      if (target && target.emissiveIntensity > .14) {
+        target.emissiveIntensity = .14;
+        invalidate();
+      }
+    };
+  }, [material, muted, reduced, invalidate]);
+  useFrame(() => {
+    if (finished.current || !material.current) return;
+    const elapsed = performance.now() - start;
+    finished.current = elapsed >= 2400;
+    material.current.emissiveIntensity = finished.current
+      ? .14 : .14 + .12 * Math.sin(elapsed * Math.PI / 1200) ** 2;
+    if (!finished.current) invalidate();
+  });
+  return null;
 }
 
 function Device3D({
@@ -104,11 +136,6 @@ function Device3D({
   const [liveU, setLiveU] = useState<number | null>(null);
   const displayU = liveU ?? (device.uPosition || 1);
 
-  useEffect(() => {
-    // Props caught up after save — drop optimistic U
-    if (liveU != null && device.uPosition === liveU) setLiveU(null);
-  }, [device.uPosition, liveU]);
-
   // Y center position relative to rack base / floor device local
   const yPosition = isFloor
     ? (height / 2)
@@ -121,32 +148,21 @@ function Device3D({
     patch?: DeviceTransformPatch;
     release: () => void;
   } | null>(null);
-  // A room switch can unmount the picked device before pointerup.
-  useEffect(() => () => drag.current?.release(), []);
+  const pending = useRef<Promise<void> | null>(null);
+  useEffect(() => () => {
+    pending.current = null;
+    drag.current?.release();
+  }, []);
+  const clearPreview = () => {
+    setLiveU(null);
+    floorDrag?.preview(null);
+  };
 
   // Related peers stay 1.0; unrelated ~0.1 (must stay < 0.75 for ghost path)
   const meshOpacity = Math.max(0.04, Math.min(1, opacity));
   const isDimmed = meshOpacity < 0.75;
   // Very low fill so stacked devices don't sum to an opaque gray wall
   const ghostFillOpacity = Math.min(0.1, meshOpacity);
-
-  const reducedMotion = useMemo(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
-  // Pulse briefly when a critical alarm arrives, then keep its red status
-  // visible without forcing the whole room to redraw indefinitely.
-  const pulseStart = useRef(0);
-  const invalidate = useThree(state => state.invalidate);
-  useEffect(() => {
-    if (liveStatus !== 'CRITICAL' || reducedMotion) return;
-    pulseStart.current = performance.now();
-    invalidate();
-  }, [liveStatus, reducedMotion, invalidate]);
-  useFrame(() => {
-    if (reducedMotion || isDimmed || isSelected || hover || status !== 'CRITICAL' || !materialRef.current) return;
-    const elapsed = performance.now() - pulseStart.current;
-    materialRef.current.emissiveIntensity = elapsed >= 2400
-      ? .14 : .14 + .12 * Math.sin(elapsed * Math.PI / 1200) ** 2;
-    if (elapsed < 2400) invalidate();
-  });
 
   const { remaining } = useContractReminder(analysis ? undefined : device.contractEndDate);
   const statusColor = React.useMemo(() => {
@@ -166,7 +182,7 @@ function Device3D({
     ? 0
     : isSelected ? .07 : hover ? .05 : status === 'WARNING' || status === 'CRITICAL' ? .14 : 0;
 
-  const canDrag = allowDrag && (isFloor === !!floorDrag);
+  const canDrag = allowDrag && !!onTransform && (isFloor === !!floorDrag);
 
   // Dimmed devices draw later without writing depth → solid peers remain visible behind glass
   const ghostRenderOrder = isDimmed ? 2 : 10;
@@ -218,7 +234,7 @@ function Device3D({
           e.stopPropagation();
           if (drag.current) return;
           onSelect(device);
-          if (!canDrag) return;
+          if (!canDrag || pending.current) return;
           if (floorDrag) _planeNormal.set(0, 1, 0);
           else {
             camera.getWorldDirection(_planeNormal);
@@ -241,8 +257,7 @@ function Device3D({
           const cancel = (event: Event) => {
             if ((event as PointerEvent).pointerId !== pointerId) return;
             release();
-            setLiveU(null);
-            floorDrag?.preview(null);
+            clearPreview();
           };
           target.setPointerCapture(pointerId);
           canvas.addEventListener('pointercancel', cancel);
@@ -255,11 +270,15 @@ function Device3D({
           if (!active || e.pointerId !== active.pointerId) return;
           e.stopPropagation();
           active.release();
-          if (active.patch && canDrag) onTransform?.(device.id, active.patch);
-          else {
-            setLiveU(null);
-            floorDrag?.preview(null);
-          }
+          if (!active.patch || !canDrag || !onTransform) return clearPreview();
+          const save = onTransform(device.id, active.patch);
+          pending.current = save;
+          const settle = () => {
+            if (pending.current !== save) return;
+            pending.current = null;
+            clearPreview();
+          };
+          void save.then(settle, settle);
         }}
         onClick={(e) => {
           // Stop bubble only — selection already applied on pointerDown
@@ -345,6 +364,9 @@ function Device3D({
           </mesh>
         </>
       )}
+
+      {liveStatus === 'CRITICAL' &&
+        <CriticalPulse material={materialRef} muted={analysis || isDimmed || isSelected || hover} />}
 
       {/*
         Whole-label occlusion runs in NameplateLayout so the chassis cannot cut letters in half.

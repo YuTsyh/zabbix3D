@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Device3D, { type Device3DProps } from '../Device3D';
 
 type Props = Device3DProps & { roomWidth: number; roomDepth: number };
@@ -7,9 +7,6 @@ type Props = Device3DProps & { roomWidth: number; roomDepth: number };
 export function FloorDeviceGroup({ roomWidth, roomDepth, ...props }: Props) {
   const { x = 0, y = 0, z = 0, rotation = 0 } = props.device;
   const [live, setLive] = useState<{ x: number; y: number } | null>(null);
-  useEffect(() => {
-    if (live && x === live.x && y === live.y) setLive(null);
-  }, [x, y, live]);
 
   return (
     <group position={[live?.x ?? x ?? 0, z ?? 0, live?.y ?? y ?? 0]}

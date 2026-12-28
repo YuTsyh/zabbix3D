@@ -4,6 +4,11 @@ import { LanguageProvider } from '../../context/LanguageContext';
 import { Usage } from './Usage';
 import type { Metrics } from './Telemetry';
 
+vi.mock('../../context/AuthContext', () => {
+  const expireSession = vi.fn();
+  return { useAuth: () => ({ expireSession }) };
+});
+
 const rx = 'net.if.in[ifHCInOctets.7]';
 const tx = 'net.if.out[ifHCOutOctets.7]';
 const original = 'eth 1/0/7';

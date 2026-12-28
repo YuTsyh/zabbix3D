@@ -48,6 +48,12 @@ export function mergeDeviceMetrics(fromRooms: unknown, prev: unknown): unknown {
   }
   const next = fromRooms as Record<string, unknown>;
   const old = prev as Record<string, unknown>;
+  if (next.interfaceAliasScope !== old.interfaceAliasScope) return next;
+  if (Array.isArray(next.linkedHosts) && Array.isArray(old.linkedHosts)) {
+    const prior = old.linkedHosts;
+    if (next.linkedHosts.some((host,i) =>
+      host?.metrics?.interfaceAliasScope !== prior[i]?.metrics?.interfaceAliasScope)) return next;
+  }
   // A poll that started before selection can contain only the summary.
   // Keep the separately loaded details until the next selected-host response.
   if (next.summaryOnly && !old.summaryOnly) return prev;

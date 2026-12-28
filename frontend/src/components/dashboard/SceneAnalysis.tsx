@@ -6,7 +6,7 @@ import { isSimulatableCable, simulateFault, type Fault } from '../../lib/faultSi
 import { heatColor, heatStops } from '../../lib/heatmap';
 import type { Inspections } from '../../lib/insights';
 import { locationLabel, type OperationRow, type Operations } from '../../lib/operations';
-import { withDeadline } from '../../lib/request';
+import { readWhileVisible, whileVisible } from '../../lib/visibleRead';
 import {
   analysisText as t, faultReading, frameReadings, heatReading, impacts, metrics, states, stateColors,
   type Layer, type Metric, type Paint, type Replay,
@@ -36,37 +36,15 @@ function useReadings(mode: Mode, roomId: string) {
     setHeat(undefined);
     setReplay(undefined);
     setFailed(false);
-    if (mode === 'fault') return;
-    const path = mode === 'heat' ? 'inspections' : 'replay?roomId=' + encodeURIComponent(roomId);
-    let timer: number;
-    let disposed = false;
-    let controller: AbortController;
-    async function read() {
-      controller = new AbortController();
-      try {
-        const result = await withDeadline(async signal => {
-          const response = await fetch('/api/operations/' + path, { cache:'no-store', signal });
-          if (response.status === 401 && !disposed) expireSession();
-          if (!response.ok) throw Error('Analysis unavailable');
-          return response.json();
-        }, controller);
-        if (disposed) return;
-        if (mode === 'heat') setHeat(result);
-        else setReplay(result);
-        setFailed(false);
-      } catch {
-        if (disposed) return;
-        setHeat(undefined);
-        setFailed(true);
-      }
-      if (mode === 'heat' && !disposed) timer = window.setTimeout(read, 30000);
-    }
-    void read();
-    return () => {
-      disposed = true;
-      controller.abort();
-      window.clearTimeout(timer);
-    };
+    if (mode === 'heat') return readWhileVisible<Inspections>({
+      url: '/api/operations/inspections', intervalMs: 30000, expireSession,
+      receive(data) { setHeat(data); setFailed(false); },
+      failed() { setHeat(undefined); setFailed(true); },
+    });
+    if (mode === 'replay') return readWhileVisible<Replay>({
+      url: '/api/operations/replay?roomId=' + encodeURIComponent(roomId), expireSession,
+      receive: setReplay, failed: () => setFailed(true),
+    });
   }, [mode, roomId, reload, expireSession]);
   return { heat, replay, failed, refresh: () => setReload(n => n+1) };
 }
@@ -142,8 +120,10 @@ export default function SceneAnalysis({ lang, room, data, wires, wiringError, pu
       setPlaying(false);
       return;
     }
-    const timer = window.setTimeout(() => setIndex(current+1),1200 / speed);
-    return () => window.clearTimeout(timer);
+    return whileVisible(() => {
+      const timer = window.setTimeout(() => setIndex(current+1),1200 / speed);
+      return () => window.clearTimeout(timer);
+    });
   }, [playing,current,last,mode,speed]);
   function seek(next:number) {
     setPlaying(false);

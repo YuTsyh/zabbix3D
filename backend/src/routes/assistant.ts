@@ -1,5 +1,6 @@
 import { investigate } from '../services/assistantTools.js';
-import { diagnose, diagnosisMessages, diagnosisQuery, monitoringSite, subject } from '../services/diagnosis.js';
+import { diagnose, diagnosisMessages, diagnosisQuery, subject } from '../services/diagnosis.js';
+import { monitoringSite } from '../services/linkedStatusCache.js';
 import { clearHistory, readHistory, saveHistory } from '../services/assistantHistory.js';
 import { eventList } from '../services/assistantEvents.js';
 import { resolveScope, shortMessage, type Focus } from '../services/assistantScope.js';
@@ -28,7 +29,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
     owner:string; expires:number; target:ReturnType<typeof diagnosisQuery>;
     site:string; binding:string|null; endpoint:string; model:string; messages:Message[];
   }>();
-  const threads = new Map<string, { owner: string; roomId:string; deviceId?:string; fingerprint:string; focus:Focus; expires: number; turns: Message[] }>();
+  const threads = new Map<string, { owner: string; roomId:string; deviceId?:string; site:string; fingerprint:string; focus:Focus; expires: number; turns: Message[] }>();
   const cleanup = setInterval(() => {
     for (const [id, preview] of previews) if (preview.expires <= Date.now()) previews.delete(id);
     for (const [id, thread] of threads) if (thread.expires <= Date.now()) threads.delete(id);
@@ -167,6 +168,11 @@ export default async function assistantRoutes(app: FastifyInstance) {
   });
   app.post('/api/assistant/chat', { preHandler: requireAuth, bodyLimit: 8192 }, async req => {
     const started = revision;
+    const site = monitoringSite(app);
+    if (!site) throw new AssistantError('unavailable',503);
+    const checkSite = () => {
+      if (monitoringSite(app) !== site) throw new AssistantError('changed',409);
+    };
     const config = await readProvider();
     if (!config?.enabled) throw new AssistantError('disabled', 409);
     const q = question(req.body);
@@ -177,7 +183,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
       const thread = threads.get(conversation);
       if (q.conversation && (!thread || thread.owner !== owner || thread.expires <= Date.now()))
         throw new AssistantError('expired', 409);
-      if (thread && (thread.roomId !== q.roomId || thread.deviceId !== q.deviceId)) throw new AssistantError('expired',409);
+      if (thread && (thread.site !== site || thread.roomId !== q.roomId || thread.deviceId !== q.deviceId)) throw new AssistantError('expired',409);
       const basic = { conversation:q.conversation, observed:new Date().toISOString(), total:0, devices:[], answer:'' };
       const small = shortMessage(q.question);
       if (small === 'test') {
@@ -187,21 +193,24 @@ export default async function assistantRoutes(app: FastifyInstance) {
       if (small) return {...basic,kind:small};
 
       const last = config.historyTurns ? thread?.focus : undefined;
-      const selection = await resolveScope(q,last);
+      const selection = {...await resolveScope(q,last),site,checkSite};
+      checkSite();
       const { fingerprint, focus, question:text } = selection;
       if (thread && thread.fingerprint !== fingerprint) throw new AssistantError('expired',409);
       if (selection.unmatched) return {...basic,kind:'noMatch'};
       const historyTurns=config.historyTurns;
       function remember(turns:Message[]) {
+        checkSite();
         if (signal.aborted || revision !== started || (thread && !threads.has(conversation)))
           throw new AssistantError('expired',409);
         threads.delete(conversation);
         if (threads.size >= 128) threads.delete(threads.keys().next().value!);
-        threads.set(conversation,{owner,roomId:q.roomId,deviceId:q.deviceId,fingerprint,focus,
+        threads.set(conversation,{owner,roomId:q.roomId,deviceId:q.deviceId,site:selection.site,fingerprint,focus,
           expires:Date.now()+15*60000,turns:historyTurns ? turns.slice(-2*historyTurns) : []});
       }
 
       const timeline=(scope:typeof selection)=>{
+        checkSite();
         const client=app.monitoring.info().configured ?
           new ZabbixClient({...app.monitoring.get(),timeoutMs:Math.min(18000,config.timeoutSeconds*1000,app.syncOptions().timeoutMs ?? 18000)}) : undefined;
         return eventList(scope,client);
@@ -260,6 +269,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
       const result = { conversation, devices, localAlerts, observed:data.observed, total:data.total, topics:focus.topics };
       try {
         if(limitedBy)throw limitedBy;
+        checkSite();
         const answer=await complete(config,messages(query,data,prior,config.guidance),signal);
         keepAnswer(answer);
         return {...result,answer};
@@ -276,6 +286,7 @@ export default async function assistantRoutes(app: FastifyInstance) {
         : await prisma.room.findUnique({where:{id:q.roomId},select:{name:true}});
       if(!scope)throw new AssistantError('empty',404);
       const result=await respond(signal);
+      checkSite();
       if(signal.aborted || revision!==started)throw new AssistantError('expired',409);
       const {conversation,...display}=result;
       try {

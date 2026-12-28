@@ -1,6 +1,6 @@
 import { splitHostIds } from '../utils/hostIds.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
-import { linkedStatusCache } from './linkedStatusCache.js';
+import { scopedStatusCache } from './linkedStatusCache.js';
 import type { Selection } from './assistantScope.js';
 import type { ZabbixClient } from './zabbix.js';
 
@@ -34,7 +34,7 @@ export async function eventList(scope:Selection, client?:Feed) {
   }
   const remaining=history ? rows.filter(row=>splitHostIds(row.zabbixHostId).some(id=>id.startsWith('demo:'))) : rows;
   if(remaining.length) {
-    const cache=await linkedStatusCache(remaining);
+    const cache=await scopedStatusCache(remaining,scope.site);
     for(const row of remaining){
       const {metrics}=enrichDeviceWithStatus(row,cache);
       for(const host of metrics.linkedHosts){

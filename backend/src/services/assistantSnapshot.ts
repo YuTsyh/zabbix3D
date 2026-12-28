@@ -1,7 +1,7 @@
 import { summarizeAlerts } from './assistantAlerts.js';
 import type { Selection, Topic } from './assistantScope.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
-import { linkedStatusCache } from './linkedStatusCache.js';
+import { scopedStatusCache } from './linkedStatusCache.js';
 import { AssistantError, type Message } from './assistantProvider.js';
 
 export type Query = { roomId: string; deviceId?: string; question: string; language?: string; revision: string; conversation?: string };
@@ -26,14 +26,14 @@ function rate(value: unknown, units: unknown) {
 }
 
 // Project before sending. No host labels, alert text, IDs or unrequested fields.
-export async function snapshot(selection: Selection, narrow: boolean, existing?:Awaited<ReturnType<typeof linkedStatusCache>>) {
+export async function snapshot(selection: Selection, narrow: boolean, existing?:Awaited<ReturnType<typeof scopedStatusCache>>) {
   const { rows, focus } = selection;
   const { topics } = focus;
   const summary = topics.includes('overview');
   const criticalOnly=!!focus.criticalOnly && topics.includes('alerts');
   const has = (topic:Topic) => summary || topics.includes(topic);
   const contractOnly = topics.length === 1 && topics[0] === 'contracts';
-  const cache = existing ?? await linkedStatusCache(contractOnly ? [] : rows);
+  const cache = existing ?? await scopedStatusCache(contractOnly ? [] : rows,selection.site);
   const observed = new Date().toISOString();
   const today = Date.parse(observed.slice(0,10));
   const counts = { OK: 0, WARNING: 0, CRITICAL: 0, UNKNOWN: 0 };

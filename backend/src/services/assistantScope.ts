@@ -89,4 +89,4 @@ export async function resolveScope(q:Query, previous?:Focus) {
     /\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(question);
   return { rows:chosen, fingerprint, question, focus, unmatched };
 }
-export type Selection = Awaited<ReturnType<typeof resolveScope>>;
+export type Selection = Awaited<ReturnType<typeof resolveScope>> & {site:string; checkSite:()=>void};

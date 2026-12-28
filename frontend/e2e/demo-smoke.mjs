@@ -336,6 +336,17 @@ try {
   await page.getByRole('button', { name: '← 總覽' }).click();
   await page.getByRole('button', { name: /Demo Compute-A.*High memory/ }).click();
   await expect(heading('Demo Compute-A')).toBeVisible();
+  const directDiagnosis = page.locator('[data-tour=device-diagnosis]');
+  await directDiagnosis.press('Enter');
+  await expect(dialog.locator('[data-section=diagnosis]')).toHaveAttribute('aria-pressed','true');
+  await expect(diagnosis.locator('[data-diagnostic-device] option:checked')).toContainText('Demo Compute-A');
+  await expect(diagnosis.locator('[data-lead="1"]')).toContainText('High memory usage');
+  await capture(page,'24-direct-diagnosis','從設備詳情按 Enter 開啟 AI 診斷。','直接選取目前設備並列出 VM 的記憶體告警。',true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(directDiagnosis).toBeFocused();
+  await expect(heading('Demo Compute-A')).toBeVisible();
+  okay('device diagnosis skips the event list and restores focus and selection');
   await page.getByRole('button', { name: /^虛擬機\s*3$/ }).click();
   const queue = page.locator('[data-section]').filter({ has: page.getByRole('button', { name: /Demo-Queue/ }) });
   await queue.getByRole('button', { name: /^記憶體.*查看趨勢/ }).click();

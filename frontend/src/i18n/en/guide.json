@@ -1,4 +1,7 @@
 {
+  "release.v060": "v0.6.0 · Daily monitoring and 3D editing",
+  "release.monitoring": "Open AI diagnostics from the selected device. Long inspection lists load in batches and keep your place on return. Switching monitoring sites waits for readings from the new site.",
+  "release.placement": "Failed moves restore the device position and show a message. Hidden tabs pause heatmap and idle interface requests and hold the current replay frame.",
   "release.v050": "v0.5.0 · AI diagnostics and anomaly forecasts",
   "release.diagnosis": "Investigate active alerts across hosts, VMs and direct connections. Check utilization trends and preview anonymized evidence before asking the configured model for a review.",
   "release.v040": "v0.4.0 · 3D analysis",
