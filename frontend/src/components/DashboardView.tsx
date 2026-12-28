@@ -85,7 +85,7 @@ function Dashboard({ user }: DashboardViewProps) {
   selectedDeviceIdRef.current = selectedDevice?.id ?? null;
   const { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError,
     isFallback, readRooms, fetchDashboardData, reconnect, showDemo } = useInventory(selectedDeviceIdRef);
-  const { zabbixSyncStatus, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged } =
+  const { zabbixSyncStatus, syncNow, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged } =
     useMonitoringSync(isFallback, user.role === 'ADMIN', fetchDashboardData);
   const [roomId, selectRoom] = useState<string>();
   const selectedRoom = rooms.find(r => r.id === roomId) ?? rooms[0] ?? null;
@@ -443,15 +443,10 @@ function Dashboard({ user }: DashboardViewProps) {
     target?.scrollIntoView?.({ block: 'nearest' });
   }, [viewDevice?.id, queueFilter, cameraRequest]);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 15000);
-    return () => clearInterval(timer);
-  }, []);
   const clock = syncClock(zabbixSyncStatus?.lastSuccessAt, zabbixSyncStatus?.clockOffset, language);
   const lastSync = clock.last;
   const maxAge = Math.max(90, (zabbixSyncStatus?.intervalSec ?? 30) * 3);
-  const delayed = !!lastSync && now - Date.parse(lastSync) > maxAge * 1000;
+  const delayed = !!lastSync && syncNow - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
   const hasSamples = operations.inventory.some(row => row.device.zabbixHostId?.includes('demo:'));
   const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (dashboardText(language, 'dashboardView.sampleData'))

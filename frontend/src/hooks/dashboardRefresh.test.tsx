@@ -61,25 +61,56 @@ test('overlapping manual syncs send one request and cannot replace an offline de
   expect(result.current.syncComplete).toBe(false);
 });
 
-test('returning to a tab checks current status even if the previous read is still pending', async () => {
-  vi.useFakeTimers();
+function trackTabVisibility() {
   let hidden = false;
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
-  const switchTab = (value: boolean) => act(() => {
+  return (value: boolean) => act(() => {
     hidden = value;
     document.dispatchEvent(new Event('visibilitychange'));
   });
+}
+
+test('switching tabs leaves a manual synchronization running and does not replay it', async () => {
+  vi.useFakeTimers();
+  const setHidden = trackTabVisibility();
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ configured: true }))
+    .mockReturnValueOnce(pending);
+  vi.stubGlobal('fetch', request);
+  const { result } = renderHook(() => useMonitoringSync(false, true, refresh));
+  await act(async () => {});
+  let sync!: Promise<void>;
+  act(() => { sync = result.current.handleForceZabbixSync(); });
+  setHidden(true);
+  await act(() => vi.advanceTimersByTimeAsync(120000));
+  setHidden(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][1].method).toBe('POST');
+  expect(request.mock.calls[1][1].signal.aborted).toBe(false);
+  await act(async () => {
+    finish(Response.json({ sync: { ok: true, serverTime: Date.now(), lastSuccessAt: 'manual' } }));
+    await sync;
+  });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(result.current.zabbixSyncStatus?.lastSuccessAt).toBe('manual');
+});
+
+test('returning to a tab checks current status even if the previous read is still pending', async () => {
+  vi.useFakeTimers();
+  const setHidden = trackTabVisibility();
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { finish = resolve; });
   const request = vi.fn().mockReturnValueOnce(pending)
     .mockResolvedValueOnce(Response.json({ lastSuccessAt: 'current', serverTime: Date.now() }));
   vi.stubGlobal('fetch', request);
   const { result } = renderHook(() => useMonitoringSync(false, true, vi.fn()));
-  switchTab(true);
+  setHidden(true);
   await act(() => vi.advanceTimersByTimeAsync(120000));
   expect(request).toHaveBeenCalledTimes(1);
-  switchTab(false);
-  switchTab(false);
+  setHidden(false);
+  setHidden(false);
   await act(async () => { finish(Response.json({ lastSuccessAt:'obsolete', lastError:'failed' })); });
   expect(request).toHaveBeenCalledTimes(2);
   expect(request.mock.calls.every(([url]) => url === '/api/sync/zabbix/status')).toBe(true);

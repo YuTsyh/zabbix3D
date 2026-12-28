@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { withDeadline } from '../lib/request';
+import { whileVisible } from '../lib/visibleRead';
 
 export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDashboardData: () => Promise<void>) {
   const { expireSession } = useAuth();
@@ -11,6 +12,7 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
     lastError: string | null;
     lastSuccessAt: string | null;
   } | null>(null);
+  const [syncNow, setSyncNow] = useState(Date.now);
   const [syncingZabbix, setSyncingZabbix] = useState(false);
   const [syncComplete, setSyncComplete] = useState(false);
   // Cancel stale status reads when an administrator starts a manual sync.
@@ -42,7 +44,9 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
       const data = await res.json();
       if (signal.aborted) return;
       if (!res.ok || !data.sync?.ok) throw new Error('Sync failed');
-      const clockOffset = data.sync.serverTime - Date.now();
+      const now = Date.now();
+      const clockOffset = data.sync.serverTime - now;
+      setSyncNow(now);
       setZabbixSyncStatus(prev => ({ ...prev, clockOffset, lastError: null, lastSuccessAt: data.sync.lastSuccessAt }));
       setSyncComplete(true);
       await fetchDashboardData();
@@ -83,8 +87,10 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
         if (signal.aborted) return;
         if (res.status === 401) return expireSession();
         if (!res.ok) throw new Error('Status unavailable');
+        const now = Date.now();
+        setSyncNow(now);
         setZabbixSyncStatus({
-          sites:data.sites, web: data.web, configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
+          sites:data.sites, web: data.web, configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - now,
           lastError: data.lastError ?? null,
           lastSuccessAt: data.lastSuccessAt ?? null,
         });
@@ -97,13 +103,21 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
         if (syncPoll.current === controller) syncPoll.current = null;
       }
     };
-    void pollSync();
-    const interval = setInterval(() => { void pollSync(); }, 30000);
-    document.addEventListener('visibilitychange', pollSync);
+    const stop = whileVisible(() => {
+      void pollSync();
+      const poll = window.setInterval(pollSync, 30000);
+      const clock = window.setInterval(() => {
+        if (!document.hidden && !syncPoll.current) setSyncNow(Date.now());
+      }, 15000);
+      return () => {
+        window.clearInterval(poll);
+        window.clearInterval(clock);
+        cancelPoll();
+      };
+    });
     return () => {
-      document.removeEventListener('visibilitychange', pollSync);
+      stop();
       cancelSync();
-      clearInterval(interval);
     };
   }, [expireSession, isFallback]);
 
@@ -111,5 +125,5 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
     cancelSync();
     setZabbixSyncStatus({ configured, lastSuccessAt: null, lastError: null });
   }
-  return { zabbixSyncStatus, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged };
+  return { zabbixSyncStatus, syncNow, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged };
 }
