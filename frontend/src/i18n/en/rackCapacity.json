@@ -1,0 +1,19 @@
+{
+  "title": "Room capacity",
+  "space": "Free space",
+  "largest": "Largest block",
+  "ports": "Free ports",
+  "units": "Required U",
+  "needed": "Free ports needed",
+  "scope": "Rack devices only. Ports include both host and switch endpoints. Enter 0 to check space alone.",
+  "match": "Matching racks {{n}} / {{total}}",
+  "empty": "No racks in this room.",
+  "invalid": "Use whole numbers. Choose at least 1U and 0 or more ports.",
+  "invalidRack": "Check the rack for overlapping, out-of-range or missing unit positions.",
+  "excluded": "Racks excluded due to uncertain placement · {{n}}",
+  "unknown": "Racks with incomplete port or cable data · {{n}}. These can only match by space.",
+  "offline": "Cabling unavailable. Enter 0 ports to check space alone.",
+  "locate": "Locate",
+  "free": "{{n}}U free",
+  "portCount": "Free ports {{n}}"
+}

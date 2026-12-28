@@ -80,9 +80,21 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## Room capacity and cabling
+
+Deploy the API and frontend together for v0.8.0. No new settings, database migrations or background jobs are required.
+
+Open **Room capacity** in the current room. Enter the consecutive units and free ports you need per rack. A rack with 8U free in two separate 4U gaps cannot hold a 6U device. Select a match to inspect it in 3D. Returning restores the filters and focus. Network totals include available ports on rack-mounted hosts and switches. Check the specific switch before reserving an uplink. Standalone floor devices are excluded. Outlet counts do not establish available watts or cooling capacity.
+
+Overlapping, missing or out-of-range positions make the rack's free space uncertain. Incomplete port specifications, unrecognized endpoints and unavailable cabling can make the free port count uncertain. The summary displays a dash for an incomplete total. Enter zero required ports to check space independently.
+
+The authenticated dashboard and full connection responses carry an opaque `X-Twin-Wiring` header. When SQLite reports a new database revision, the server checks recorded cables and endpoint names with a read-only aggregate. If only telemetry changed, the browser keeps its current connection index. Changes to a cable, including an import, or a connected device's name trigger a refresh on the next dashboard poll. Older servers still support conditional reads with ETags.
+
+To reproduce the 1,000-device, 2,000-cable checks, build the backend and run `node scripts/bench-wiring.mjs` from `backend` with its development dependencies installed. It creates a temporary SQLite database. From `frontend`, run `node scripts/bench-scene.mjs --devices=1000 --wiring` with Playwright Chromium installed. The WebGL test uses synthetic peer swaps and reports render submission and frame timing separately.
+
 ## Daily overview
 
-Deploy the v0.7.0 API and frontend together. The release needs no schema migration or additional environment settings. The dashboard inventory response identifies the account and monitoring site with an opaque workspace ID. The browser uses it to separate device pins and room views. Changing sites or accounts selects a different set. A shared device, host or room link takes priority over the last camera view.
+The dashboard inventory response identifies the account and monitoring site with an opaque workspace ID. The browser uses it to separate device pins and room views. Changing sites or accounts selects a different set. A shared device, host or room link takes priority over the last camera view.
 
 The overview separates alerts from missing or expired readings. A host reading expires after three synchronization intervals or 90 seconds, whichever is longer. Unavailable, pending and offline states indicate incomplete coverage. Open a device to check individual hosts and virtual machines.
 

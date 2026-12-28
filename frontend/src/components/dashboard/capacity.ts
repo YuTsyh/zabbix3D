@@ -1,35 +1,70 @@
 import type { CameraViewState } from '../scene/cameraTypes';
 import type {RackData} from '../Rack3D';
 import type {Operations} from '../../lib/operations';
-import {isNetworkPort,isPowerOutletPort} from '../../lib/cableGeometry';
 
-export function capacity(rack:RackData,ports:Map<string,Set<string>>,ops:Operations,days:number) {
-  const used=new Set<number>();
-  let network=0, outlets=0, connected=0, powered=0, alerts=0,due=0;
-  for(const device of rack.devices){
-    const {id,uPosition,assetModel:model}=device;
-    if(uPosition)for(let i=uPosition;i<=rack.heightU && i<uPosition+(model.heightU||1);i++)used.add(i);
-    network+=model.networkPorts??0;
-    outlets+=model.powerOutlets??0;
-    for(const port of ports.get(id)??[]){
-      if(isNetworkPort(port))connected++;
-      if(isPowerOutletPort(port))powered++;
-    }
-    const row=ops.byId.get(id);
-    if(row && (row.status==='CRITICAL'||row.status==='WARNING'))alerts++;
-    if(row?.remaining!=null && row.remaining<=days)due++;
-  }
-  const gaps: { start: number; end: number; size: number }[] = [];
-  let start = 0, largest = 0;
-  for (let u = 1; u <= rack.heightU;) {
-    if (used.has(u)) { u++; continue; }
-    const first = u;
-    while (u <= rack.heightU && !used.has(u)) u++;
-    const size = u - first;
-    gaps.push({ start: first, end: u - 1, size });
+export type Occupied = ReadonlyMap<string, ReadonlySet<string>>;
+type Gap = { start: number; end: number; size: number };
+
+export function unitRange(start: number, end: number) {
+  return start === end ? 'U' + start : 'U' + start + '–' + end;
+}
+
+function space({ heightU, devices }: RackData) {
+  const unavailable = { used: null, free: null, largest: null, start: 0, gaps: [] as Gap[] };
+  if (!Number.isSafeInteger(heightU) || heightU < 1) return unavailable;
+  const ordered = [...devices].sort((a, b) => (a.uPosition ?? 0) - (b.uPosition ?? 0));
+  const gaps: Gap[] = [];
+  let first = 1, free = 0, largest = 0, start = 0;
+  function gapUntil(next: number) {
+    const size = next - first;
+    if (!size) return;
+    gaps.push({ start: first, end: next - 1, size });
+    free += size;
     if (size > largest) { largest = size; start = first; }
   }
-  return {used:used.size,free:rack.heightU-used.size,start,largest,gaps,network,outlets,connected,powered,alerts,due};
+  for (const { uPosition, assetModel } of ordered) {
+    const size = assetModel.heightU;
+    if (uPosition === null || !Number.isSafeInteger(uPosition) || uPosition < first ||
+        !Number.isSafeInteger(size) || size < 1 || uPosition + size - 1 > heightU) return unavailable;
+    gapUntil(uPosition);
+    first = uPosition + size;
+  }
+  gapUntil(heightU + 1);
+  return { used: heightU - free, free, largest, start, gaps };
+}
+
+function count(value?: number) {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+export function capacity(rack: RackData, ports?: Occupied, ops?: Operations, days = 0) {
+  let network: number | null = 0, outlets: number | null = 0;
+  let connected: number | null = ports ? 0 : null, powered: number | null = ports ? 0 : null;
+  let alerts = 0, due = 0;
+  for (const { id, assetModel } of rack.devices) {
+    const sockets = count(assetModel.networkPorts);
+    const power = count(assetModel.powerOutlets);
+    network = sockets === null || network === null ? null : network + sockets;
+    outlets = power === null || outlets === null ? null : outlets + power;
+    for (const port of ports?.get(id) ?? []) {
+      if (/^Power Input [1-9]\d*$/.test(port)) continue;
+      if (/^Outlet [1-9]\d*$/.test(port)) {
+        if (power === null || Number(port.slice(7)) > power) powered = null;
+        else if (powered !== null) powered++;
+      } else if (/^Port [1-9]\d*$/.test(port)) {
+        if (sockets === null || Number(port.slice(5)) > sockets) connected = null;
+        else if (connected !== null) connected++;
+      } else {
+        connected = null;
+        powered = null;
+      }
+    }
+    const row = ops?.byId.get(id);
+    if (row?.status === 'CRITICAL' || row?.status === 'WARNING') alerts++;
+    if (row?.remaining != null && row.remaining <= days) due++;
+  }
+  const freePorts = network === null || connected === null ? null : network - connected;
+  return { ...space(rack), network, outlets, connected, powered, freePorts, alerts, due };
 }
 
 // Fit the front face, including the cap, inside a 45° vertical field of view.

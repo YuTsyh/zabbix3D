@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { useInventory } from './useInventory';
 import { useMonitoringSync } from './useMonitoringSync';
+import { useDeviceConnections } from './useDeviceConnections';
 
 const session = vi.hoisted(() => ({ expireSession: vi.fn() }));
 const locale = vi.hoisted(() => ({ language: 'en' }));
@@ -14,6 +15,73 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   locale.language = 'en';
+});
+
+test('telemetry and room refreshes reuse wiring until an external edit changes its version', async () => {
+  vi.useFakeTimers();
+  const room = { id:'room', name:'Room', racks:[], devices:[] };
+  const selection = { current: null };
+  let revision = 'a'.repeat(43);
+  let reads = 0;
+  let inventory = 0;
+  const requests = vi.fn(async (url: string) => {
+    const headers = { 'X-Twin-Wiring':revision, etag:'W/"' + revision + '"' };
+    if (url.startsWith('/api/rooms?')) {
+      inventory++;
+      return Response.json([{...room, name:String(inventory)}], { headers });
+    }
+    expect(url).toBe('/api/device-connections');
+    reads++;
+    return Response.json([{id:'wire',sourceDeviceId:'source',targetDeviceId:revision}], { headers });
+  });
+  vi.stubGlobal('fetch',requests);
+  const { result } = renderHook(() => {
+    const { rooms, wiringVersion } = useInventory(selection);
+    return useDeviceConnections({ roomsVersion:wiringVersion ?? rooms, enabled:!!rooms.length,
+      language:'zh', pushAction:vi.fn() });
+  });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const previous = result.current.connectionIndex;
+  expect(previous.byId('wire')?.targetDeviceId).toBe(revision);
+  for (let i=0;i<5;i++) await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(inventory).toBe(6);
+  expect(reads).toBe(1);
+  expect(result.current.connectionIndex).toBe(previous);
+  revision = 'b'.repeat(43);
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(reads).toBe(2);
+  expect(result.current.connectionIndex.byId('wire')?.targetDeviceId).toBe(revision);
+  revision = '';
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(reads).toBe(4);
+});
+
+test('a local edit reversed by another tab before the next poll cannot leave a ghost connection', async () => {
+  vi.useFakeTimers();
+  const initial = 'a'.repeat(43);
+  let revision = initial;
+  const selection = { current: null };
+  const room = { id:'room', name:'Room', racks:[], devices:[] };
+  const fetcher = vi.fn(async (url: string) => {
+    const headers = { 'X-Twin-Wiring':revision };
+    if (url.startsWith('/api/rooms?')) return Response.json([room], { headers });
+    return Response.json(revision === initial ? [] : [{id:'temp'}], { headers });
+  });
+  vi.stubGlobal('fetch',fetcher);
+  const { result } = renderHook(() => {
+    const { rooms, wiringVersion, setWiringVersion } = useInventory(selection);
+    return useDeviceConnections({ roomsVersion:wiringVersion ?? rooms, enabled:!!rooms.length,
+      onWiring:setWiringVersion, language:'zh', pushAction:vi.fn() });
+  });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  revision = 'b'.repeat(43);
+  await act(() => result.current.refreshAllConnections());
+  expect(result.current.connectionIndex.byId('temp')).toBeDefined();
+  revision = initial;
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(result.current.connectionIndex.byId('temp')).toBeUndefined();
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/device-connections')).toHaveLength(3);
 });
 
 test('changing language translates a failed refresh without restarting the polling cycle', async () => {

@@ -1,0 +1,85 @@
+.planner {
+  min-width: 0;
+  margin-block-end: 12px;
+  border-bottom: 1px solid var(--stroke);
+  color: var(--text-primary);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.planner button, .filters input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  color: inherit;
+  font: inherit;
+  border-radius: 6px;
+}
+.planner button {
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+}
+.planner :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.planner .toggle { display: flex; align-items: center; gap: 6px; padding: 4px; font-weight: 650; }
+.toggle svg { flex: none; }
+.toggle span {
+  margin-inline-start: auto;
+  max-width: 50%;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 450;
+}
+.summary, .filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 4px 0 8px;
+  color: var(--text-secondary);
+  font-size: .75rem;
+}
+.summary {
+  text-align: center;
+  padding: 8px 3px;
+  background: var(--surface-inset);
+  border-radius: 8px;
+}
+.summary div + div { border-inline-start: 1px solid var(--stroke); }
+.summary dd { margin: 4px 0 0; color: var(--accent); font: 600 1.05rem/1.2 var(--font-mono); overflow-wrap: anywhere; }
+.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.filters input {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 8px;
+  background: var(--surface-control);
+  border: 1px solid var(--stroke-control);
+  color: var(--text-primary);
+  font-size: .9rem;
+}
+.planner p, .racks small { color: var(--text-secondary); font-size: .76rem; line-height: 1.5; }
+.planner p { margin: 6px 2px; }
+.planner .warning { color: var(--tone-warn); }
+.planner [role="status"] { color: var(--text-primary); font-weight: 600; }
+.racks { list-style: none; margin: 0 0 8px; padding: 0; }
+.racks li + li { border-top: 1px solid var(--stroke); }
+.racks button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 7px 4px;
+  overflow-wrap: anywhere;
+}
+.racks span { color: var(--accent); font-size: .76rem; }
+.racks small { grid-column: 1 / -1; }
+@media (pointer: coarse) {
+  .planner button, .filters input { min-height: 44px; }
+  .filters input { font-size: 1rem; }
+}
+@media (hover: hover) {
+  .planner button:hover { background-color: var(--surface-hover); }
+}

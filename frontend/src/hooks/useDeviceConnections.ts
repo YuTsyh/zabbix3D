@@ -57,17 +57,19 @@ export function cableHistory(
 
 export function useDeviceConnections(opts: {
   roomsVersion: unknown;
+  onWiring?: (version: string | undefined) => void;
   deviceName?: (id: string) => string | undefined;
   language: string;
   pushAction: PushAction;
   enabled?: boolean;
 }) {
-  const { roomsVersion, language, pushAction, enabled = true } = opts;
+  const { roomsVersion, onWiring, language, pushAction, enabled = true } = opts;
   const [allConnections, setAllConnections] = useState<DeviceConnectionRow[]>([]);
 
   const refs = useRef(new Map<string, CableId>());
   const active = useRef<AbortController | null>(null);
   const version = useRef<string | null>(null);
+  const wiring = useRef<string | null>(null);
   const [connectionsReady, setConnectionsReady] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
 
@@ -85,16 +87,16 @@ export function useDeviceConnections(opts: {
         return { res, data: res.ok ? await res.json() : null };
       }, request);
       if (request !== active.current) return;
-      if (res.status === 304 && forwarded) {
-        setConnectionError(false);
-        return;
+      if (res.status !== 304 || !forwarded) {
+        if (!res.ok) throw new Error(String(res.status));
+        if (!Array.isArray(data) || data.some(row => !row?.id)) throw new Error('Invalid cables');
+        const ids = new Set(data.map(row => row.id));
+        for (const key of refs.current.keys()) if (!ids.has(key)) refs.current.delete(key);
+        version.current = res.headers.get('etag');
+        setAllConnections(data);
       }
-      if (!res.ok) throw new Error(String(res.status));
-      if (!Array.isArray(data) || data.some(row => !row?.id)) throw new Error('Invalid cables');
-      const ids = new Set(data.map(row => row.id));
-      for (const key of refs.current.keys()) if (!ids.has(key)) refs.current.delete(key);
-      version.current = res.headers.get('etag');
-      setAllConnections(data);
+      wiring.current = res.headers.get('X-Twin-Wiring');
+      onWiring?.(wiring.current || undefined);
       setConnectionsReady(true);
       setConnectionError(false);
     } catch {
@@ -102,12 +104,20 @@ export function useDeviceConnections(opts: {
     } finally {
       if (request === active.current) active.current = null;
     }
-  }, []);
+  }, [onWiring]);
 
   useEffect(() => {
-    if (enabled) void refreshAllConnections();
-    else {
+    if (enabled) {
+      if (!wiring.current || wiring.current !== roomsVersion) {
+        if (typeof roomsVersion === 'string') setConnectionsReady(false);
+        void refreshAllConnections();
+      } else {
+        setConnectionsReady(true);
+        setConnectionError(false);
+      }
+    } else {
       version.current = null;
+      wiring.current = null;
       setConnectionError(false);
       setAllConnections([]);
       setConnectionsReady(false);

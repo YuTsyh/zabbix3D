@@ -5,16 +5,18 @@ import { chromium } from '@playwright/test';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
+import { checkWiring, mockWiring } from './bench-wiring.mjs';
 
 const { values: options } = parseArgs({options:{
   devices:{type:'string', default:'200'}, soak:{type:'string', default:'0'},
-  drag:{type:'boolean'}, light:{type:'boolean'},
+  drag:{type:'boolean'}, light:{type:'boolean'}, wiring:{type:'boolean'},
 }});
 const devices = Number(options.devices);
 const seconds = Number(options.soak);
 assert.ok([200,1000,5000].includes(devices), 'Use --devices=200, 1000 or 5000');
 assert.ok(Number.isSafeInteger(seconds) && seconds >= 0, '--soak requires seconds');
 assert.ok(!options.drag || (devices === 200 && !seconds), 'Drag requires the standard room without soak');
+assert.ok(!options.wiring || (devices === 1000 && !seconds), 'Use --devices=1000 --wiring without soak');
 
 const entry = resolve('scripts/scene-fixture.jsx');
 const result = await build({
@@ -28,11 +30,12 @@ try {
   const page = await browser.newPage({viewport:{width:960,height:540}, reducedMotion:'reduce'});
   const errors = [];
   page.on('pageerror', e => {errors.push(e.message); console.error(e.message);});
-  const url = 'http://scene.test/?devices=' + devices + (options.drag ? '&drag' : '');
+  const url = 'http://scene.test/?devices=' + devices + (options.drag ? '&drag' : '') + (options.wiring ? '&wiring' : '');
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({contentType:'text/html',body:'<body style="margin:0"><main style="height:100vh"></main><script type=module src="/scene.js"></script>'})
     : route.request().url() === 'http://scene.test/scene.js'
       ? route.fulfill({contentType:'text/javascript',body:code}) : route.abort());
+  const api = options.wiring && await mockWiring(page, devices);
   if (options.light) await page.addInitScript(() => localStorage.setItem('ui_theme','light'));
   await page.goto(url);
   const expectedChassis = options.drag ? devices + 1 : devices;
@@ -40,7 +43,10 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
   if(process.env.SCENE_CAPTURE) await page.screenshot({path:process.env.SCENE_CAPTURE});
-  if (options.drag) {
+  if (options.wiring) {
+    await checkWiring(page, api);
+    assert.deepEqual(errors, []);
+  } else if (options.drag) {
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.evaluate(() => { trackChassis(4.5,1.05,4); alertDevice('70'); });
     await page.waitForFunction(() => intensity() > .15);

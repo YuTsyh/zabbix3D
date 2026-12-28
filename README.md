@@ -6,7 +6,9 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.7.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.8.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+
+Open **Room capacity** to find a rack with enough consecutive units and free network ports. Select a result to locate it in 3D and return to the filtered list. Counts include free endpoints on both hosts and switches in that rack. Enter zero ports to check space alone. Monitoring updates reuse the current wiring diagram, and edits in other tabs refresh it automatically.
 
 The **Daily overview** separates current alerts from stale or missing readings. Select a device to locate it in 3D or open its diagnosis from the same row. Star up to 12 devices to check whether CPU, memory or disk on the primary host has reached 95% or may do so within seven days. No AI model is required.
 

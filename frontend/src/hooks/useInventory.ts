@@ -17,6 +17,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
   const [loading, setLoading] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
   const [workspace, setWorkspace] = useState<string>();
+  const [wiringVersion, setWiringVersion] = useState<string>();
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const [failed, setFailed] = useState(false);
   const loadError = failed ? dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection') : null;
@@ -34,6 +35,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
     setLayoutRooms(undefined);
     layoutCache.current = undefined;
     roomsVersion.current = null;
+    setWiringVersion(undefined);
     setWorkspace(undefined);
     setRooms([IN_MEMORY_FALLBACK_ROOM]);
     setDevicesStatus(FALLBACK_STATUS_MAP);
@@ -71,10 +73,13 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       if (sequence !== loadSequence.current) return 'superseded';
       if (roomsRes.status === 401) { expireSession(); return 'superseded'; }
       const scope = roomsRes.headers.get('X-Twin-Workspace');
+      const wiring = roomsRes.headers.get('X-Twin-Wiring');
+      const nextWiring = wiring && /^[\w-]{43}$/.test(wiring) ? wiring : undefined;
       const nextWorkspace = scope && /^[a-f0-9]{64}$/.test(scope) ? scope : undefined;
       const serverDate = Date.parse(roomsRes.headers.get('date') ?? '');
       const receivedAt = Number.isFinite(serverDate) ? serverDate : Date.now();
       if (roomsRes.status === 304) {
+        setWiringVersion(nextWiring);
         setWorkspace(nextWorkspace);
         setCheckedAt(receivedAt);
         setFailed(false);
@@ -97,6 +102,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       layoutCache.current = nextLayout;
       setLayoutRooms(nextLayout?.rooms);
       roomsVersion.current = roomsRes.headers.get('etag');
+      setWiringVersion(nextWiring);
       setWorkspace(nextWorkspace);
       setCheckedAt(receivedAt);
       setRooms(assembledRooms);
@@ -173,7 +179,8 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
   }, [isFallback, fetchDashboardData]);
 
 
-  return { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError, workspace, checkedAt,
+  return { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError, workspace,
+    wiringVersion, setWiringVersion, checkedAt,
     forgetWorkspace: () => setWorkspace(undefined),
     isFallback, readRooms, fetchDashboardData, reconnect, showDemo };
 }

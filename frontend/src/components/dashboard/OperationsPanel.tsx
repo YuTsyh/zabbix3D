@@ -2,6 +2,7 @@ import { commonText } from '../../i18n/common';
 import { dailyText } from '../../i18n/daily';
 import { pinLimit } from '../../hooks/useWorkspace';
 import DailyOverview, { Star } from './DailyOverview';
+import RoomCapacity from './RoomCapacity';
 import type { ComponentProps } from 'react';
 import { insightsText } from '../../lib/insights';
 import { analysisText } from '../../lib/sceneAnalysis';
@@ -27,6 +28,7 @@ type Props = {
   onOpen: (row: OperationRow) => void;
   onLocate?: (row: OperationRow) => void;
   daily?: Omit<ComponentProps<typeof DailyOverview>, 'lang' | 'data' | 'onDiagnose' | 'onOpen'>;
+  planner?: Omit<ComponentProps<typeof RoomCapacity>, 'lang'>;
   days: number;
   snapshot: string;
   clock?: { title?: string; warning?: string };
@@ -126,7 +128,7 @@ function DailySection({ daily, lang, data, onOpen }: Required<Pick<Props, 'daily
   </>;
 }
 
-export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, onLocate, daily, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
+export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, onLocate, daily, planner, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
   const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
@@ -171,6 +173,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
       </small>}
     </div>
     {daily && <DailySection key={daily.workspace} daily={daily} data={data} lang={lang} onOpen={onLocate ?? onOpen}/>}
+    {planner && <RoomCapacity lang={lang} {...planner}/>}
     <div className={styles.tabs} role="group" aria-label={dashboardText(lang, 'operationsPanel.queueFilters')} data-tour="ops-filters">
       {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}
         onClick={() => onFilter(key)}>

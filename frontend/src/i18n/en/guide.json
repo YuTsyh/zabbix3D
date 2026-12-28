@@ -1,4 +1,7 @@
 {
+  "release.v080": "v0.8.0 · Room capacity and cabling",
+  "release.rackSpace": "Open Room capacity to find racks with enough consecutive units and free network ports. Locate a rack in 3D and return to your filtered list.",
+  "release.wiring": "Monitoring updates reuse the current wiring diagram. The dashboard refreshes cabling when another tab changes a wire or renames a connected device.",
   "release.v070": "v0.7.0 · Daily overview and pinned devices",
   "release.daily": "Review alerts and data gaps separately. Locate a device or open its diagnosis from the same row. Pin devices to see which primary hosts may reach 95% within seven days.",
   "release.preferences": "This browser saves pins and room views separately for each account and site. Shared links take precedence over your last view.",

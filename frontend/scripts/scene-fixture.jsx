@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { Scene, Vector3 } from 'three';
 import { ThemeProvider } from '../src/context/ThemeContext';
 import ThreeCanvas from '../src/components/ThreeCanvas';
+import { useDeviceConnections } from '../src/hooks/useDeviceConnections';
+import { sceneWires } from './scene-wires.mjs';
 
 const params = new URLSearchParams(location.search);
 const devices = Number(params.get('devices'));
@@ -16,10 +18,8 @@ const room = { id: 'lab', name: 'Lab', width: 12, depth: front + 4, height: 4,
       assetModel: { name: 'Host', type: 'SERVER', heightU: 2, glbPath: null, networkPorts: 4 },
     }))
   })) };
-const wires = Array.from({length: devices*2}, (_, i) => ({
-  id: 'c'+i, sourceDeviceId: String(i%devices), targetDeviceId: String((i+(i<devices?1:20))%devices),
-  sourcePort: i<devices?'Port 1':'Port 3', targetPort: i<devices?'Port 2':'Port 4',
-}));
+const wiring = params.has('wiring');
+const wires = wiring ? [] : sceneWires(devices);
 const drag = params.has('drag');
 if (drag) room.devices = [{
   id:'floor',name:'Floor',uPosition:null,x:5,y:6,z:.1,rotation:30,width:1,height:1,depth:1,
@@ -30,6 +30,10 @@ const stats = window.stats = {frames:0, losses:0};
 document.addEventListener('webglcontextlost', () => stats.losses++, true);
 let camera, started;
 const chassis = [];
+function deviceNumber(obj) {
+  const [x,y,z] = obj.matrixWorld.elements.slice(12,15);
+  return Math.round((front-z)/2)*200 + Math.round(x-1.5)*20 + Math.round(y*10-.5);
+}
 window.trackChassis = (x,y,z) => {
   const point = new Vector3(x,y,z);
   const position = obj => new Vector3().setFromMatrixPosition(obj.matrixWorld);
@@ -42,7 +46,9 @@ Scene.prototype.onBeforeRender = function() { started = performance.now(); };
 Scene.prototype.onAfterRender = function(renderer, scene, cam) {
   const submitted = performance.now();
   camera = cam;
-  if (chassis.length !== devices + (drag ? 1 : 0)) {
+  const peersChanged = wiring && !stats.solid?.includes(Number(stats.peer));
+  const expected = wiring && stats.focused ? 5 : devices + (drag ? 1 : 0);
+  if (peersChanged || chassis.length !== expected) {
     chassis.length = 0;
     this.traverse(obj => {
       if (obj.material?.isMeshStandardMaterial && obj.material.metalness === .28 && obj.material.roughness === .65) chassis.push(obj);
@@ -50,11 +56,12 @@ Scene.prototype.onAfterRender = function(renderer, scene, cam) {
   }
   // A frame can slip in before React has committed the requested hover.
   const highlighted = chassis.find(obj => obj.material.emissiveIntensity === .05);
-  if (highlighted) {
-    const [, , , , , , , , , , , , x, y, z] = highlighted.matrixWorld.elements;
-    stats.visible = String(Math.round((front-z)/2)*200 + Math.round(x-1.5)*20 + Math.round(y*10-.5));
-  } else stats.visible = undefined;
+  stats.visible = highlighted ? String(deviceNumber(highlighted)) : undefined;
   stats.devices = chassis.length;
+  if (wiring) {
+    stats.solid = chassis.map(deviceNumber).sort((a,b) => a-b);
+    stats.warning = chassis.some(obj => obj.material.emissiveIntensity === .14);
+  }
   stats.geometries = renderer.info.memory.geometries;
   stats.textures = renderer.info.memory.textures;
   stats.draws = renderer.info.render.calls;
@@ -89,7 +96,32 @@ function Fixture() {
     onSelectDevice={select} onHoverDevice={onHover} allConnections={wires}
     deviceConnections={wires} extraRelatedDeviceIds={related}/>;
 }
-createRoot(document.querySelector('main')).render(<ThemeProvider><Fixture/></ThemeProvider>);
+function WiringFixture() {
+  const [version, setVersion] = useState('v0');
+  const [warning, setWarning] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const { connectionIndex, allConnections, connectionsReady, connectionError } =
+    useDeviceConnections({ roomsVersion: version, language: 'en', pushAction: () => {} });
+  const { incident } = connectionIndex.forDevice(selected?.id);
+  React.useLayoutEffect(() => {
+    window.telemetry = setWarning;
+    window.wiringRevision = setVersion;
+    stats.failed = connectionError;
+    stats.wires = allConnections.length;
+    stats.focused = !!selected;
+    if (!connectionsReady) return;
+    window.graph = connectionIndex.getGraph();
+    stats.peer = window.graph.get('70')?.find(edge => edge.local === 'Port 1')?.id;
+  }, [connectionIndex, allConnections, connectionsReady, connectionError, selected]);
+  return <>
+    <button type="button" style={{position:'absolute',zIndex:1}}
+      onClick={() => setSelected(room.racks[3].devices[10])}>Server 70</button>
+    <ThreeCanvas room={room} selectedDevice={selected} showLabel devicesStatus={{90: warning ? 'WARNING' : 'OK'}}
+      onSelectDevice={setSelected} allConnections={allConnections} deviceConnections={incident}
+      pinnedCableId="c70" extraRelatedDeviceIds={related}/>
+  </>;
+}
+createRoot(document.querySelector('main')).render(<ThemeProvider>{wiring ? <WiringFixture/> : <Fixture/>}</ThemeProvider>);
 window.project = (x,y,z) => {
   const p = new Vector3(x,y,z).project(camera);
   return [(1+p.x)*innerWidth/2, (1-p.y)*innerHeight/2];

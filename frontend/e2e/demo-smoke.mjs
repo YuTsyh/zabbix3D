@@ -136,6 +136,71 @@ async function checkDaily(page, touch = false) {
   okay((touch ? 'touch' : 'keyboard') + ' daily overview, scoped pins, primary capacity, locate and clear');
 }
 
+async function checkRoomCapacity(page, touch = false) {
+  const planner = page.locator('[data-room-capacity]');
+  const activate = el => touch ? el.tap() : el.press('Enter');
+  const toggle = planner.locator('[data-capacity-toggle]');
+  const results = planner.locator('[data-capacity-rack]');
+  const summary = planner.locator('[data-capacity-summary] dd');
+  const units = planner.locator('[data-capacity-u]');
+  const ports = planner.locator('[data-capacity-ports]');
+  await activate(toggle);
+  await expect(summary).toHaveText(['75U', '6U', '62']);
+  await units.fill('7');
+  await expect(results).toHaveCount(0);
+  await units.fill('6');
+  await ports.fill('21');
+  await expect(results).toHaveCount(2);
+  const first = results.filter({hasText:'Demo Rack A'});
+  await expect(first).toContainText('U9–14');
+  if (!touch) {
+    const other = await page.context().newPage();
+    try {
+      await other.goto('/health');
+      const edit = async id => other.evaluate(async wireId => {
+        if (location.hostname !== '127.0.0.1') throw Error('Expected the isolated lab');
+        const path = '/api/device-connections';
+        if (wireId) return (await fetch(path + '/' + encodeURIComponent(wireId), {method:'DELETE'})).ok;
+        const wires = await (await fetch(path)).json();
+        const switches = wires.flatMap(w => [w.sourceDevice,w.targetDevice]);
+        const sourceDeviceId = switches.find(d => d.name === 'Demo Switch-A').id;
+        const targetDeviceId = switches.find(d => d.name === 'Demo Switch-C').id;
+        const res = await fetch(path,{method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({sourceDeviceId,targetDeviceId,sourcePort:'Port 7',targetPort:'Port 7'})});
+        if (!res.ok) throw Error('Demo connection failed ' + res.status);
+        return (await res.json()).id;
+      },id);
+      const refresh = async () => {
+        await page.bringToFront();
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      };
+      const id = await edit(null);
+      assert(id);
+      await refresh();
+      await expect(summary.last()).toHaveText('60');
+      await expect(results).toHaveCount(0);
+      await expect(ports).toBeFocused();
+      assert.equal(await edit(id),true);
+      await refresh();
+      await expect(summary.last()).toHaveText('62');
+      await expect(results).toHaveCount(2);
+      await expect(ports).toBeFocused();
+      okay('second tab connects and removes a wire, capacity refreshes without moving focus');
+    } finally { await other.close(); }
+  }
+  await activate(first);
+  const panel = page.locator('[data-tour=rack-panel]');
+  await expect(panel.locator('select option:checked')).toHaveText('Demo Rack A');
+  if (!touch) await expect(panel.locator('select')).toBeFocused();
+  await activate(panel.locator('[data-tour=ops-back]'));
+  await expect(units).toHaveValue('6');
+  await expect(ports).toHaveValue('21');
+  await expect(results).toHaveCount(2);
+  if (!touch) await expect(first).toBeFocused();
+  await activate(toggle);
+  okay((touch?'touch':'keyboard') + ' room capacity, contiguous U, matching racks, locate and return');
+}
+
 async function checkRoomRestore(page) {
   const inventory = '**/api/rooms?view=dashboard*';
   const room = page.locator('[data-tour=toolbar-room] select').first();
@@ -159,6 +224,16 @@ async function checkRoomRestore(page) {
   await page.goto('/?restore=last');
   await expect(room.locator('option').first()).toHaveAttribute('value', alternate);
   await expect(room).toHaveValue(saved);
+  const open = page.locator('[data-daily-row]').filter({hasText:'Demo Storage-B'}).locator('[data-daily-locate]');
+  await open.press('Enter');
+  await expect(page.locator('[data-tour=ops-back]')).toBeVisible();
+  await room.selectOption(alternate);
+  await expect(page.locator('[data-tour=ops-back]')).toHaveCount(0);
+  await room.selectOption(saved);
+  await open.press('Enter');
+  await page.locator('[data-tour=ops-back]').press('Enter');
+  await expect(page.locator('[data-device]').filter({hasText:'Demo Storage-B'}).first()).toBeFocused();
+  okay('room switch cancels device selection and back restores the queue focus');
   preferred = alternate;
   await page.goto('/?restore=link#room=' + encodeURIComponent(saved));
   await expect(room).toHaveValue(saved);
@@ -334,6 +409,7 @@ try {
   const { context, page, canvas } = await start(1440, 950);
   okay('desktop login, first-run tour, Demo Lab and WebGL canvas');
   await checkDaily(page);
+  await checkRoomCapacity(page);
   await capture(page, '01-desktop-overview', '登入隔離 Demo Lab，略過首次教學。', '實際 WebGL canvas 顯示，維運總覽與三座示範機櫃出現。');
   const heading = name => page.getByRole('heading', { name, exact: true });
   async function selectBySearch(target, name) {
@@ -853,6 +929,7 @@ try {
   await expect(dashboard).toHaveAttribute('data-sheet','half');
   await expect(mobile.locator('[data-tour=operations]')).toBeVisible();
   await checkDaily(mobile, true);
+  await checkRoomCapacity(mobile, true);
   await mobile.getByRole('button', { name: '展開詳細資訊' }).tap();
   await expect(dashboard).toHaveAttribute('data-sheet', 'full');
   await mobile.locator('[data-tour=ops-center]').tap();
