@@ -44,6 +44,7 @@ export interface DashboardToolbarProps {
   getStatusColor: (status: string) => string;
   activeStatus?: QueueFilter;
   onFilterStatus?: (status: Health) => void;
+  hideLiveCounts?: boolean;
   overview: { ok: number; warning: number; critical: number; unknown: number };
 }
 
@@ -69,6 +70,7 @@ export default function DashboardToolbar({
   overview,
   activeStatus,
   onFilterStatus,
+  hideLiveCounts,
 }: DashboardToolbarProps) {
   const listId = useId();
   const [active, setActive] = useState(-1);
@@ -317,7 +319,7 @@ export default function DashboardToolbar({
           </Suspense>
         </div>}
       </div>
-      {onFilterStatus && <StatusRail lang={language} counts={overview} rows={statusRows}
+      {onFilterStatus && !hideLiveCounts && <StatusRail lang={language} counts={overview} rows={statusRows}
         filter={onFilterStatus} active={activeStatus} locate={id=>onSelectDeviceFromList({id})}/>}
     </div>
   </>;

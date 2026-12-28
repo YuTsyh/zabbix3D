@@ -6,7 +6,9 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.3.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.4.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+
+Open **3D heatmap · Faults · Replay** in the operations overview to compare CPU, memory, disk and health risk, simulate a device or cable failure, or replay recorded states on the current layout. [3D analysis](docs/operations.md#3d-analysis) explains the limits of the simulation and the five-minute samples.
 
 Open **Alerts · Health · Reports** in the operations overview to trace events to devices, inspect health deductions and download daily or weekly reports. The server samples hourly and retains 35 calendar days. See [Operations center](docs/operations.md#operations-center) for data sources, scoring and retention.
 

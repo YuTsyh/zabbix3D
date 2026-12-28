@@ -13,6 +13,7 @@ import guideRoutes from './routes/guide.js';
 import assistantRoutes from './routes/assistant.js';
 import events from './routes/events.js';
 import inspections from './routes/inspections.js';
+import replay from './routes/replay.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}) {
   const secret = (key: string) => {
@@ -83,6 +84,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   await app.register(zabbixSyncPlugin);
   await app.register(events);
   await app.register(inspections);
+  await app.register(replay);
 
   // Register status routes
   await app.register(statusRoutes);

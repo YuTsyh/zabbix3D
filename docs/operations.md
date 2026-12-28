@@ -80,6 +80,18 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## 3D analysis
+
+Upgrade both the API and frontend for v0.4.0. This release requires no database migration. In the operations overview, choose **3D heatmap · Faults · Replay**. Select a device in the room to inspect it, or choose a row to move the camera to that device. Press Escape or **Back to live** to restore live indicators.
+
+**Heatmap** uses the latest valid readings from the health service. It refreshes every 30 seconds. CPU, memory and disk show the highest observed percentage across a device's linked hosts. Health risk equals 100 minus the health score. Gray means the selected value is missing.
+
+**Simulate** models one device down or one cable cut in the browser. It follows recorded power feeds and network links across rooms. Devices that lose all modeled power paths also drop out of the network graph. A split marks separated groups, with no assumption about gateways, forwarding or Internet access. Alternate paths indicate physical connectivity only. Missing connections and power loops limit the estimate. The simulation issues no control commands and changes no inventory or monitoring state.
+
+**Replay** starts with the oldest available sample. Move the slider, use the arrow keys, or play through samples in order. Refresh to load the newest observation. The timeline shows up to 24 hours on the current room layout. A device absent from a sample or in another room at the time has no sample. Unknown means the device was present but its monitoring state was unknown. Brief incidents between observations may be missed.
+
+The API records every five minutes without a browser. It waits one minute at startup when monitoring is configured. Recording starts after upgrade. The private `*.replay-*.json` file beside SQLite holds timestamps, device and room IDs and status codes per monitoring source. Each file is limited to 8 MiB. Older samples expire on successful writes. Retired sources keep their own files. Use a single API writer and a private writable directory. Back up this file separately if needed. Corrupt or oversized archives trigger a warning and leave the latest observation available. The API retries on the next cycle.
+
 ## Operations center
 
 Upgrade both the API and frontend together for v0.3.0. No database migration is required. Signed-in viewers and administrators can open **Alerts · Health · Reports** from the operations overview. Select a device name to locate it in 3D. The panel refreshes every 30 seconds while visible.

@@ -1,0 +1,66 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  color: var(--text-primary);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.panel :is(button,select,input) {
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  background: var(--surface-card);
+  border: 1px solid var(--border-glass);
+  border-radius: 7px;
+  padding: 6px 9px;
+}
+.panel :is(select,input) { width: 100%; }
+.panel select option { background: var(--surface-card); color: var(--text-primary); }
+.panel :is(button,select,input[type=range]) { cursor: pointer; }
+.panel :disabled { opacity: .6; cursor: default; }
+.panel input[type=range] { accent-color: var(--accent); padding: 0; margin: -6px 0; }
+@media (hover:hover) {
+  .panel button:enabled:hover { background: var(--surface-hover); border-color: var(--accent); }
+}
+.panel button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--surface-selected);
+  border-color: var(--accent-border);
+  font-weight: 650;
+}
+.panel h3 { font-size: 1rem; margin: 0; }
+.panel h3 small { margin-left: 6px; font-weight: 500; }
+.panel p, .panel small { color: var(--text-secondary); font-size: .76rem; line-height: 1.55; margin: 0; }
+.line, .header, .counts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: space-between;
+}
+.header button:first-child, .panel strong { color: var(--accent); }
+.panel [role=alert] { color: var(--text-primary); }
+.line { font-size: .76rem; color: var(--text-secondary); }
+.tabs, .transport { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 5px; }
+.tabs button { padding: 6px 2px; font-size: .78rem; }
+.transport { grid-template-columns: 1fr 2fr 1fr 1.6fr; }
+.counts { justify-content: flex-start; gap: 6px 12px; }
+.scale { height: 8px; margin: 2px 0 6px; border-radius: 4px; }
+.panel i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+.results { display: grid; gap: 5px; }
+.results button {
+  display: grid;
+  grid-template-columns: 12px minmax(0,1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+}
+.results button[data-changed=true] { border-color: var(--accent-border); }
+.results b { font-size: .76rem; max-width: 9em; text-align: right; }
+.results small { display: block; margin-top: 2px; }
+@media (pointer:coarse) {
+  .panel :is(button,input,select) { min-height: 44px; }
+  .panel { gap: 9px; }
+}

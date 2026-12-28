@@ -27,13 +27,14 @@ type Props = {
   isReversed: boolean;
   dimmed: boolean;
   focused: boolean;
+  showFlow?: boolean;
   guided: boolean;
   label: string;
   onHoverChange: (hovered: boolean) => void;
   onSelect: () => void;
 };
 
-export function CableLine({ points, light, color, isReversed, dimmed, focused, guided, label, onHoverChange, onSelect }: Props) {
+export function CableLine({ points, light, color, isReversed, dimmed, focused, showFlow = true, guided, label, onHoverChange, onSelect }: Props) {
   const ink = light ? '#083da7' : '#f5fcff';
   const width = focused ? 4.2 : dimmed ? 1.35 : 1.9;
   const stroke = focused ? ink : color;
@@ -65,7 +66,7 @@ export function CableLine({ points, light, color, isReversed, dimmed, focused, g
         onSelect();
       }}
     />
-    {focused && <Flow points={points} color={light ? '#b8f3ff' : color} reverse={isReversed} />}
+    {focused && showFlow && <Flow points={points} color={light ? '#b8f3ff' : color} reverse={isReversed} />}
     {focused && guided && [points[0], points[points.length - 1]].map((point, i) => (
       <Html key={i} position={point} center pointerEvents="none" zIndexRange={[30, 20]}>
         <span data-tour="cable-end" style={{

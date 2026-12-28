@@ -1,4 +1,5 @@
 import { commonText } from '../../i18n/common';
+import { analysisText } from '../../lib/sceneAnalysis';
 import { dashboardText } from '../../i18n/dashboard';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { usePanelDialog } from '../usePanelDialog';
@@ -24,6 +25,7 @@ type Props = {
   stale: boolean;
   demo: boolean;
   onReorder?: () => Promise<void>;
+  onAnalyze?: () => void;
 };
 
 const categories = ['priority', 'contracts', 'gaps', 'all'] as const;
@@ -63,7 +65,7 @@ function Handover({ text, lang, close }: { text: string; lang: string; close: ()
   </dialog>;
 }
 
-export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder }: Props) {
+export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder, onAnalyze }: Props) {
   const [editing, setEditing] = useState(false);
   const [center, setCenter] = useState(false);
   const centerTrigger = useRef<HTMLButtonElement | null>(null);
@@ -105,6 +107,13 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         <path d="M2 12h5l3-8 4 16 3-8h5" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
       {dashboardText(lang,'operationsPanel.center')}
+      <span aria-hidden="true">›</span>
+    </button>}
+    {onAnalyze && <button type="button" className={styles.center} data-tour="analysis-open" onClick={onAnalyze}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      {analysisText(lang,'open')}
       <span aria-hidden="true">›</span>
     </button>}
     {center && !demo && <Suspense fallback={<span role="status">{dashboardText(lang,'operationsPanel.center')}…</span>}>

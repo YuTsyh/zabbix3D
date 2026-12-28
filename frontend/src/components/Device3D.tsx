@@ -1,4 +1,5 @@
 import { DeviceNameLabel } from './scene/DeviceNameLabel';
+import { AnalysisMode } from './scene/AnalysisLayer';
 import { createModelInstance } from './scene/modelInstance';
 import { useHardware } from './scene/hardware';
 import { deviceDimensions, hasDuplexFace } from '../lib/devicePorts';
@@ -68,7 +69,7 @@ function GLBModel({ path, width, height, depth }: GLBModelProps) {
 
 function Device3D({
   device,
-  status,
+  status: liveStatus,
   isSelected,
   onSelect,
   showLabel,
@@ -85,6 +86,8 @@ function Device3D({
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
   const groupRef = useRef<THREE.Group>(null);
   const camera = useThree(state => state.camera);
+  const analysis = React.useContext(AnalysisMode);
+  const status = analysis ? 'UNKNOWN' : liveStatus;
 
   const isFloor = device.uPosition === null || device.uPosition === undefined;
   const heightU = device.assetModel.heightU || 1;
@@ -133,10 +136,10 @@ function Device3D({
   const pulseStart = useRef(0);
   const invalidate = useThree(state => state.invalidate);
   useEffect(() => {
-    if (status !== 'CRITICAL' || reducedMotion) return;
+    if (liveStatus !== 'CRITICAL' || reducedMotion) return;
     pulseStart.current = performance.now();
     invalidate();
-  }, [status, reducedMotion, invalidate]);
+  }, [liveStatus, reducedMotion, invalidate]);
   useFrame(() => {
     if (reducedMotion || isDimmed || isSelected || hover || status !== 'CRITICAL' || !materialRef.current) return;
     const elapsed = performance.now() - pulseStart.current;
@@ -145,7 +148,7 @@ function Device3D({
     if (elapsed < 2400) invalidate();
   });
 
-  const { remaining } = useContractReminder(device.contractEndDate);
+  const { remaining } = useContractReminder(analysis ? undefined : device.contractEndDate);
   const statusColor = React.useMemo(() => {
     // Ghost: almost no status color so the shell stays translucent
     if (isDimmed) return '#94a3b8';
@@ -304,7 +307,7 @@ function Device3D({
                   height={height}
                   depth={depth}
                 />
-                <mesh geometry={unitBox} scale={[width * 0.8, 0.01, 0.01]}
+                {!analysis && <mesh geometry={unitBox} scale={[width * 0.8, 0.01, 0.01]}
                   position={[0, 0, depth / 2 + 0.005]} renderOrder={ghostRenderOrder + 1} raycast={() => null}>
                   <meshStandardMaterial
                     ref={materialRef}
@@ -314,12 +317,12 @@ function Device3D({
                     depthWrite
                     depthTest
                   />
-                </mesh>
+                </mesh>}
               </Suspense>
             </ModelErrorBoundary>
           ) : chassis}
 
-          <ConnectedPorts device={device} chassis={groupRef} />
+          {!analysis && <ConnectedPorts device={device} chassis={groupRef} />}
           {duplex ? <SocketPanel width={width} height={height} depth={depth} />
             : !device.assetModel.glbPath && <DeviceFace type={device.assetModel.type} width={width} height={height}
             depth={depth} color={statusColor} />}

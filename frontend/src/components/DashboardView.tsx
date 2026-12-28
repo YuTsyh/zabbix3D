@@ -17,6 +17,8 @@ import {ActiveAlerts,ZabbixWeb,useViewLinks,preset} from './dashboard/viewLinks'
 import { useMetricPins, withConfirmedPins, type PinReceipt } from './dashboard/useMetricPins';
 import { flushSync } from 'react-dom';
 import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
+import SceneAnalysis from './dashboard/SceneAnalysis';
+import type { Layer } from '../lib/sceneAnalysis';
 import type { CameraRequest } from './scene/cameraTypes';
 import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
 import { useContractReminder } from '../utils/contractReminder';
@@ -357,6 +359,20 @@ function Dashboard({ user }: DashboardViewProps) {
   };
   const rackEnabled = !showAdmin && !guide && !practice && !cableTour && !pairingSource;
   const activeRack = rackEnabled && !viewDevice ? viewRoom?.racks.find(r => r.id === selectedRackId) : undefined;
+  const [analysisRoom,setAnalysisRoom] = useState<string>();
+  const [layer,publish] = useState<Layer>();
+  const canAnalyze = !!viewRoom && rackEnabled && !activeRack && !viewDevice && !isFallback && !loading;
+  const analyzing = canAnalyze && analysisRoom === viewRoom?.id;
+  const analysis = analyzing ? layer : undefined;
+  const cut = analysis?.cut;
+  useEffect(() => {
+    if (!analyzing) setAnalysisRoom(undefined);
+  }, [analyzing]);
+  const closeAnalysis = useCallback(() => {
+    setAnalysisRoom(undefined);
+    reveal();
+    requestAnimationFrame(() => sidebar.current?.querySelector<HTMLButtonElement>('[data-tour="analysis-open"]')?.focus());
+  }, [reveal]);
   const locateRack = useCallback((id: string) => {
     const rack = viewRoom?.racks.find(r => r.id === id);
     if (!rack || !viewRoom) return;
@@ -388,6 +404,7 @@ function Dashboard({ user }: DashboardViewProps) {
     if(view || !row)setCameraRequest({roomId:room.id,view:view??null});
   },()=>setInvalidLink(true));
   const showQueue = (filter: QueueFilter, restore = false) => {
+    setAnalysisRoom(undefined);
     setRoute(undefined);
     reveal();
     if (!restore) lastOpened.current = null;
@@ -502,7 +519,7 @@ function Dashboard({ user }: DashboardViewProps) {
   }, [captureDeviceChange, fetchDashboardData]);
 
   // Telemetry enriches the details pane, not the scene geometry or cable list.
-  const canvasDeviceConnections = viewDevice
+  const canvasDeviceConnections = cut ? [cut] : viewDevice
     ? connectionIndex.forDevice(viewDevice.id).incident : allConnections;
   const selectFromScene = useCallback((device: DeviceData | null) => {
     if (practice) return;
@@ -681,13 +698,14 @@ function Dashboard({ user }: DashboardViewProps) {
         overview={operations.counts}
         activeStatus={viewDevice || activeRack ? undefined : filter}
         onFilterStatus={adminMode ? undefined : showQueue}
+        hideLiveCounts={analyzing}
       />
 
       <div className={styles.dashboardBody} data-room-body="">
         {!adminMode && (
           <div className={styles.sheet}>
             {compact && !mobile.focus && <SheetHandle mobile={mobile} lang={language}
-              name={viewDevice?.name || activeRack?.name}
+              name={analysis?.caption || viewDevice?.name || activeRack?.name}
               context={selectedRow ? locationLabel(selectedRow, language) : activeRack ? viewRoom?.name : undefined} counts={operations.counts} />}
           <aside id="room-details" inert={compact && mobile.sheet === 'peek'} ref={sidebar} className={`${styles.sidebar} ${styles.sidebarNormal}`} data-tour="info-panel">
             {activeRack && viewRoom && <RackInsights key={activeRack.id} lang={language}
@@ -699,8 +717,20 @@ function Dashboard({ user }: DashboardViewProps) {
                 queueFocusRequest.current = 'device';
                 openRow(row, { ids, contracts: true, rackId: activeRack.id });
               }} />}
-            {!viewDevice && !activeRack && rooms.length > 0 && (
+            {analyzing && viewRoom && <SceneAnalysis key={viewRoom.id} lang={language} room={viewRoom}
+              data={operations} wires={connectionsReady && !connectionError ? allConnections : undefined}
+              wiringError={!!connectionError} publish={publish} close={closeAnalysis}
+              locate={row => {
+                setCameraRequest({roomId:viewRoom.id,view:row ? deviceView(row) : null,frameRacks:!row});
+                if (compact) mobile.setSheet('half');
+              }}/>}
+            {!analyzing && !viewDevice && !activeRack && rooms.length > 0 && (
               <OperationsPanel lang={language} data={operations} filter={filter} days={days}
+                onAnalyze={canAnalyze ? () => {
+                  setAnalysisRoom(viewRoom.id);
+                  if (sidebar.current) sidebar.current.scrollTop = 0;
+                  if (compact) mobile.setSheet('half');
+                } : undefined}
                 onReorder={isAdmin ? fetchDashboardData : undefined}
                 onOpen={row => {
                   if (practice?.full) {
@@ -861,10 +891,17 @@ function Dashboard({ user }: DashboardViewProps) {
               <ThreeCanvas
                 room={viewRoom}
               geometryRoom={layoutRooms?.find(room => room.id === viewRoom.id)}
-                selectedDevice={selectedRow?.device ?? viewDevice}
-                onSelectDevice={selectFromScene}
+                selectedDevice={cut?.sourceDeviceId ? operations.byId.get(cut.sourceDeviceId)?.device ?? null : selectedRow?.device ?? viewDevice}
+                analysisColors={analysis?.colors}
+                onSelectDevice={analysis ? device => {
+                  if (device) {
+                    analysis.pick(device.id);
+                    if (compact) reveal();
+                    if (sidebar.current) sidebar.current.scrollTop = 0;
+                  }
+                } : selectFromScene}
                 selectedRackId={activeRack?.id}
-                onSelectRack={rackEnabled ? inspectRack : undefined}
+                onSelectRack={rackEnabled && !analyzing ? inspectRack : undefined}
                 devicesStatus={devicesStatus}
                 showLabel={showDeviceLabels}
                 onHoverDevice={handleHoverDevice}
@@ -878,8 +915,8 @@ function Dashboard({ user }: DashboardViewProps) {
                   ? cableTour.sample.id : undefined}
                 allowManipulate={adminMode && !guide && !practice}
                 snackRefresh={adminMode && !guide && !practice && !isFallback ? fetchDashboardData : undefined}
-                pinnedCableId={viewPin}
-                onPinnedCableChange={practice || cableTour ? () => {} : setPinnedCableId}
+                pinnedCableId={analyzing ? cut?.id ?? null : viewPin}
+                onPinnedCableChange={practice || cableTour || analyzing ? () => {} : setPinnedCableId}
                 onDeviceTransform={handleDeviceTransform}
                 extraRelatedDeviceIds={topologyRelatedIds}
                 showPorts={!cableTour && (showPorts || !!pairingSource || adminMode)}
@@ -887,6 +924,7 @@ function Dashboard({ user }: DashboardViewProps) {
               />
             )}
 
+            {analysis && (!phone || mobile.focus) && <span className={styles.analysisCaption}>{analysis.caption}</span>}
             {phone && viewRoom && <CameraPad mobile={mobile} lang={language}
               zoom={zoom => setCameraRequest({roomId: viewRoom.id, view: null, zoom})}
               fit={() => setCameraRequest({roomId: viewRoom.id, view: null, frameRacks: true})} />}
@@ -951,9 +989,10 @@ function Dashboard({ user }: DashboardViewProps) {
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
                   {hoveredDevice.uPosition ? 'U' + hoveredDevice.uPosition : dashboardText(language, 'dashboardView.floorDevice')}
                 </div>
+                {analysis ? <strong>{analysis.caption} · {analysis.details.get(hoveredDevice.id)?.label ?? '—'}</strong> :
                 <div style={{ fontSize: '0.65rem', color: getStatusColor(devicesStatus[hoveredDevice.id] || 'UNKNOWN'), fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                   ● {devicesStatus[hoveredDevice.id] || 'UNKNOWN'}
-                </div>
+                </div>}
               </div>
             )}
           </section>

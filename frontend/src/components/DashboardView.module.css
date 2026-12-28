@@ -823,6 +823,12 @@
 .dashboardContainer[data-mobile] .sidebarNormal > * { flex-shrink: 0; }
 .dashboardContainer[data-mobile] .sidebarNormal :is(summary, [data-tour="ops-locate"], [data-tour="ops-fit"], [data-tour="ops-back"]) { min-height: 40px; }
 .sheet { display: contents; }
+.analysisCaption {
+  position: absolute; bottom: 16px; left: 16px; z-index: 2; pointer-events: none;
+  padding: 8px 12px; border-radius: 7px; border: 1px solid var(--accent-border);
+  background: var(--surface-overlay); color: var(--accent); font-size: .82rem; font-weight: 600;
+  max-width: calc(100% - 96px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 /* The sheet and scene move as layers. The WebGL drawing buffer stays the
    same size while dragging, settling and switching between stops. */
 .dashboardContainer[data-sheet] .dashboardBody {

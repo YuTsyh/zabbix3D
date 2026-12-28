@@ -1,4 +1,6 @@
 {
+  "release.v040": "v0.4.0 · 3D analysis",
+  "release.analysis": "Open 3D analysis from the operations overview to map resource use, simulate a device or cable failure and replay recorded states from the last 24 hours.",
   "release.v030": "v0.3.0 · Operations center",
   "release.inspections": "Trace alert events, compare device health and download daily or weekly inspections from the operations overview.",
   "release.v020": "v0.2.0 · Large rooms",

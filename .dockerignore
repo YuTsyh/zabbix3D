@@ -22,6 +22,7 @@
 **/.env*
 **/*.db*
 **/*.inspections-*.json*
+**/*.replay-*.json*
 **/generated
 **/*.log
 **/.git

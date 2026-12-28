@@ -93,7 +93,15 @@ try {
   execFileSync(process.execPath, ['--import', 'tsx', 'scripts/setup.ts'], { cwd: backend, env, timeout: 60_000 });
   api = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', `
     import { buildApp } from './src/app.ts';
+    import { prisma, resolveSqliteDatabaseUrl } from './src/prisma.ts';
+    import { saveReplay } from './src/services/replay.ts';
     const app = await buildApp();
+    const devices = await prisma.device.findMany({ select: { id:true, roomId:true, rack:{ select:{roomId:true} } } });
+    const path = resolveSqliteDatabaseUrl().slice(5) + '.replay-offline.json';
+    for (const [age,code] of [[600000,'O'],[300000,'C']]) {
+      await saveReplay(path, { deviceIds: devices.map(d => d.id), roomIds: devices.map(d => d.rack?.roomId ?? d.roomId),
+        at: Date.now() - age, states: code.repeat(devices.length) });
+    }
     const address = await app.listen({ host: '127.0.0.1', port: 0 });
     process.send(address);
     process.on('disconnect', () => { void app.close(); });
@@ -210,6 +218,55 @@ try {
   await expect(dialog).not.toBeVisible();
   await expect(center).toBeFocused();
   okay('keyboard event review, health scores and weekly inspection text download');
+  const analyze = page.locator('[data-tour=analysis-open]');
+  const panel = page.locator('[data-analysis]');
+  const writes = [];
+  const record = request => {
+    if (request.url().startsWith(baseURL + '/api/') && request.method() !== 'GET') writes.push(request.method());
+  };
+  page.on('request', record);
+  const sceneId = await canvas.elementHandle();
+  await analyze.press('Enter');
+  await expect(panel.locator('[data-analysis-back]')).toBeFocused();
+  await panel.locator('[data-metric=disk]').click();
+  await expect(panel.locator('[data-reading]').first()).toContainText('%');
+  await capture(page,'16-heat','選擇磁碟熱力圖。','3D 顏色對應用量百分比，缺值另列。',false,true);
+  await panel.locator('[data-mode=fault]').click();
+  const targetSelect = panel.locator('[data-target]');
+  const switchId = await targetSelect.locator('option').filter({hasText:'Demo Switch-B'}).getAttribute('value');
+  await targetSelect.selectOption(switchId);
+  await expect(panel.locator('[data-reading]').first()).toContainText('模擬停機');
+  await expect(panel.locator('[data-reading]').nth(1)).toBeVisible();
+  await capture(page,'17-fault','模擬 Demo Switch-B 停機。','模擬目標、推算影響與線路限制清楚可見。');
+  await panel.locator('[data-fault=cable]').click();
+  await targetSelect.selectOption({index:1});
+  await expect(panel.locator('[data-reading]').first()).toBeVisible();
+  await expect(page.locator('[data-tour=viewport]')).toContainText('↔');
+  await capture(page,'20-cable','選擇模擬中斷的纜線。','3D 標示靜態路徑和連線端點。');
+  await panel.locator('[data-mode=replay]').press('Enter');
+  const slider = panel.getByRole('slider');
+  await expect(slider).toHaveAttribute('max','2');
+  const pixels = async () => {
+    const bounds = await canvas.boundingBox();
+    const clip = {x:bounds.x+bounds.width*.2,y:bounds.y+bounds.height*.25,width:bounds.width*.6,height:bounds.height*.55};
+    return createHash('sha256').update(await page.screenshot({clip})).digest('hex');
+  };
+  const green = await pixels();
+  await slider.press('ArrowRight');
+  await expect(panel.locator('[data-changed=true]').first()).toContainText('正常 → 嚴重');
+  await expect.poll(pixels).not.toBe(green);
+  await capture(page,'18-replay','用方向鍵前進一筆合成取樣。','示範機房的取樣狀態從正常變成嚴重。');
+  await panel.locator('[data-play]').click();
+  await expect(slider).toHaveValue('2');
+  await expect(panel.locator('[data-play]')).toHaveAttribute('aria-pressed','false');
+  for (const mode of ['heat','replay','fault','replay','heat']) await panel.locator('[data-mode='+mode+']').press('Enter');
+  await expect(panel.locator('[data-reading]').first()).toContainText('%');
+  await page.keyboard.press('Escape');
+  await expect(analyze).toBeFocused();
+  assert(await sceneId.evaluate(c => c === document.querySelector('canvas[data-room-scene]')));
+  page.off('request',record);
+  assert.deepEqual(writes,[], 'Analysis must never issue mutations');
+  okay('heatmap, switch and cable simulation, real archive playback, keyboard and rapid switching reuse one WebGL scene without writes');
   const storage = page.getByRole('button', { name: /Demo Storage-B.*Disk space low/ });
   await expect(storage).toContainText('U5–8');
   await storage.click();
@@ -598,6 +655,20 @@ try {
   await expect(mobileCenter).not.toBeVisible();
   await expect(dashboard).toHaveAttribute('data-sheet', 'full');
   okay('390px touch events, health and inspection report preserve the open sheet');
+  await mobile.emulateMedia({reducedMotion:'reduce'});
+  await mobile.locator('[data-tour=analysis-open]').tap();
+  const phoneAnalysis = mobile.locator('[data-analysis]');
+  await expect(phoneAnalysis.locator('[data-reading]').first()).toBeVisible();
+  await phoneAnalysis.locator('[data-mode=fault]').tap();
+  await phoneAnalysis.locator('[data-mode=replay]').tap();
+  await expect(phoneAnalysis.getByRole('slider')).toBeEnabled();
+  await assertViewport(mobile,390,'replay');
+  await capture(mobile,'19-mobile-replay','觸控切換至歷史回放。','減少動態效果下，控制列與 3D 畫面可同時操作。');
+  await phoneAnalysis.locator('[data-analysis-back]').tap();
+  await expect(dashboard).toHaveAttribute('data-sheet','half');
+  await mobile.getByRole('button', { name: '展開詳細資訊' }).tap();
+  await mobile.emulateMedia({reducedMotion:'no-preference'});
+  okay('390px reduced-motion analysis and return to live');
   await mobile.getByRole('button', { name: '全部收起' }).tap();
   await expect(smallCanvas).toBeVisible();
   await mobile.getByRole('button', { name: '恢復面板' }).tap();

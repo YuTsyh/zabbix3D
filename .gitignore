@@ -11,6 +11,7 @@ coverage/
 *.db*
 *.sqlite*
 *.inspections-*.json*
+*.replay-*.json*
 *.pem
 *.pfx
 *.key

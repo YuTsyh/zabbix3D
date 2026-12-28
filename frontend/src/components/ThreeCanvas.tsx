@@ -1,5 +1,6 @@
 import { useCableRoutes } from './scene/useCableRoutes';
 import { NameplateLayout } from './scene/NameplateLayout';
+import { AnalysisLayer, AnalysisMode } from './scene/AnalysisLayer';
 import { SnackLayer } from './scene/KuaiBag';
 import { visibleSnacks } from './scene/snackMotion';
 import { SnackEditor, type SnackScene } from './scene/SnackEditor';
@@ -104,6 +105,7 @@ function ThreeCanvas({
   selectedRackId,
   onSelectRack,
   devicesStatus,
+  analysisColors,
   showLabel,
   onHoverDevice,
   deviceConnections = [],
@@ -280,8 +282,9 @@ function ThreeCanvas({
     }
     return ids;
   }, [selectedId, deviceConnections, extraRelatedDeviceIds]);
-  const focus = allowManipulate || pairingActive ? null : related;
-  const showDeviceLabel = (id: string) => !!showLabel && (!related || related.has(id));
+  const colors = allowManipulate || pairingActive ? undefined : analysisColors;
+  const focus = allowManipulate || pairingActive || colors ? null : related;
+  const showDeviceLabel = (id: string) => !!showLabel && (!!colors || !related || related.has(id));
   const deviceOpacity = (id: string) => !focus || focus.has(id) ? 1 : .1;
   const rackOpacity = (rack: RackData) => !focus || rack.devices.some(d => focus.has(d.id)) ? 1 : .2;
 
@@ -378,6 +381,8 @@ function ThreeCanvas({
           sceneKey={room.id}
         />
 
+        {colors && <AnalysisLayer room={geometryRoom} colors={colors} />}
+        <AnalysisMode.Provider value={!!colors}>
         <NameplateLayout room={geometryRoom} moving={!orbitEnabled}>
         <PortBatch ports={occupancy} moving={!orbitEnabled}>
           {room.racks.map((rack) => (
@@ -425,9 +430,10 @@ function ThreeCanvas({
 
         </PortBatch>
         </NameplateLayout>
+        </AnalysisMode.Provider>
 
         {/* Preview all ports on the selected device — kind colors, live links green */}
-        {showPorts && !focusedRun && selectedDevice && (() => {
+        {showPorts && !colors && !focusedRun && selectedDevice && (() => {
           const model = selectedDevice.assetModel;
           if (!model || hasDuplexFace(model)) return null;
           const connected = occupancy.get(selectedDevice.id);
@@ -452,7 +458,7 @@ function ThreeCanvas({
           const color = cableDisplayColor(run.power, run.lane, light);
           return <group key={run.id}>
             <CableLine points={run.points} light={light} color={color} isReversed={run.reverse}
-              dimmed={!!focusedRun && !focused} focused={focused} guided={run === guideRun}
+              dimmed={!!focusedRun && !focused} focused={focused} showFlow={!colors} guided={run === guideRun}
               label={run.label + (pinnedCableId === run.id ? ' ★' : '')}
               onHoverChange={hover => {
                 if (hover || hoveredCableIdRef.current === run.id) setCableHover(hover ? run.id : null);

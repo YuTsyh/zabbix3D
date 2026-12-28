@@ -88,3 +88,17 @@ test('a focused cable keeps its wire but switches flow with the live motion pref
   reduce(false);
   expect(queryByText('flow')).toBeInTheDocument();
 });
+
+test('switching to analysis keeps a focused wire visible without suggesting live traffic', () => {
+  preferences();
+  const cable = (showFlow: boolean) => <svg><CableLine points={[new Vector3(), new Vector3(1, 1, 1)]}
+    light={false} color="blue" isReversed={false} dimmed={false} focused guided showFlow={showFlow} label="link"
+    onHoverChange={vi.fn()} onSelect={vi.fn()} /></svg>;
+  const { queryByText, getAllByText, rerender } = render(cable(true));
+  expect(queryByText('flow')).toBeInTheDocument();
+  rerender(cable(false));
+  expect(queryByText('flow')).not.toBeInTheDocument();
+  expect(getAllByText('wire').length).toBeGreaterThan(0);
+  rerender(cable(true));
+  expect(queryByText('flow')).toBeInTheDocument();
+});

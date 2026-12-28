@@ -49,28 +49,34 @@ function deduction(value: number | null) {
   return value >= 95 ? 15 : value >= 90 ? 10 : 5;
 }
 
+export function freshStatus(device: Pick<Device,'zabbixHostId'>, cache: StatusCache, now: number, intervalSec: number, configured: boolean) {
+  const maxAge = Math.max(90, 3 * intervalSec) * 1000;
+  const ids = splitHostIds(device.zabbixHostId);
+  const fresh: StatusCache = new Map();
+  let stale = false;
+  for (const id of ids) {
+    const entry = cache.get(id);
+    if (!entry) continue;
+    if (!id.startsWith('demo:')) {
+      if (!configured) continue;
+      const age = now - entry.updatedAt.getTime();
+      if (!Number.isFinite(age) || Math.abs(age) > maxAge) {
+        stale = true;
+        continue;
+      }
+    }
+    fresh.set(id, entry);
+  }
+  const { status, metrics } = enrichDeviceWithStatus(device, fresh);
+  return { ids, stale, status, metrics };
+}
+
 export function healthRows(devices: Device[], cache: StatusCache, now: number, intervalSec: number, configured: boolean): HealthRow[] {
   const today = Math.floor((now + 8 * 3600_000) / day);
-  const maxAge = Math.max(90, 3 * intervalSec) * 1000;
   return devices.map(device => {
-    const ids = splitHostIds(device.zabbixHostId);
-    const fresh: StatusCache = new Map();
-    let stale = false;
-    for (const id of ids) {
-      const entry = cache.get(id);
-      if (!entry) continue;
-      if (!id.startsWith('demo:')) {
-        if (!configured) continue;
-        const age = now - entry.updatedAt.getTime();
-        if (!Number.isFinite(age) || Math.abs(age) > maxAge) {
-          stale = true;
-          continue;
-        }
-      }
-      fresh.set(id, entry);
-    }
-
-    const { metrics } = enrichDeviceWithStatus(device, fresh);
+    const reading = freshStatus(device,cache,now,intervalSec,configured);
+    const { ids, metrics } = reading;
+    let stale = reading.stale;
     const hosts: { status: HealthRow['status']; metrics: Reading }[] = metrics.linkedHosts;
     const peaks: Record<Field, number | null> = { cpu: null, memory: null, disk: null };
     let missing = false;
@@ -121,6 +127,10 @@ export function healthRows(devices: Device[], cache: StatusCache, now: number, i
 
 export async function healthSnapshot(now: number, intervalSec: number, configured: boolean, scope?:string): Promise<HealthRow[]> {
   const devices = await prisma.device.findMany({ select: { id: true, zabbixHostId: true, contractEndDate: true } });
+  return healthRows(devices, await scopedStatusCache(devices,scope), now, intervalSec, configured);
+}
+
+export async function scopedStatusCache(devices: Pick<Device,'zabbixHostId'>[], scope?: string) {
   const cache = await linkedStatusCache(devices);
   if (scope) for (const [id,entry] of cache) {
     if (id.startsWith('demo:')) continue;
@@ -129,5 +139,5 @@ export async function healthSnapshot(now: number, intervalSec: number, configure
       if (origin && origin !== scope) cache.delete(id);
     } catch { cache.delete(id); }
   }
-  return healthRows(devices, cache, now, intervalSec, configured);
+  return cache;
 }
