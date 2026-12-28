@@ -11,6 +11,8 @@ import statusRoutes from './routes/status.js';
 import importExportRoutes from './routes/importExport.js';
 import guideRoutes from './routes/guide.js';
 import assistantRoutes from './routes/assistant.js';
+import events from './routes/events.js';
+import inspections from './routes/inspections.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}) {
   const secret = (key: string) => {
@@ -79,6 +81,8 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
 
   // Register Zabbix background sync plugin
   await app.register(zabbixSyncPlugin);
+  await app.register(events);
+  await app.register(inspections);
 
   // Register status routes
   await app.register(statusRoutes);

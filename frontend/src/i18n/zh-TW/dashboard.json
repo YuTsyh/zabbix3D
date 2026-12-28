@@ -1,4 +1,5 @@
 {
+  "operationsPanel.center": "告警事件 · 健康評分 · 巡檢報告",
   "dashboardToolbar.askAI": "AI 問答",
   "dashboardToolbar.compactSearch": "搜尋設備、告警…",
   "clock.ahead": "應用伺服器比本機快約 {{minutes}} 分鐘",

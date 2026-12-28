@@ -231,7 +231,8 @@ test('auth routes', async (t) => {
     const headers = { cookie: 'token=' + app.jwt.sign(user) };
     const routes = ['/api/auth/me','/api/admin/system-logs','/api/admin/accounts','/api/rooms',
       '/api/racks','/api/asset-models','/api/devices','/api/device-connections','/api/export/json',
-      '/api/guide/overrides','/api/status/overview','/api/sync/zabbix/status'];
+      '/api/guide/overrides','/api/status/overview','/api/sync/zabbix/status',
+      '/api/operations/events','/api/operations/inspections'];
     const {id, ...original} = user;
     for (const change of [{role:'VIEWER'}, {username:'renamed'}, {sessionVersion:user.sessionVersion+1}, {disabled:true}]) {
       await prisma.user.update({where:{id}, data:{...original, disabled:false, ...change}});

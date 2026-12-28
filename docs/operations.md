@@ -80,6 +80,20 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## Operations center
+
+Upgrade both the API and frontend together for v0.3.0. No database migration is required. Signed-in viewers and administrators can open **Alerts · Health · Reports** from the operations overview. Select a device name to locate it in 3D. The panel refreshes every 30 seconds while visible.
+
+**Events.** The read-only feed combines cached problems with up to 200 recent Zabbix events for linked hosts. It prioritizes open events and counts occurrences of the same trigger within the displayed list. A shared event has one entry with multiple device links. Read access to `event.get` enables history. The cached view cannot confirm recovery. A recovery without a readable timestamp has no duration. This feed does not acknowledge alerts or change Zabbix.
+
+**Health.** Scores start at 100. The highest active severity of 2, 3, 4 or 5 deducts 15, 25, 40 or 50 points. Each additional distinct alert deducts 5 more, with a 55-point limit for all alerts. A warning or critical host status sets a minimum severity of 2 or 4. Acknowledgment, suppression and maintenance do not clear the underlying alarm. CPU, memory and disk each use the highest available percentage across the primary host and VMs. Each metric deducts 5 points at 80%, 10 at 90% or 15 at 95%. These are triage rules. They do not predict failure.
+
+Missing bindings, incomplete readings and stale data have no score. A live cache is stale beyond three sync intervals or 90 seconds, whichever is longer. For fixed item schedules, samples older than both three intervals and 15 minutes are stale. Flexible schedules rely on sync freshness. Average scores exclude unscored devices.
+
+**Inspections.** The running API records the first hourly observation after startup and once per hour thereafter, even with no browser open. A connected instance waits one minute on startup. Days start at midnight in Asia/Taipei. Weeks start on Monday. Reports show actual coverage, the latest device and contract counts, up to five priority assets, and peaks observed during the period. Brief incidents between samples may be absent. A preview shows the current observation before archival. Downloads use current asset labels. Treat exported text as private.
+
+The API stores hourly summaries and a short list of device IDs in a private `*.inspections-*.json` file beside the database. Each database and monitoring endpoint has its own archive. The current archive keeps 35 calendar days as new samples arrive. Retired endpoint archives remain with the operator. Keep the directory private and writable by the API account. Back up the separate archive if you need its history. The inventory export and SQLite snapshot exclude it. A write failure leaves the API available and triggers a retry after five minutes. Use one writer per database.
+
 ## Incremental frontend release
 
 Use this procedure for a frontend-only release on a native Linux host with Python 3.9+, a local filesystem and a web server that serves new static files immediately. It assumes the frontend proxies `/health` and `/api/auth/me` to the running API. The script writes only a private rollback copy under `.run`, new hashed assets and `frontend/dist/index.html`. It never restarts services, changes configuration or migrates data.

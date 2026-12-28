@@ -1,4 +1,10 @@
 .panel, .navigation { min-width: 0; font-size: .82rem; }
+.center {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; margin-top: 10px;
+  background: var(--surface-selected); border: 1px solid var(--accent-border); border-radius: 7px;
+  color: var(--accent); cursor: pointer; padding: 5px 11px; font: 600 .8rem var(--font-sans);
+}
+.center span { margin-inline-start: auto; font: 1.3rem/1 var(--font-sans); }
 .heading, .scope, .hint, .rowHeading, .actions, .context {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }

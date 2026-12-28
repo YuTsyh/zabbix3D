@@ -81,6 +81,11 @@ export class ZabbixClient {
           continue;
         }
         if (method === 'event.get') {
+          if (params.value === 0) {
+            if (!params.eventids.includes(row?.eventid) || !/^\d+$/.test(row.clock))
+              throw Error('Invalid recovery event');
+            continue;
+          }
           if (!/^\d+$/.test(row?.eventid) || !/^[0-5]$/.test(row.severity) || !/^\d+$/.test(row.clock)
             || typeof row.name !== 'string' || !Array.isArray(row.hosts) || !/^\d+$/.test(row.r_eventid)
             || !row.hosts.some((host: any) => typeof host?.hostid==='string' && params.hostids.includes(host.hostid)))
@@ -177,9 +182,20 @@ export class ZabbixClient {
     if (!hostids.length || hostids.some(id=>!/^\d+$/.test(id))) return [];
     return this.request('event.get', {
       source:0, object:0, value:1, hostids, selectHosts:['hostid'],
-      output:['eventid','clock','name','severity','r_eventid'],
+      output:['eventid','objectid','clock','name','severity','r_eventid','acknowledged','suppressed'],
       sortfield:['clock','eventid'], sortorder:'DESC', limit,
     });
+  }
+
+  async recoveryClocks(hostids: string[], eventids: string[]) {
+    const times = new Map<string, number>();
+    if (!hostids.length || !eventids.length || [...hostids, ...eventids].some(id => !/^[1-9]\d*$/.test(id))) return times;
+    const rows = await this.request('event.get', {
+      source: 0, object: 0, value: 0, hostids, eventids,
+      output: ['eventid', 'clock'], limit: eventids.length,
+    });
+    for (const row of rows) times.set(row.eventid, Number(row.clock));
+    return times;
   }
 
   async fetchProblems(params: any = {}) {

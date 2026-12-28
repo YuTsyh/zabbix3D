@@ -3,12 +3,14 @@ import { dashboardText } from '../../i18n/dashboard';
 import { copyAction, quickMenu } from '../../lib/quickMenu';
 import { usePanelDialog } from '../usePanelDialog';
 import { InspectionOrder } from '../OrderDialog';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import {
   contractLabel, gapLabel, handoverText, locationLabel, taipeiTime,
   type Health, type OperationRow, type Operations, type QueueFilter,
 } from '../../lib/operations';
 import styles from './OperationsPanel.module.css';
+
+const OperationsCenter = lazy(() => import('./OperationsCenter'));
 
 type Props = {
   lang: string;
@@ -63,6 +65,13 @@ function Handover({ text, lang, close }: { text: string; lang: string; close: ()
 
 export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder }: Props) {
   const [editing, setEditing] = useState(false);
+  const [center, setCenter] = useState(false);
+  const centerTrigger = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (center) return;
+    centerTrigger.current?.focus({preventScroll:true});
+    centerTrigger.current = null;
+  }, [center]);
   const [report, setReport] = useState('');
   const { lists } = data;
   const rows = lists[filter];
@@ -90,6 +99,18 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {dashboardText(lang, 'operationsPanel.handover')}
       </button>}
     </div>
+    {!demo && <button type="button" className={styles.center} data-tour="ops-center"
+      aria-haspopup="dialog" onClick={event => { centerTrigger.current = event.currentTarget; setCenter(true); }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M2 12h5l3-8 4 16 3-8h5" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      {dashboardText(lang,'operationsPanel.center')}
+      <span aria-hidden="true">›</span>
+    </button>}
+    {center && !demo && <Suspense fallback={<span role="status">{dashboardText(lang,'operationsPanel.center')}…</span>}>
+      <OperationsCenter lang={lang} data={data} close={() => setCenter(false)}
+        locate={row => { setCenter(false); onOpen(row); }} />
+    </Suspense>}
     <div className={styles.scope}>
       <span>{dashboardText(lang, 'operationsPanel.allRooms')}</span>
       <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>

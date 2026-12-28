@@ -1,4 +1,5 @@
 {
+  "operationsPanel.center": "Alerts · Health · Reports",
   "dashboardToolbar.askAI": "Ask AI",
   "dashboardToolbar.compactSearch": "Search devices…",
   "clock.ahead": "App server is ~{{minutes}} min ahead of this device",

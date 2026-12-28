@@ -1,4 +1,6 @@
 {
+  "release.v030": "v0.3.0 · Operations center",
+  "release.inspections": "Trace alert events, compare device health and download daily or weekly inspections from the operations overview.",
   "release.v020": "v0.2.0 · Large rooms",
   "release.sharedGeometry": "Devices share 3D geometry to reduce graphics resource use in large rooms.",
   "release.beta": "v0.1.0 beta launch",

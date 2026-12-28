@@ -1,4 +1,6 @@
 {
+  "release.v030": "v0.3.0 · 維運中心",
+  "release.inspections": "在維運總覽追查告警事件、查看設備健康評分，並下載自動巡檢日報或週報。",
   "release.v020": "v0.2.0 · 大型機房效能",
   "release.sharedGeometry": "多台設備共用 3D 幾何資源，減少大型機房的繪圖資源用量。",
   "release.beta": "v0.1.0 測試版上線",
