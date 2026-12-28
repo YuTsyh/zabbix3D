@@ -110,6 +110,16 @@ async function checkDaily(page, touch = false) {
   const tab = key => daily.locator('[data-filter="' + key + '"]');
   await expect(queue).toHaveCount(1);
   await expect(tab('priority')).toHaveAttribute('aria-pressed','true');
+  if (touch) {
+    await daily.scrollIntoViewIfNeeded();
+    const language = page.locator('[data-tour="header-lang"]');
+    await expect(language).toBeVisible();
+    const switchBox = await language.boundingBox();
+    const toolbar = await page.locator('[data-tour="toolbar"]').boundingBox();
+    assert(switchBox.y + switchBox.height <= toolbar.y + toolbar.height, 'Language switch must clear the device queue');
+    await language.tap({ trial: true });
+    await page.getByRole('button', {name:'全部收起'}).tap({ trial: true });
+  }
   for (const key of ['priority','contracts','issues','all','attention']) {
     await activate(tab(key));
     await expect(daily.locator('[aria-pressed=true]')).toHaveCount(1);
