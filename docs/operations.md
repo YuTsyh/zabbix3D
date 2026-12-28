@@ -170,7 +170,7 @@ Keep both build directories and the rollback copy. After an interruption rerun `
 
 ## Backup and restore
 
-See [SQLite snapshots and recovery drills](recovery.md) for scheduled backup instructions and a restore test in a new directory.
+Use [server snapshots and offline recovery drills](recovery.md) to include SQLite, site-specific inspection and replay archives and optional GLB models. Keep keys in separate protected storage. Version 0.9.0 adds no scheduled jobs, migrations or retention policy.
 
 Export the destination before importing. Use the administrator export to get a v3.0 snapshot. The file contains operational data and must stay private.
 

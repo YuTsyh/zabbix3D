@@ -4,6 +4,7 @@ coverage/
 .cache/
 .vite/
 .run/
+__pycache__/
 .env
 .env.*
 !.env.example
