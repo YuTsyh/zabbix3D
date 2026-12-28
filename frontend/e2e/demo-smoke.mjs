@@ -99,11 +99,90 @@ const okay = (name) => console.log('PASS ' + name);
 const timeout = 15_000;
 const expect = playwrightExpect.configure({ timeout });
 
+async function checkDaily(page, touch = false) {
+  const daily = page.locator('[data-daily]');
+  const device = daily.locator('[data-daily-row]').filter({ hasText:'Demo Storage-B' });
+  const activate = control => touch ? control.tap() : control.press('Enter');
+  await expect(daily.locator('[data-source="demo"]')).toBeVisible();
+  await expect(device).toBeVisible();
+  const id = await device.getAttribute('data-daily-row');
+  const report = page.waitForResponse(r => r.url().includes('/api/operations/capacity?'));
+  await activate(device.locator('[data-daily-pin]'));
+  const response = await report;
+  assert.equal(response.status(), 200);
+  assert.deepEqual(JSON.parse(new URL(response.url()).searchParams.get('ids')), [id]);
+  await activate(daily.locator('[data-daily-filter=capacity]'));
+  await expect(device).toBeVisible();
+  await expect(device).toContainText('95%');
+  if (!touch) {
+    await activate(device.locator('[data-daily-diagnose]'));
+    const dialog = page.locator('dialog[data-tour=ops-dialog]');
+    await expect(dialog.locator('[data-forecast=disk]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(device.locator('[data-daily-diagnose]')).toBeFocused();
+    await page.reload();
+    await expect(daily.locator('[data-daily-filter=pins]')).toContainText('1');
+  }
+  await activate(daily.locator('[data-daily-filter=pins]'));
+  await expect(device.locator('[data-daily-pin]')).toHaveAttribute('aria-pressed','true');
+  await activate(device.locator('[data-daily-locate]'));
+  await expect(page.getByRole('heading', { name:'Demo Storage-B', exact:true })).toBeVisible();
+  await expect(page.locator('[data-pin-device]')).toHaveAttribute('aria-pressed','true');
+  await activate(page.locator('[data-tour=ops-back]'));
+  await activate(daily.locator('[data-daily-filter=pins]'));
+  await activate(daily.locator('[data-daily-clear]'));
+  await expect(daily.locator('[data-daily-filter=pins]')).toContainText('0');
+  await activate(daily.locator('[data-daily-filter=attention]'));
+  okay((touch ? 'touch' : 'keyboard') + ' daily overview, scoped pins, primary capacity, locate and clear');
+}
+
+async function checkRoomRestore(page) {
+  const inventory = '**/api/rooms?view=dashboard*';
+  const room = page.locator('[data-tour=toolbar-room] select').first();
+  const saved = await room.inputValue();
+  const alternate = 'alternate-room';
+  let preferred = saved;
+  await page.route(inventory, async route => {
+    const response = await route.fetch({ headers:{...route.request().headers(), 'if-none-match':''} });
+    const json = await response.json();
+    if (json.rooms) {
+      json.rooms.unshift({ ...json.rooms[0], id:alternate, name:'Alternate', racks:[], devices:[] });
+      const scope = response.headers()['x-twin-workspace'];
+      await page.evaluate(([scope, id]) => {
+        const prefix = 'twin.workspace.v1.' + scope;
+        localStorage.setItem(prefix + '.lastRoom', id);
+        localStorage.setItem(prefix + '.room.' + JSON.stringify(id) + '.last', '3,4,5,1,2,3');
+      }, [scope, preferred]);
+    }
+    await route.fulfill({ response, json });
+  });
+  await page.goto('/?restore=last');
+  await expect(room.locator('option').first()).toHaveAttribute('value', alternate);
+  await expect(room).toHaveValue(saved);
+  preferred = alternate;
+  await page.goto('/?restore=link#room=' + encodeURIComponent(saved));
+  await expect(room).toHaveValue(saved);
+  await page.unroute(inventory);
+  okay('restore a non-default room and prefer an explicit link on reload');
+}
+
 async function checkTabReturn(page) {
   await page.clock.install();
   let hold;
+  let holdRooms;
   let age = 0;
   let reads = 0;
+  const inventory = '**/api/rooms?view=dashboard*';
+  await page.route(inventory, async route => {
+    if (holdRooms) await holdRooms;
+    const response = await route.fetch({ headers:{...route.request().headers(), 'if-none-match':''} });
+    const json = await response.json();
+    const now = await page.evaluate(() => Date.now());
+    for (const row of json.telemetry) {
+      for (const host of row.metrics.linkedHosts) host.cachedAt = now;
+    }
+    await route.fulfill({ response, headers:{ ...response.headers(), date:new Date(now).toUTCString() }, json });
+  });
   await page.route('**/api/sync/zabbix/status', async route => {
     reads++;
     if (hold) await hold;
@@ -119,6 +198,8 @@ async function checkTabReturn(page) {
     document.dispatchEvent(new Event('visibilitychange'));
   },value);
   await expect(snapshot).toContainText('Zabbix sync');
+  const alerts = page.locator('[data-daily-filter=attention] strong');
+  await expect(alerts).toHaveText('2');
   const before = reads;
   const timestamp = await snapshot.getByText(/^Zabbix sync/).textContent();
   await visible(false);
@@ -127,10 +208,13 @@ async function checkTabReturn(page) {
   let resume;
   hold = new Promise(resolve => { resume=resolve; });
   try {
+    const roomsFirst = page.waitForResponse(inventory);
     await visible(true);
+    await roomsFirst;
     await expect.poll(() => reads).toBe(before+1);
     assert.equal(await warning.count(),0,'A pending foreground check must not turn a fresh snapshot stale');
     await expect(snapshot).toContainText('Zabbix sync');
+    await expect(alerts).toHaveText('2');
   } finally {
     const response = page.waitForResponse('**/api/sync/zabbix/status');
     resume();
@@ -139,6 +223,22 @@ async function checkTabReturn(page) {
   }
   await expect(snapshot).not.toContainText(timestamp);
   await expect(snapshot).toContainText('Zabbix sync');
+  const updated = await snapshot.getByText(/^Zabbix sync/).textContent();
+  await visible(false);
+  await page.clock.fastForward(120000);
+  holdRooms = new Promise(resolve => { resume=resolve; });
+  const pending = page.waitForResponse(inventory);
+  try {
+    await visible(true);
+    await expect(snapshot).not.toContainText(updated);
+    await expect(alerts).toHaveText('2');
+  } finally {
+    resume();
+    holdRooms = undefined;
+    await pending;
+  }
+  await expect(alerts).toHaveText('2');
+  okay('daily alerts stay visible whether inventory or sync status arrives first');
   age = 120000;
   await page.clock.fastForward(30000);
   await expect(warning).toBeVisible();
@@ -233,6 +333,7 @@ try {
   }
   const { context, page, canvas } = await start(1440, 950);
   okay('desktop login, first-run tour, Demo Lab and WebGL canvas');
+  await checkDaily(page);
   await capture(page, '01-desktop-overview', '登入隔離 Demo Lab，略過首次教學。', '實際 WebGL canvas 顯示，維運總覽與三座示範機櫃出現。');
   const heading = name => page.getByRole('heading', { name, exact: true });
   async function selectBySearch(target, name) {
@@ -715,6 +816,7 @@ try {
   await expect(heading('Demo Storage-B')).toBeVisible();
   await expect(canvas).toBeVisible();
   okay('admin log, keyboard theme and admin toggles, reduced-motion 3D selection');
+  await checkRoomRestore(page);
   await checkTabReturn(page);
   await context.close();
 
@@ -750,6 +852,7 @@ try {
   await touchAt('touchEnd');
   await expect(dashboard).toHaveAttribute('data-sheet','half');
   await expect(mobile.locator('[data-tour=operations]')).toBeVisible();
+  await checkDaily(mobile, true);
   await mobile.getByRole('button', { name: '展開詳細資訊' }).tap();
   await expect(dashboard).toHaveAttribute('data-sheet', 'full');
   await mobile.locator('[data-tour=ops-center]').tap();

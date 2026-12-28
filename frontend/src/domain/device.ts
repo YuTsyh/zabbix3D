@@ -97,6 +97,7 @@ export interface DeviceData {
     peakDisk?: number | null;
     linkedHosts?: Array<{
       hostId: string;
+      cachedAt?: number;
       hostName?: string;
       originalHostName?: string;
       status: 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN';

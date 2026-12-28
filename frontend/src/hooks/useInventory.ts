@@ -16,6 +16,8 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
   const [devicesStatus, setDevicesStatus] = useState<Record<string, 'OK' | 'WARNING' | 'CRITICAL' | 'UNKNOWN'>>({});
   const [loading, setLoading] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
+  const [workspace, setWorkspace] = useState<string>();
+  const [checkedAt, setCheckedAt] = useState(Date.now);
   const [failed, setFailed] = useState(false);
   const loadError = failed ? dashboardText(language, 'dashboardView.couldNotRefreshRoomsCheckYourConnection') : null;
   // Geometry is independent of the telemetry overlay. Preserve references
@@ -32,6 +34,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
     setLayoutRooms(undefined);
     layoutCache.current = undefined;
     roomsVersion.current = null;
+    setWorkspace(undefined);
     setRooms([IN_MEMORY_FALLBACK_ROOM]);
     setDevicesStatus(FALLBACK_STATUS_MAP);
     setIsFallback(true);
@@ -67,7 +70,13 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       }, controller);
       if (sequence !== loadSequence.current) return 'superseded';
       if (roomsRes.status === 401) { expireSession(); return 'superseded'; }
+      const scope = roomsRes.headers.get('X-Twin-Workspace');
+      const nextWorkspace = scope && /^[a-f0-9]{64}$/.test(scope) ? scope : undefined;
+      const serverDate = Date.parse(roomsRes.headers.get('date') ?? '');
+      const receivedAt = Number.isFinite(serverDate) ? serverDate : Date.now();
       if (roomsRes.status === 304) {
+        setWorkspace(nextWorkspace);
+        setCheckedAt(receivedAt);
         setFailed(false);
         return 'ok';
       }
@@ -88,6 +97,8 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
       layoutCache.current = nextLayout;
       setLayoutRooms(nextLayout?.rooms);
       roomsVersion.current = roomsRes.headers.get('etag');
+      setWorkspace(nextWorkspace);
+      setCheckedAt(receivedAt);
       setRooms(assembledRooms);
       setDevicesStatus(statusMap);
       setIsFallback(false);
@@ -162,6 +173,7 @@ export function useInventory(selectedDeviceIdRef: RefObject<string | null>) {
   }, [isFallback, fetchDashboardData]);
 
 
-  return { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError,
+  return { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError, workspace, checkedAt,
+    forgetWorkspace: () => setWorkspace(undefined),
     isFallback, readRooms, fetchDashboardData, reconnect, showDemo };
 }

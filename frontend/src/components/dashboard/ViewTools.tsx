@@ -1,4 +1,7 @@
 import { dashboardText } from '../../i18n/dashboard';
+import { workspaceText } from '../../i18n/workspace';
+import { clearRoomViews, roomKey } from '../../hooks/useWorkspace';
+import { readPreference } from '../../lib/preferences';
 import {createPortal} from 'react-dom';
 import {timeZone} from '../../lib/displayTime';
 import {useEffect,useRef,useState} from 'react';
@@ -10,21 +13,20 @@ import {parseView,serialize,preset} from './viewLinks';
 import {DeviceHistory} from './RackInsights';
 import css from './ViewTools.module.css';
 
-type Props={fit?:()=>void;preview?:boolean; sites?:{name:string;url:string}[];admin:boolean; rackId?:string; onRack?:(id:string)=>void;room:RoomData; row?:OperationRow; username:string; web?:string; lang: string;
+type Props={fit?:()=>void;preview?:boolean; sites?:{name:string;url:string}[];admin:boolean; rackId?:string; onRack?:(id:string)=>void;room:RoomData; row?:OperationRow; workspace?:string; web?:string; lang: string;
   camera:{current:View|null}; go:(view:View)=>void;};
 type Favorite={name:string;view:string};
 function read(key:string):Favorite[]{
   try{
     const items=JSON.parse(localStorage.getItem(key)??'[]');
-    return Array.isArray(items)?items.filter(v=>typeof v?.name==='string' && typeof v.view==='string' && parseView(v.view)).slice(0,8):[];
+    return Array.isArray(items)?items.filter(v=>typeof v?.name==='string' && v.name.trim() && v.name.length<=36 && typeof v.view==='string' && parseView(v.view)).slice(0,8):[];
   }catch{return []}
 }
-export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,username,web,lang,camera,go}:Props) {
-  const key='twin.views.v1.'+JSON.stringify([username,room.id]);
-  const [items,setItems]=useState(()=>read(key));
-  const [home,setHome]=useState(()=>{
-    try{return parseView(localStorage.getItem(key+'.home'))}catch{return undefined}
-  });
+export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,workspace,web,lang,camera,go}:Props) {
+  const key=roomKey(workspace,room.id);
+  const [items,setItems]=useState(()=>key ? read(key) : []);
+  const [home,setHome]=useState(()=>key ? parseView(readPreference(key+'.home')) : undefined);
+  const [previous,setPrevious]=useState(()=>key ? parseView(readPreference(key+'.last')) : undefined);
   const trigger=useRef<HTMLButtonElement>(null);
   const hold=useRef<number | undefined>(undefined);
   const cancelHold=()=>window.clearTimeout(hold.current);
@@ -41,16 +43,22 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
   const rack = room.racks.find(r => r.id === rackId) ?? row?.rack ?? room.racks[0];
   const title=dashboardText(lang, 'viewTools.views');
   const hosts=splitHostIds(row?.device.zabbixHostId).filter(id=>/^\d+$/.test(id));
-  useEffect(()=>{
-    function remember(){
-      if(camera.current)try{localStorage.setItem(key+'.last',serialize(camera.current))}catch{/* optional */}
-    }
-    window.addEventListener('pagehide',remember);
-    return ()=>window.removeEventListener('pagehide',remember);
-  },[key,camera]);
   function save(next:Favorite[]){
-    try{localStorage.setItem(key,JSON.stringify(next));setItems(next);setMessage('')}
+    if(!key)return;
+    try{
+      if(next.length)localStorage.setItem(key,JSON.stringify(next));
+      else localStorage.removeItem(key);
+      setItems(next);setMessage('');
+    }
     catch{setMessage(dashboardText(lang, 'viewTools.browserStorageUnavailable'))}
+  }
+  function clearViews(){
+    if(!key)return;
+    try{
+      clearRoomViews(workspace,room.id);
+      setItems([]);setPrevious(undefined);setHome(undefined);
+      setMessage(workspaceText(lang,'cleared'));
+    } catch {setMessage(dashboardText(lang,'viewTools.browserStorageUnavailable'))}
   }
   function jump(view?:View){if(view){go(view);dialog.current?.close()}}
   async function share(){
@@ -60,7 +68,6 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
     try{await navigator.clipboard.writeText(url);setMessage(dashboardText(lang, 'viewTools.copiedSignInRequired'))}
     catch{setFallback(url)}
   }
-  const [previous]=useState(()=>{try{return parseView(localStorage.getItem(key+'.last'))}catch{return undefined}});
   function settings(){
     cancelHold();
     const panel=dialog.current, anchor=trigger.current;
@@ -72,6 +79,7 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
     panel.showModal();
   }
   function changeHome(view:View|null) {
+    if(!key)return;
     try {
       if(view) localStorage.setItem(key+'.home',serialize(view));
       else localStorage.removeItem(key+'.home');
@@ -97,14 +105,14 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
       onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close()}}>
       {(open || preview) && <div>
         <header><strong>{title}</strong><small>{row?.name??room.name}</small><button type="button" aria-label={dashboardText(lang, 'orderDialog.close')} onClick={()=>dialog.current?.close()}>×</button></header>
-        <section className={css.home}>
+        {key && <section className={css.home}>
           <button type="button" onClick={()=>{if(camera.current)changeHome(camera.current)}}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/>
             </svg>{dashboardText(lang,'viewTools.setHome')}
           </button>
           {home && <button type="button" onClick={()=>changeHome(null)}>{dashboardText(lang,'viewTools.resetHome')}</button>}
-        </section>
+        </section>}
         {message && <small role="status">{message}</small>}
         <section className={css.angles} data-tour="view-presets">
           {fit && <button type="button" className={css.fit} onClick={()=>{fit();dialog.current?.close();}}>{dashboardText(lang,'viewTools.overview')}</button>}
@@ -121,7 +129,7 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
             Zabbix · {row?.device.metrics?.linkedHosts?.find(h=>h.hostId===id)?.hostName || (i?id:row?.name)} ↗</a>)}
         </section>
         {fallback && <input readOnly aria-label={dashboardText(lang, 'viewTools.copyLinkManually')} onFocus={e=>e.target.select()} value={fallback}/>}
-        <details className={css.insight} open={preview || undefined}>
+        {(key || preview) && <details className={css.insight} open={preview || undefined}>
         <summary>{dashboardText(lang,'viewTools.favorites')} · {items.length}</summary>
         <form data-tour="view-favorite" onSubmit={e=>{
           e.preventDefault();
@@ -137,7 +145,8 @@ export function ViewTools({fit,preview,sites,admin,rackId,onRack,room,row,userna
           <button type="button" onClick={()=>jump(parseView(item.view))}>{item.name}</button>
           <button type="button" aria-label={(dashboardText(lang, 'viewTools.remove'))+item.name} onClick={()=>save(items.filter(i=>i!==item))}>×</button>
         </section>)}
-        </details>
+        {!!(items.length || previous || home) && <button type="button" onClick={clearViews}>{workspaceText(lang,'clearViews')}</button>}
+        </details>}
         {rack && (onRack || preview) && <details data-tour="rack-capacity" className={css.insight} open={preview || undefined}>
           <summary>{dashboardText(lang,'viewTools.inspectRack')} · {room.racks.length}</summary>
           <section>{room.racks.map(r=><button type="button" key={r.id} aria-pressed={r.id===(rackId ?? row?.rack?.id)}

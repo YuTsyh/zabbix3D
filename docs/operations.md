@@ -80,9 +80,17 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## Daily overview
+
+Deploy the v0.7.0 API and frontend together. The release needs no schema migration or additional environment settings. The dashboard inventory response identifies the account and monitoring site with an opaque workspace ID. The browser uses it to separate device pins and room views. Changing sites or accounts selects a different set. A shared device, host or room link takes priority over the last camera view.
+
+The overview separates alerts from missing or expired readings. A host reading expires after three synchronization intervals or 90 seconds, whichever is longer. Unavailable, pending and offline states indicate incomplete coverage. Open a device to check individual hosts and virtual machines.
+
+Capacity checks use the primary host of each pinned device. The browser requests up to three devices at a time and keeps estimates in memory for 15 minutes. The API accepts up to eight batches per minute per account and runs at most two distinct batches at once. Background tabs suspend new requests. The regular server sync continues. A capacity warning means a resource reached 95% or the trend projects that threshold within seven days. A dash means there is no confirmed count. Inspect the device for sample quality and metric details.
+
 ## AI diagnostics
 
-Upgrade the API and frontend together for v0.6.0. No schema change or new model configuration is required. Open **AI diagnostics** from a monitored device or the operations center, or choose **Investigate now** on an active alert. Select the host or VM to forecast. Refresh to repeat the analysis. Device links return to the 3D room.
+Open **AI diagnostics** from a monitored device or the operations center, or choose **Investigate now** on an active alert. Select the host or VM to forecast. Refresh to repeat the analysis. Device links return to the 3D room.
 
 The monitoring endpoint identifies the source of a cached reading. While connected, the server ignores readings from other endpoints and legacy readings without a source. Wait for a successful sync after switching sites. Existing AI chat sessions tied to another site expire. Saved history remains available for reference. Offline mode still supports demo hosts and untagged legacy readings. Host IDs and custom metric mappings need checking when moving to another server.
 

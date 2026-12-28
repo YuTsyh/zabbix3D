@@ -1,4 +1,8 @@
 import { commonText } from '../../i18n/common';
+import { dailyText } from '../../i18n/daily';
+import { pinLimit } from '../../hooks/useWorkspace';
+import DailyOverview, { Star } from './DailyOverview';
+import type { ComponentProps } from 'react';
 import { insightsText } from '../../lib/insights';
 import { analysisText } from '../../lib/sceneAnalysis';
 import { dashboardText } from '../../i18n/dashboard';
@@ -21,6 +25,8 @@ type Props = {
   restoreId?: string | null;
   onFilter: (filter: QueueFilter) => void;
   onOpen: (row: OperationRow) => void;
+  onLocate?: (row: OperationRow) => void;
+  daily?: Omit<ComponentProps<typeof DailyOverview>, 'lang' | 'data' | 'onDiagnose' | 'onOpen'>;
   days: number;
   snapshot: string;
   clock?: { title?: string; warning?: string };
@@ -92,7 +98,35 @@ function CenterButton({lang,data,onOpen,device}:Pick<Props,'lang'|'data'|'onOpen
   </>;
 }
 
-export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
+function PinDevice({ lang, daily, row }: Pick<Props, 'lang' | 'daily'> & { row: OperationRow }) {
+  if (!daily?.workspace || !row.monitored) return null;
+  const pinned = daily.pins.includes(row.id);
+  const full = !pinned && daily.pins.length >= pinLimit;
+  const label = dailyText(lang, full ? 'limit' : pinned ? 'unpin' : 'pin');
+  return <button type="button" className={styles.pin} data-pin-device={row.id} title={label}
+    aria-label={label + ' · ' + row.name} aria-pressed={pinned} disabled={full}
+    onClick={() => daily.togglePin(row.id)}><Star filled={pinned}/></button>;
+}
+
+function DailySection({ daily, lang, data, onOpen }: Required<Pick<Props, 'daily' | 'lang' | 'data' | 'onOpen'>>) {
+  const [target, setTarget] = useState<string>();
+  const trigger = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!target) trigger.current?.focus({ preventScroll: true });
+  }, [target]);
+  return <>
+    <DailyOverview {...daily} lang={lang} data={data} onOpen={onOpen} onDiagnose={id => {
+      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setTarget(id);
+    }}/>
+    {target && <Suspense fallback={<span role="status">{insightsText(lang, 'diagnosis')}…</span>}>
+      <OperationsCenter lang={lang} data={data} initialDevice={target} close={() => setTarget(undefined)}
+        locate={row => { setTarget(undefined); onOpen(row); }} />
+    </Suspense>}
+  </>;
+}
+
+export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, onLocate, daily, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
   const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
@@ -136,6 +170,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {clock.warning}{dashboardText(lang, 'operationsPanel.adjusted')}
       </small>}
     </div>
+    {daily && <DailySection key={daily.workspace} daily={daily} data={data} lang={lang} onOpen={onLocate ?? onOpen}/>}
     <div className={styles.tabs} role="group" aria-label={dashboardText(lang, 'operationsPanel.queueFilters')} data-tour="ops-filters">
       {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}
         onClick={() => onFilter(key)}>
@@ -161,7 +196,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {dashboardText(lang, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
       </button>}
     </div>}
-    <Queue key={filter} rows={rows} lang={lang} filter={filter} onOpen={onOpen} restoreId={restoreId}/>
+    <Queue key={filter} rows={rows} lang={lang} filter={filter} onOpen={onOpen} restoreId={restoreId} daily={daily}/>
     {editing && onReorder && <InspectionOrder devices={lists.all} lang={lang} close={() => setEditing(false)} refresh={onReorder} />}
     {report && <Handover text={report} lang={lang} close={() => setReport('')} />}
   </div>;
@@ -169,7 +204,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
 
 const pageSize = 50;
 
-function Queue({rows,lang,filter,onOpen,restoreId}:Pick<Props,'lang'|'filter'|'onOpen'|'restoreId'> & {rows:OperationRow[]}) {
+function Queue({rows,lang,filter,onOpen,restoreId,daily}:Pick<Props,'lang'|'filter'|'onOpen'|'restoreId'|'daily'> & {rows:OperationRow[]}) {
   const [limit,setLimit] = useState(() => {
     const index = restoreId ? rows.findIndex(row=>row.id===restoreId) : -1;
     return pageSize * (1 + Math.floor(Math.max(0,index) / pageSize));
@@ -187,7 +222,7 @@ function Queue({rows,lang,filter,onOpen,restoreId}:Pick<Props,'lang'|'filter'|'o
         const due = row.remaining !== null;
         const gap = row.gaps[0];
         const contractFirst = filter === 'contracts' || (filter === 'priority' && !row.alarm && due);
-        return <li key={row.id}>
+        return <li key={row.id} className={styles.item}>
           <button type="button" className={styles.row} data-status={row.status} data-device={row.id}
             onContextMenu={event => quickMenu(event, row.name, [
               { label: dashboardText(lang, 'operationsPanel.openDevice'), run: () => onOpen(row) },
@@ -215,6 +250,7 @@ function Queue({rows,lang,filter,onOpen,restoreId}:Pick<Props,'lang'|'filter'|'o
               {gapLabel(gap, lang)}{row.gaps.length > 1 ? ` +${row.gaps.length - 1}` : ''}
             </span>}
           </button>
+          <PinDevice row={row} daily={daily} lang={lang}/>
         </li>;
       })}
     </ul>
@@ -225,7 +261,8 @@ function Queue({rows,lang,filter,onOpen,restoreId}:Pick<Props,'lang'|'filter'|'o
   </>;
 }
 
-export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle, diagnosis }: {
+export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle, diagnosis, daily }: {
+  daily?: Props['daily'];
   diagnosis?: Pick<Props,'data'|'onOpen'>;
   row: OperationRow; lang: string; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
   cycle?: { index: number; total: number; move: (step: number) => void };
@@ -243,8 +280,10 @@ export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHo
     </div>
     <div className={styles.place}>
       <div data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</div>
+      <PinDevice row={row} daily={daily} lang={lang}/>
       {diagnosis && <CenterButton key={row.id} device={row.id} lang={lang} {...diagnosis}/>}
     </div>
+    {daily?.storageError && <div role="status" className={styles.gap}>{dailyText(lang,'storage')}</div>}
     {row.gaps.length === 1 && <div className={styles.gap}>{gapLabel(row.gaps[0], lang)}</div>}
     {row.gaps.length > 1 && <details className={styles.gap}>
       <summary>{dashboardText(lang, 'operationsPanel.monitoringGaps')} · {row.gaps.length}</summary>

@@ -4,6 +4,8 @@ import { loadDeviceStatus } from '../api/inventory';
 import { useInventory } from '../hooks/useInventory';
 import { useMonitoringSync } from '../hooks/useMonitoringSync';
 import { usePreviewDevice } from '../hooks/usePreviewDevice';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { useCapacity } from '../hooks/useCapacity';
 import { commonText } from '../i18n/common';
 import { dashboardText } from '../i18n/dashboard';
 import { useMobileRoom, RoomTools, SheetHandle, CameraPad } from './dashboard/MobileRoom';
@@ -84,7 +86,7 @@ function Dashboard({ user }: DashboardViewProps) {
   const selectedDeviceIdRef = useRef<string | null>(null);
   selectedDeviceIdRef.current = selectedDevice?.id ?? null;
   const { rooms, layoutRooms, setRooms, devicesStatus, setDevicesStatus, loading, loadError,
-    isFallback, readRooms, fetchDashboardData, reconnect, showDemo } = useInventory(selectedDeviceIdRef);
+    isFallback, readRooms, fetchDashboardData, reconnect, showDemo, workspace, checkedAt, forgetWorkspace } = useInventory(selectedDeviceIdRef);
   const { zabbixSyncStatus, syncNow, syncingZabbix, syncComplete, handleForceZabbixSync, connectionChanged } =
     useMonitoringSync(isFallback, user.role === 'ADMIN', fetchDashboardData);
   const [roomId, selectRoom] = useState<string>();
@@ -313,7 +315,9 @@ function Dashboard({ user }: DashboardViewProps) {
    * Otherwise: rooms effect scheduled while Node A selected can run after user clicked
    * Node B and force selection back to Node A (flicker).
    */
-  useEffect(() => { if (selectedRoom?.id !== roomId) selectRoom(selectedRoom?.id); }, [roomId, selectedRoom?.id]);
+  useEffect(() => {
+    if (selectedRoom?.id !== roomId) selectRoom(current => current === roomId ? selectedRoom?.id : current);
+  }, [roomId, selectedRoom?.id]);
   useEffect(() => {
     setSelectedDevice((prev) =>
       mergeSelectedDeviceFromRooms<DeviceData>(prev, rooms, devicesStatus)
@@ -392,6 +396,13 @@ function Dashboard({ user }: DashboardViewProps) {
     if (locate) locateRack(id);
   }, [rackEnabled, viewRoom, locateRack, reveal]);
   const [invalidLink,setInvalidLink]=useState(false);
+  const preferences = useWorkspace(workspace, operations, rooms, cameraStateRef,
+    tour || practice || firstVisit || cableTour ? undefined : selectedRoom?.id,
+    (room, view) => {
+      if (selectedDevice || firstVisit || tour || practice || selectedRackId || cameraRequest) return;
+      setSelectedRoom(room);
+      setCameraRequest({ roomId: room.id, view });
+    });
   useViewLinks(rooms,operations,(row,room,view)=>{
     setInvalidLink(false);
     if(row) openRow(row);
@@ -449,6 +460,13 @@ function Dashboard({ user }: DashboardViewProps) {
   const delayed = !!lastSync && syncNow - Date.parse(lastSync) > maxAge * 1000;
   const stale = !!loadError || !!zabbixSyncStatus?.lastError || delayed;
   const hasSamples = operations.inventory.some(row => row.device.zabbixHostId?.includes('demo:'));
+  const source = isFallback || loadError || zabbixSyncStatus?.lastError === 'unavailable' ? 'offline'
+    : stale ? 'stale' : hasSamples && zabbixSyncStatus?.configured === false ? 'demo'
+    : zabbixSyncStatus?.configured === false ? 'offline' : lastSync ? 'live' : 'pending';
+  const capacity = useCapacity(source === 'live' || source === 'demo' ? workspace : undefined, preferences.pins, operations);
+  const daily = !tour && !practice && !isFallback ? {
+    ...preferences, workspace, capacity, source, maxAge, now: checkedAt,
+  } as const : undefined;
   const snapshot = hasSamples && zabbixSyncStatus?.configured !== true ? (dashboardText(language, 'dashboardView.sampleData'))
     : isFallback ? (dashboardText(language, 'dashboardView.demo'))
     : zabbixSyncStatus?.configured === false ? (dashboardText(language, 'dashboardView.zabbixNotConfigured'))
@@ -653,7 +671,7 @@ function Dashboard({ user }: DashboardViewProps) {
           },
         } : undefined}
         mobileTools={compact && <RoomTools mobile={mobile} lang={language} />}
-        tools={viewRoom && !adminMode && <ViewTools fit={()=>setCameraRequest({roomId:viewRoom.id,view:null,frameRacks:true})} key={JSON.stringify([user.username,viewRoom.id])} lang={language} username={user.username}
+        tools={viewRoom && !adminMode && <ViewTools fit={()=>setCameraRequest({roomId:viewRoom.id,view:null,frameRacks:true})} key={JSON.stringify([workspace,viewRoom.id])} lang={language} workspace={workspace}
           admin={isAdmin} rackId={activeRack?.id} onRack={rackEnabled ? id => inspectRack(id, true) : undefined}
           preview={tour==='panelBasic' && stage>=5} sites={zabbixSyncStatus?.sites}
           web={zabbixSyncStatus?.web} row={selectedRow} room={viewRoom} camera={cameraStateRef}
@@ -726,7 +744,11 @@ function Dashboard({ user }: DashboardViewProps) {
                 if (compact) mobile.setSheet('half');
               }}/>}
             {!analyzing && !viewDevice && !activeRack && rooms.length > 0 && (
-              <OperationsPanel lang={language} data={operations} filter={filter} days={days} restoreId={lastOpened.current}
+              <OperationsPanel lang={language} data={operations} filter={filter} days={days} restoreId={lastOpened.current} daily={daily}
+                onLocate={row => {
+                  queueFocusRequest.current = 'locate';
+                  openRow(row);
+                }}
                 onAnalyze={canAnalyze ? () => {
                   setAnalysisRoom(viewRoom.id);
                   if (sidebar.current) sidebar.current.scrollTop = 0;
@@ -744,7 +766,7 @@ function Dashboard({ user }: DashboardViewProps) {
                     contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}
-            {selectedRow && <DeviceNavigation row={selectedRow} lang={language}
+            {selectedRow && <DeviceNavigation row={selectedRow} lang={language} daily={daily}
               diagnosis={rackEnabled && !isFallback && selectedRow.monitored ? {
                 data:operations, onOpen:row => {
                   queueFocusRequest.current = 'device';
@@ -885,6 +907,7 @@ function Dashboard({ user }: DashboardViewProps) {
             selectStatusReqRef.current++;
             statusRequest.current?.abort();
             connectionChanged(configured);
+            forgetWorkspace();
             void fetchDashboardData();
           }}
           forceTab={adminForceTab} newRoomRequest={newRoomRequest}

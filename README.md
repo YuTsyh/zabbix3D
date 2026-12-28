@@ -6,7 +6,11 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.6.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.7.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+
+The **Daily overview** separates current alerts from stale or missing readings. Select a device to locate it in 3D or open its diagnosis from the same row. Star up to 12 devices to check whether CPU, memory or disk on the primary host has reached 95% or may do so within seven days. No AI model is required.
+
+This browser remembers pins and views separately for each account and monitoring site. Shared links open at the specified location. Clear the list under **Pinned** or clear a room's views from the view menu. Earlier views without a site remain in browser storage. Save them again on the appropriate site after upgrading.
 
 Select a monitored device and choose **AI diagnostics** to open its alerts and trends directly. Long inspection lists show 50 devices at a time. Hidden tabs pause heatmap updates, idle interface checks and replay. After a Zabbix site change, readings can appear as unknown until the new site syncs.
 

@@ -121,7 +121,7 @@ test('camera restores the per-room home only, context menu edits that home', () 
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   const fit=vi.fn(), go=vi.fn();
   const view={position:[1,2,3],target:[1,1,1]};
-  const tools=(id:string)=><ViewTools key={id} username="tester" lang="en" admin={false} fit={fit} go={go}
+  const tools=(id:string,workspace='a'.repeat(64))=><ViewTools key={id+workspace} workspace={workspace} lang="en" admin={false} fit={fit} go={go}
     room={{id,name:id,racks:[]} as any} camera={{current:view as any}}/>;
   const {rerender,container}=render(tools('Lab'));
   const trigger=()=>container.querySelector('button')!;
@@ -133,6 +133,9 @@ test('camera restores the per-room home only, context menu edits that home', () 
   rerender(tools('Other'));
   fireEvent.click(trigger());
   expect(fit).toHaveBeenCalledTimes(2);
+  rerender(tools('Lab','b'.repeat(64)));
+  fireEvent.click(trigger());
+  expect(fit).toHaveBeenCalledTimes(3);
   rerender(tools('Lab'));
   fireEvent.click(trigger());
   expect(go).toHaveBeenCalledWith(view);
@@ -140,7 +143,7 @@ test('camera restores the per-room home only, context menu edits that home', () 
   fireEvent.click(screen.getByRole('button',{name:'Reset default'}));
   (screen.getByRole('dialog') as HTMLDialogElement).close();
   fireEvent.click(trigger());
-  expect(fit).toHaveBeenCalledTimes(3);
+  expect(fit).toHaveBeenCalledTimes(4);
 });
 
 test('AI placeholder fills with Tab once, never posts and restores search with Escape', async()=>{

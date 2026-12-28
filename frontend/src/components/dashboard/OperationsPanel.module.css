@@ -33,6 +33,17 @@
 .hint { min-height: 42px; padding: 8px 0; }
 .hint button { font-size: .7rem; min-height: 26px; padding: 2px 8px; }
 .list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.item { display: flex; align-items: center; gap: 4px; }
+.item .row { min-width: 0; flex: 1; }
+.pin {
+  flex: none; display: inline-grid; place-items: center; cursor: pointer;
+  width: 36px; height: 36px; background: transparent; border: 1px solid var(--stroke);
+  color: var(--text-secondary); border-radius: 7px;
+}
+.pin[aria-pressed="true"] { color: var(--accent); background: var(--surface-selected); border-color: var(--accent-border); }
+.pin:disabled { cursor: default; opacity: .55; }
+.pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) { .pin { width: 44px; height: 44px; } }
 .row {
   --tone: var(--tone-info);
   display: flex; flex-direction: column; align-items: stretch; gap: 5px;
@@ -57,7 +68,7 @@
 .gap { color: var(--text-secondary); }
 .navigation .gap { color: var(--tone-warn); margin-top: 4px; }
 .place { display: flex; align-items: center; gap: 8px; margin-top: 8px; justify-content: space-between; }
-.navigation .location { overflow-wrap: anywhere; min-width: 0; }
+.navigation .location { overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .diagnose {
   display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 34px; padding: 5px 9px;
   color: var(--accent); background: var(--surface-selected); border: 1px solid var(--accent-border);
