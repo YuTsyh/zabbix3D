@@ -27,7 +27,7 @@
   "suppress": "Suppressed",
   "maintain": "Maintenance",
   "cached": "Cached alerts only. Status may have changed. Recovery history is unavailable.",
-  "history": "Recent Zabbix events and cached alerts",
+  "history": "Zabbix events from the last 7 days and cached alerts",
   "demo": "Demo data",
   "limit": "Showing up to 200 events, prioritizing active alerts.",
   "repeats": "{{n}} occurrences of this trigger in the list",

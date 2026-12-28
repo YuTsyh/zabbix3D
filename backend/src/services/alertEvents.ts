@@ -71,7 +71,8 @@ export async function alertTimeline(
   let source: 'demo' | 'cached' | 'history' = !hosts.length && bindings.size ? 'demo' : 'cached';
   let truncated = false;
   if (provider && hosts.length) {
-    const rows = await provider.recentEvents(hosts, limit + 1).catch(() => null);
+    const since = Math.floor(Date.now() / 1000) - 7 * 86400;
+    const rows = await provider.recentEvents(hosts, limit + 1, since).catch(() => null);
     if (rows) {
       source = 'history';
       truncated = rows.length > limit;

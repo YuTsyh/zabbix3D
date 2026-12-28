@@ -28,10 +28,13 @@ test('joins only linked hosts, keeps acknowledged and recovered events, deduplic
       : [{ eventid: '9', clock: '210' }]});
   });
   const client = new ZabbixClient({url:'https://example.invalid/api'});
+  const earliest = Math.floor(Date.now()/1000) - 7 * 86400;
   const output = await alertTimeline(devices, cache, client);
   assert.equal(output.source, 'history');
   assert.equal(output.truncated, false);
   assert.deepEqual(queries.map(q=>q.method), ['event.get','event.get']);
+  assert.ok(queries[0].params.time_from >= earliest && queries[0].params.time_from <= Math.floor(Date.now()/1000) - 7*86400);
+  assert.equal(queries[1].params.time_from,undefined);
   for (const q of queries) assert.deepEqual(q.params.hostids, ['42','43']);
   assert.deepEqual(queries[1].params.eventids, ['9']);
   const real = output.events.filter(e => !e.demo);

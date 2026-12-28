@@ -177,11 +177,12 @@ export class ZabbixClient {
     });
   }
 
-  async recentEvents(hostids: string[], limit:number) {
+  async recentEvents(hostids: string[], limit:number, since?:number) {
     // Zabbix treats an empty host filter as unrestricted. Never send it.
     if (!hostids.length || hostids.some(id=>!/^\d+$/.test(id))) return [];
     return this.request('event.get', {
       source:0, object:0, value:1, hostids, selectHosts:['hostid'],
+      ...(since === undefined ? {} : {time_from:since}),
       output:['eventid','objectid','clock','name','severity','r_eventid','acknowledged','suppressed'],
       sortfield:['clock','eventid'], sortorder:'DESC', limit,
     });
