@@ -402,7 +402,19 @@ try {
     await expect(canvas).toBeVisible({ timeout });
     const skip = page.locator('[data-tour=practice-exit]');
     await expect(skip).toBeVisible({ timeout });
-    await skip.click();
+    if (mobile) await skip.tap();
+    else {
+      // Move to the next control before the tour's deferred focus restoration runs.
+      await skip.evaluate(async exit => {
+        exit.click();
+        await Promise.resolve();
+        const target = document.querySelector('[data-capacity-toggle]');
+        target?.focus();
+        if (!target || document.activeElement !== target) throw Error('Capacity control not ready after tour');
+        await new Promise(requestAnimationFrame);
+      });
+      await expect(page.locator('[data-capacity-toggle]')).toBeFocused();
+    }
     await expect(mobile ? page.locator('[data-sheet-handle]') : page.getByText('維運總覽', { exact: true })).toBeVisible({ timeout });
     return { context, page, canvas };
   }

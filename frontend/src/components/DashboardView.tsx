@@ -78,6 +78,13 @@ export default function DashboardView({ user }: DashboardViewProps) {
   </>;
 }
 
+function restoreHelpFocus() {
+  // A keyboard user may have already moved on during the closing frame.
+  if (document.activeElement === document.body) {
+    document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true });
+  }
+}
+
 function Dashboard({ user }: DashboardViewProps) {
   const { logout, expireSession, error: authError } = useAuth();
   const { t, language } = useLanguage();
@@ -975,7 +982,7 @@ function Dashboard({ user }: DashboardViewProps) {
                 setCameraRequest({ roomId: selectedRoom.id, view: practice.initial, frameRacks: phone && !practice.initial });
                 mobile.setPan(false);
                 setPractice(null);
-                requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true }));
+                requestAnimationFrame(restoreHelpFocus);
               }} />}
             {!practice && (!phone || tour === 'hover') && hoveredDevice && (
               <div ref={tour === 'hover' ? null : tooltip} data-tour="hover-info" style={{
@@ -1115,7 +1122,7 @@ function Dashboard({ user }: DashboardViewProps) {
           if (guide.deviceId && selectedRoom) setCameraRequest({ roomId: selectedRoom.id, view: guide.camera });
           requestAnimationFrame(() => {
             if (sidebar.current) sidebar.current.scrollTop = guide.scroll;
-            document.querySelector<HTMLElement>('[data-tour="header-help"]')?.focus({ preventScroll: true });
+            restoreHelpFocus();
           });
         }} />}
     </div>
