@@ -80,6 +80,20 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## AI diagnostics
+
+Upgrade the API and frontend together for v0.5.0. No schema change, background polling job or new model configuration is required. Open **AI diagnostics** in the operations center, or choose **Investigate now** on an active alert. Select the device and the host or VM to forecast. Refresh to repeat the analysis. Device links return to the 3D room.
+
+**Possible causes.** The API compares the selected device's primary host and linked VMs with primary hosts on directly connected network peers and upstream power sources in the same room. It uses current, unsuppressed S2–S5 alerts outside maintenance from the same monitoring source. Shared event identities, matching symptoms, alerts that start up to 15 minutes earlier and start times within two minutes help prioritize checks. A local alert alone is a starting point. A physical connection alone proves no service dependency. There are no neighbor hypotheses without a local alert. Each review examines up to 64 links, 32 host slots on the target and 16 cached problems per slot. The panel shows up to five leads and flags truncation.
+
+**Forecasts.** The selected host contributes up to seven days of hourly CPU, memory and disk utilization. The server reads existing Zabbix historical data on demand. Only usage sources with supported percentage units qualify. Byte counts, processor frequencies and ambiguous units are excluded. A fit needs at least 48 hourly buckets, 80% coverage across their span, gaps no larger than three hours and a latest reading within two hours. A robust Theil–Sen trend fitted without the latest point estimates its expected value. A rise of at least ten percentage points and at least four robust deviations flags a high reading.
+
+The cards estimate time from the latest sample to 95% usage and to 100% disk usage. Projections require a consistent increasing trend of at least one percentage point across the observation period. They stop at 30 days. Already reached thresholds use the latest valid reading. Missing data, stale readings, truncated history, large gaps or high variability can suppress estimates. Predictions assume the trend continues. Changes in workload or capacity can invalidate them.
+
+**Optional model review.** Local evidence and statistical forecasts work with AI disabled. If the existing assistant is enabled, open **Preview model input** to see the destination, model, instructions and projected evidence. Confirm to send those messages once. The server includes alert categories, relative times, numbered references, host slot numbers and utilization summaries. Asset labels, host identifiers, raw event text, monitoring keys, sample series and conversation history stay out of the prompt. The provider receives its usual authentication and model settings. Only approve a destination authorized for this operational data.
+
+Previews expire after five minutes, belong to one signed-in user and are invalidated when model settings change. Refresh for a new preview after a failed attempt. Reviews never run tools, change equipment or append to the assistant transcript. Check the numbered leads and observed values before relying on model output.
+
 ## 3D analysis
 
 Upgrade both the API and frontend for v0.4.0. This release requires no database migration. In the operations overview, choose **3D heatmap · Faults · Replay**. Select a device in the room to inspect it, or choose a row to move the camera to that device. Press Escape or **Back to live** to restore live indicators.
@@ -94,7 +108,7 @@ The API records every five minutes without a browser. It waits one minute at sta
 
 ## Operations center
 
-Upgrade both the API and frontend together for v0.3.0. No database migration is required. Signed-in viewers and administrators can open **Alerts · Health · Reports** from the operations overview. Select a device name to locate it in 3D. The panel refreshes every 30 seconds while visible.
+Signed-in viewers and administrators can open **Alerts · AI diagnostics · Health · Reports** from the operations overview. Select a device name to locate it in 3D. Alerts, health and inspection reports refresh every 30 seconds while visible. Diagnostics refresh on demand.
 
 **Events.** The read-only feed combines the last seven days of Zabbix events with cached problems for linked hosts. It shows up to 200 entries, prioritizes open events and counts occurrences of the same trigger within the displayed list. A shared event has one entry with multiple device links. Read access to `event.get` enables history. Cached-only entries can predate the history window. Their duration ends at the last observation and they do not count as confirmed active events. A recovery without a readable timestamp has no duration. This feed does not acknowledge alerts or change Zabbix.
 

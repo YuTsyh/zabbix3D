@@ -6,9 +6,10 @@ import { locationLabel, type Operations, type OperationRow } from '../../lib/ope
 import { withDeadline } from '../../lib/request';
 import { usePanelDialog } from '../usePanelDialog';
 import InspectionReports from './InspectionReports';
+import DiagnosisPanel from './DiagnosisPanel';
 import s from './OperationsCenter.module.css';
 
-const sections = ['events','health','reports'] as const;
+const sections = ['events','diagnosis','health','reports'] as const;
 type Section = typeof sections[number];
 type Props = { lang:string; data:Operations; locate:(row:OperationRow) => void; close:() => void };
 type Context = Omit<Props,'close'>;
@@ -58,7 +59,7 @@ function useList() {
       setQuery:(v:string) => { setQuery(v); setLimit(30); }} };
 }
 
-function Events({feed,...ctx}:Context & {feed:Timeline}) {
+function Events({feed,investigate,...ctx}:Context & {feed:Timeline; investigate:(id:string)=>void}) {
   const { lang,data } = ctx;
   const { limit,more,term,controls } = useList();
   const rows = feed.events.filter(event => matchesEvent(event,controls.filter) && (!term ||
@@ -94,7 +95,10 @@ function Events({feed,...ctx}:Context & {feed:Timeline}) {
             {event.repeats>1 && <span>{text(lang,'repeats',{n:event.repeats})}</span>}
           </div>
           <h3>{event.name}</h3>
-          <div className={s.links}>{event.deviceIds.map(id => <Locate key={id} id={id} {...ctx} />)}</div>
+          <div className={s.links}>{event.deviceIds.map(id => <Locate key={id} id={id} {...ctx} />)}
+            {!event.recovered && event.deviceIds.length===1 && data.byId.get(event.deviceIds[0])?.monitored &&
+              <button type="button" data-investigate="" onClick={() => investigate(event.deviceIds[0])}>{text(lang,'investigate')}</button>}
+          </div>
         </div>
       </li>)}
     </ol>
@@ -149,13 +153,15 @@ export default function OperationsCenter({close,...ctx}:Props) {
   const { dialog, dismiss } = usePanelDialog(close);
   const { expireSession } = useAuth();
   const [section,setSection] = useState<Section>('events');
+  const [target,setTarget] = useState<string>();
   const [timeline,setTimeline] = useState<Timeline>();
   const [inspection,setInspection] = useState<Inspections>();
   const [reload,setReload] = useState(0);
   const [failed,setFailed] = useState(false);
   const [busy,setBusy] = useState(false);
-  const api = section==='events' ? 'events' : 'inspections';
+  const api = section==='diagnosis' ? undefined : section==='events' ? 'events' : 'inspections';
   useEffect(() => {
+    if (!api) return;
     let disposed=false;
     let timer:number;
     let active:AbortController | undefined;
@@ -196,23 +202,27 @@ export default function OperationsCenter({close,...ctx}:Props) {
       document.removeEventListener('visibilitychange', load);
     };
   },[api,reload,expireSession]);
-  const at = api==='events' ? timeline?.asOf : inspection?.asOf;
+  const at = api==='events' ? timeline?.asOf : api ? inspection?.asOf : undefined;
   return <dialog ref={dialog} data-tour="ops-dialog" className={s.dialog} aria-labelledby="ops-title"
     onCancel={e => {e.preventDefault();close();}}>
     <header className={s.header}>
       <h2 id="ops-title">{text(lang,'center')}</h2>
       <small>{at && text(lang,'current')+' '+displayTime(at)}</small>
-      <button disabled={busy} onClick={()=>setReload(n=>n+1)}>{text(lang,'refresh')}</button>
+      <button disabled={!!api && busy} onClick={()=>setReload(n=>n+1)}>{text(lang,'refresh')}</button>
       <button onClick={e => e.detail ? dismiss() : close()} aria-label={text(lang,'close')}>×</button>
     </header>
     <nav className={s.tabs} aria-label={text(lang,'center')}>
       {sections.map(key=><button key={key} data-section={key} aria-pressed={section===key}
         onClick={()=>setSection(key)}>{text(lang,key)}</button>)}
     </nav>
-    <div className={s.body} key={section} aria-busy={busy}>
-      {failed && <p role="alert" className={s.warn}>{text(lang,'failed')}</p>}
-      {!at && !failed && <p role="status" className={s.empty}>{text(lang,'loading')}</p>}
-      {section==='events' && timeline && <Events feed={timeline} {...ctx}/>}
+    <div className={s.body} key={section} aria-busy={!!api && busy}>
+      {api && failed && <p role="alert" className={s.warn}>{text(lang,'failed')}</p>}
+      {api && !at && !failed && <p role="status" className={s.empty}>{text(lang,'loading')}</p>}
+      {section==='events' && timeline && <Events feed={timeline} {...ctx} investigate={id=>{
+        setTarget(id);
+        setSection('diagnosis');
+      }}/>}
+      {section==='diagnosis' && <DiagnosisPanel {...ctx} target={target} reload={reload} select={setTarget}/>}
       {section==='health' && inspection && <Health feed={inspection} {...ctx}/>}
       {section==='reports' && inspection && <InspectionReports feed={inspection} {...ctx}/>}
     </div>

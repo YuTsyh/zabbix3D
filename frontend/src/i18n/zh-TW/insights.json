@@ -1,6 +1,8 @@
 {
   "center": "維運中心",
   "events": "告警事件",
+  "diagnosis": "AI 診斷",
+  "investigate": "分析目前異常",
   "health": "健康評分",
   "reports": "巡檢報告",
   "refresh": "重新整理",

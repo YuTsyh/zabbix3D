@@ -1,5 +1,7 @@
 {
   "center": "Operations center",
+  "diagnosis": "AI diagnostics",
+  "investigate": "Investigate now",
   "events": "Alert events",
   "health": "Device health",
   "reports": "Inspections",

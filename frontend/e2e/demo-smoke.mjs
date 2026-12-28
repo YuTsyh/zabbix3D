@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -85,12 +86,24 @@ const env = {
   ZABBIX_API_TOKEN: '',
 };
 let api, web, browser;
+const received = [];
+const model = createServer(async (request,response) => {
+  let data = '';
+  for await (const chunk of request) data += chunk;
+  received.push(JSON.parse(data));
+  response.setHeader('Content-Type','application/json');
+  response.end(JSON.stringify({choices:[{message:{content:'[C1] Demo model · Compare VM and host memory utilization.'}}]}));
+});
 const failed = [];
 const okay = (name) => console.log('PASS ' + name);
 const timeout = 15_000;
 const expect = playwrightExpect.configure({ timeout });
 try {
   execFileSync(process.execPath, ['--import', 'tsx', 'scripts/setup.ts'], { cwd: backend, env, timeout: 60_000 });
+  model.listen(0,'127.0.0.1');
+  await once(model,'listening');
+  env.LLM_ALLOWED_ORIGINS = 'http://127.0.0.1:'+model.address().port;
+  env.COOKIE_SECRET = randomBytes(32).toString('hex');
   api = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', `
     import { buildApp } from './src/app.ts';
     import { prisma, resolveSqliteDatabaseUrl } from './src/prisma.ts';
@@ -194,6 +207,37 @@ try {
   await expect(dialog.locator('[data-event-row]')).toHaveCount(0);
   await dialog.getByRole('combobox').selectOption('all');
   await capture(page, '12-desktop-events', '鍵盤開啟事件中心。', '磁碟告警對應 Demo Storage-B。', true);
+  await diskEvent.locator('[data-investigate]').press('Enter');
+  const diagnosis = dialog.locator('[data-diagnosis]');
+  await expect(diagnosis.locator('[data-lead="1"]')).toContainText('Disk space low');
+  await expect(diagnosis.locator('[data-forecast=disk]')).toContainText('已達門檻');
+  await expect(diagnosis.locator('[data-forecast=disk] svg')).toBeVisible();
+  await expect(diagnosis.locator('[data-review=disabled]')).toBeVisible();
+  await capture(page,'21-diagnosis','從磁碟告警開啟診斷。','顯示本機告警、三項趨勢與已達門檻，尚未啟用模型。',true);
+  const configured = await page.request.put(baseURL+'/api/admin/assistant',{data:{
+    endpoint:env.LLM_ALLOWED_ORIGINS+'/v1',model:'demo-review',enabled:true,maxTokens:512,
+  }});
+  assert.equal(configured.status(),200);
+  const chooseDevice = diagnosis.locator('[data-diagnostic-device]');
+  await chooseDevice.selectOption(await chooseDevice.locator('option').filter({hasText:'Demo Compute-A'}).getAttribute('value'));
+  await expect(diagnosis.locator('[data-lead="1"]')).toContainText('High memory usage');
+  await diagnosis.locator('[data-diagnostic-host]').selectOption('3');
+  await expect(diagnosis.locator('[data-review=ready]')).toBeVisible();
+  await diagnosis.locator('[data-review] summary').press('Enter');
+  const contents = await diagnosis.locator('[data-review] pre').allTextContents();
+  assert.equal(contents.length,2);
+  assert.equal(JSON.parse(contents[1]).forecastSlot,3);
+  assert.doesNotMatch(contents.join(' '),/Demo Compute|Demo-Queue|High memory usage|demo:/);
+  assert.equal(received.length,0);
+  await diagnosis.locator('[data-confirm]').click();
+  await expect(diagnosis.locator('[data-review]')).toContainText('[C1] Demo model');
+  assert.equal(received.length,1);
+  assert.deepEqual(received[0].messages.map(item=>item.content),contents);
+  await capture(page,'22-model-review','使用隔離測試模型解讀 VM 記憶體。','模型只收到使用者確認的預覽，模型答覆與本機證據分開。',true);
+  const removed = await page.request.delete(baseURL+'/api/admin/assistant');
+  assert.equal(removed.status(),200);
+  assert.equal((await removed.json()).enabled,false);
+  okay('local alert analysis, percentage history, VM scope and exact opt-in model preview');
   await dialog.locator('[data-section=health]').press('Enter');
   const scored = dialog.locator('[data-health-row][data-score]').first();
   await expect(scored).toBeVisible();
@@ -596,6 +640,10 @@ try {
   await center.click();
   await expect(dialog.locator('[data-section=health]')).toContainText(/health/i);
   await expect(dialog.locator('[data-section=events]')).toContainText(/alert|event/i);
+  await dialog.locator('[data-section=diagnosis]').click();
+  await expect(diagnosis.locator('[data-forecasts]')).toContainText('Anomaly forecast');
+  await expect(diagnosis.locator('[data-review=disabled]')).toBeVisible();
+  await dialog.locator('[data-section=events]').click();
   await diskEvent.locator('[data-locate]').press('Enter');
   await expect(dialog).not.toBeVisible();
   await expect(heading('Demo Storage-B')).toBeVisible();
@@ -645,6 +693,14 @@ try {
   await mobile.locator('[data-tour=ops-center]').tap();
   const mobileCenter = mobile.locator('dialog[data-tour=ops-dialog]');
   await expect(mobileCenter.locator('[data-event-row]').filter({ hasText: 'Disk space low' })).toContainText('Demo Storage-B');
+  await mobileCenter.locator('[data-section=diagnosis]').tap();
+  const mobileDiagnosis = mobileCenter.locator('[data-diagnosis]');
+  await expect(mobileDiagnosis.locator('[data-lead="1"]')).toContainText('Disk space low');
+  await mobileDiagnosis.locator('[data-forecast=disk]').scrollIntoViewIfNeeded();
+  assert(await mobileDiagnosis.evaluate(node => node.scrollWidth <= node.clientWidth+1));
+  await assertViewport(mobile,390,'AI diagnosis');
+  await capture(mobile,'23-mobile-forecast','手機查看資源趨勢。','顯示趨勢圖與門檻，無水平溢出。',true);
+  assert.equal(received.length,1);
   await mobileCenter.locator('[data-section=health]').tap();
   await expect(mobileCenter.locator('[data-health-row][data-score]').first()).toBeVisible();
   await mobileCenter.locator('[data-section=reports]').tap();
@@ -718,6 +774,7 @@ try {
     console.log('PASS verified screenshot collection:', evidence.images.length);
   }
 } finally {
+  model.close();
   await browser?.close();
   await web?.close();
   if (api && api.exitCode === null && api.signalCode === null) {
