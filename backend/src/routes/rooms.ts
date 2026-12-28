@@ -13,6 +13,7 @@ import { prisma } from '../prisma.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { enrichDeviceWithStatus } from '../utils/metrics.js';
 import { monitoringSite, scopedStatusCache } from '../services/linkedStatusCache.js';
+import { dashboardWorkspace, registerCapacity } from './capacity.js';
 
 const roomPostSchema = {
   body: {
@@ -74,6 +75,7 @@ const rackPatchSchema = {
 
 
 export function registerRooms(app: FastifyInstance, databaseRevision: () => number) {
+  registerCapacity(app);
   const reminderKey = 'contractReminderDays';
   app.put<{ Body: { days: number } }>('/api/settings/contract-reminder', {
     preHandler: requireAdmin as any,
@@ -116,9 +118,11 @@ export function registerRooms(app: FastifyInstance, databaseRevision: () => numb
     const query = request.query as { view?: string; layout?: string; detail?: string };
     const compact = query.view === 'dashboard';
     const detail = typeof query.detail === 'string' ? query.detail : undefined;
-    const variant = compact ? 'dash-' + createHash('sha256').update(detail ?? '').digest('hex').slice(0, 16) + '-' : '';
     const revision = databaseRevision();
     const site = monitoringSite(app);
+    const workspace = compact ? dashboardWorkspace(request.user.id, site) : undefined;
+    if (workspace) reply.header('X-Twin-Workspace', workspace);
+    const variant = compact ? 'dash-' + createHash('sha256').update(JSON.stringify([workspace, detail])).digest('hex').slice(0, 16) + '-' : '';
     const scope = hostAliasScope(app);
     const tag = (tick: number) => `W/"${variant}${instanceId}-${scope ?? ''}-${revision}-${tick}"`;
     const etag = tag(samples ? demoTick() : 0);

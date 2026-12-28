@@ -52,7 +52,7 @@ export function enrichDeviceWithStatus<T extends {
   zabbixHostName?: string | null;
 }>(
   device: T,
-  cacheMap: Map<string, { hostId: string; status: string; metrics: string; parsed?: object }>,
+  cacheMap: Map<string, { hostId: string; status: string; metrics: string; parsed?: object; updatedAt?: Date }>,
   aliases?: ReadonlyMap<string, string>
 ): T & { status: string; metrics: any } {
   if (!device.zabbixHostId) {
@@ -124,6 +124,7 @@ export function enrichDeviceWithStatus<T extends {
     const alias = aliases?.get(hId);
     return {
       hostId: hId,
+      cachedAt: hId.startsWith('demo:') ? undefined : c?.updatedAt?.getTime(),
       hostName: alias || nameFromDevice || nameFromCache || hId,
       ...(alias && { originalHostName: nameFromCache || nameFromDevice || hId }),
       status,
