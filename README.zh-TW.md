@@ -6,7 +6,9 @@
 
 ![亮色模式的示範機房，左側是維運總覽，右側顯示三座機櫃、告警與合約提醒](docs/images/overview-zh.png)
 
-自行部署 · **v0.1.0 測試版** · 繁體中文與英文 · 未連接 Zabbix 也能管理資產
+自行部署 · **v0.2.0 測試版** · 繁體中文與英文 · 未連接 Zabbix 也能管理資產
+
+本版讓多台設備共用 3D 幾何資源，並新增[前端增量部署與回滾](docs/operations.md#incremental-frontend-release)及 [SQLite 備份與隔離還原演練](docs/recovery.md)。部署和備份工具均需自行執行，升級不會變更排程。
 
 ## 快速啟動
 

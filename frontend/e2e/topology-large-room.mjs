@@ -117,6 +117,11 @@ try {
       }, username);
       const failures = [];
       const paths = [];
+      await context.route('**/*', route => {
+        if (new URL(route.request().url()).origin === version.baseURL) return route.continue();
+        failures.push('Unexpected request outside the synthetic room');
+        return route.abort();
+      });
       page.on('pageerror', error => failures.push(error.message));
       page.on('response', res => {
         const path = new URL(res.url()).pathname;
@@ -174,6 +179,7 @@ try {
       console.error(version.name + ' / map ready / impact');
       await snap('map','dialog[open]');
       const explorer = dialog.locator('[data-tour=graph][data-depth]');
+      if (version.name === 'candidate') await expect(explorer).toBeVisible();
       if (await explorer.count()) {
         const fit = explorer.getByRole('button',{name:'Fit all'});
         await fit.click();
@@ -192,6 +198,7 @@ try {
       const members = impact.locator('button').filter({hasText:/^Synthetic Server /});
       const collapsedMembers = await members.count();
       const partitions = impact.getByRole('button',{name:'Remaining network components · 1',exact:true});
+      if (version.name === 'candidate') await expect(partitions).toBeVisible();
       const paged = await partitions.count() > 0;
 
       if (paged) await partitions.click();

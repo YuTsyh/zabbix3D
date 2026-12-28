@@ -51,6 +51,12 @@ The pairing benchmark uses six ports per device and two wires per device. It che
 
 The largest query ran about 276× faster. Separately, a 1,000-label stationary view measured 1.147 ms for forced projection versus 0.00074 ms for reusing the result, averaging 100 cache checks per pose. Moving the camera or changing a label still requires layout. Timing values are observations, never pass/fail thresholds.
 
+## Large scenes and long-running monitors
+
+From `frontend`, run `node scripts/bench-scene.mjs --devices=1000` or use `--devices=5000` on a machine with enough memory. The fixture uses the production scene components and synthetic connections. Chromium renders through SwiftShader. Each cycle checks hover, selection, geometry and texture counts, and WebGL context loss. It reports the JS heap at the end of the cycle. Garbage collection affects individual samples. Geometry counts measure renderer resources, not bytes of video memory. The redraw rate during simulated hover does not measure physical display FPS.
+
+For a 24-hour run, use `node scripts/bench-scene.mjs --devices=1000 --soak=86400`. Use `--soak=259200` for 72 hours. The duration is a minimum in seconds. The last cycle finishes before exit. These runs do not connect to the API. Separately, `dashboardRefresh.test.tsx` advances the status poll through 72 hours on a virtual clock and checks stalled responses, recovery and unmount.
+
 ## Regression coverage
 
 These are generated inputs and enumerated state spaces exercised against the TypeScript code. The history column points to representative changes that motivate the checks.

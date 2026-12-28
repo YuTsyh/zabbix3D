@@ -20,9 +20,8 @@ const LABEL_FRONT_GAP_FLOOR = 0.018;
 // Pre-allocate temporary ThreeJS objects to avoid garbage collection overhead
 const _dragHit = new THREE.Vector3();
 const _planeNormal = new THREE.Vector3();
-// Only this invisible mesh handles picking. Visual descendants, including custom
-// models and outlines, must never intercept a neighbouring unit's gesture.
-const hitBox = new THREE.BoxGeometry();
+const unitBox = new THREE.BoxGeometry();
+// Only the mesh with this material handles picks, including for custom models.
 const hitMaterial = new THREE.MeshBasicMaterial({visible: false, depthWrite: false});
 
 import type { DeviceData, DeviceTransformPatch } from '../domain/device';
@@ -169,8 +168,7 @@ function Device3D({
   // Dimmed devices draw later without writing depth → solid peers remain visible behind glass
   const ghostRenderOrder = isDimmed ? 2 : 10;
   const chassis = (
-    <mesh renderOrder={10} raycast={() => null}>
-      <boxGeometry args={[width, height, depth]} />
+    <mesh geometry={unitBox} scale={[width, height, depth]} renderOrder={10} raycast={() => null}>
       <meshStandardMaterial ref={materialRef} color={chassisColor} emissive={statusColor}
         emissiveIntensity={initialEmissiveIntensity} roughness={.65} metalness={.28} />
     </mesh>
@@ -178,7 +176,7 @@ function Device3D({
 
   return (
     <group ref={groupRef} position={[0, yPosition, 0]} renderOrder={ghostRenderOrder}>
-      <mesh geometry={hitBox} material={hitMaterial} scale={[width, height, depth]} dispose={null}
+      <mesh geometry={unitBox} material={hitMaterial} scale={[width, height, depth]} dispose={null}
         onPointerOver={(e) => {
           e.stopPropagation();
           setHover(true);
@@ -271,8 +269,7 @@ function Device3D({
         The box uses ordinary world bounds; off-camera ghosts can be culled.
       */}
       {isDimmed ? (
-        <mesh renderOrder={1}>
-          <boxGeometry args={[width, height, depth]} />
+        <mesh geometry={unitBox} scale={[width, height, depth]} renderOrder={1}>
           <meshBasicMaterial
             color="#8eb4d4"
             transparent
@@ -290,8 +287,7 @@ function Device3D({
             <ModelErrorBoundary key={device.assetModel.glbPath} fallback={chassis}>
               <Suspense
                 fallback={
-                  <mesh renderOrder={ghostRenderOrder}>
-                    <boxGeometry args={[width, height, depth]} />
+                  <mesh geometry={unitBox} scale={[width, height, depth]} renderOrder={ghostRenderOrder}>
                     <meshStandardMaterial
                       color={chassisColor}
                       depthWrite
@@ -308,8 +304,8 @@ function Device3D({
                   height={height}
                   depth={depth}
                 />
-                <mesh position={[0, 0, depth / 2 + 0.005]} renderOrder={ghostRenderOrder + 1} raycast={() => null}>
-                  <boxGeometry args={[width * 0.8, 0.01, 0.01]} />
+                <mesh geometry={unitBox} scale={[width * 0.8, 0.01, 0.01]}
+                  position={[0, 0, depth / 2 + 0.005]} renderOrder={ghostRenderOrder + 1} raycast={() => null}>
                   <meshStandardMaterial
                     ref={materialRef}
                     color={statusColor}
@@ -328,14 +324,14 @@ function Device3D({
             : !device.assetModel.glbPath && <DeviceFace type={device.assetModel.type} width={width} height={height}
             depth={depth} color={statusColor} />}
           {remaining !== null && (
-            <mesh position={[0, height * 0.42, depth / 2 + 0.003]} raycast={() => null}>
-              <boxGeometry args={[width * 0.92, height * 0.06, 0.004]} />
+            <mesh geometry={unitBox} scale={[width * 0.92, height * 0.06, 0.004]}
+              position={[0, height * 0.42, depth / 2 + 0.003]} raycast={() => null}>
               <meshBasicMaterial color={finish.contract} toneMapped={false} />
             </mesh>
           )}
           {/* Edge outline only — no raycast; slightly larger so stroke sits outside chassis */}
-          <mesh renderOrder={ghostRenderOrder + 1} raycast={() => null}>
-            <boxGeometry args={[width * 1.012, height * 1.04, depth * 1.012]} />
+          <mesh geometry={unitBox} scale={[width * 1.012, height * 1.04, depth * 1.012]}
+            renderOrder={ghostRenderOrder + 1} raycast={() => null}>
             <meshBasicMaterial visible={false} depthWrite={false} />
             <Edges
               threshold={12}

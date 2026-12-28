@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { withDeadline } from '../lib/request';
 
 export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDashboardData: () => Promise<void>) {
   const { expireSession } = useAuth();
@@ -15,6 +16,11 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
   // Cancel stale status reads when an administrator starts a manual sync.
   const syncPoll = useRef<AbortController | null>(null);
   const manualSync = useRef<AbortController | null>(null);
+  function cancelPoll() {
+    syncPoll.current?.abort();
+    syncPoll.current = null;
+  }
+
   useEffect(() => {
     if (!syncComplete) return;
     const timer = window.setTimeout(() => setSyncComplete(false), 4000);
@@ -27,7 +33,7 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
     const controller = new AbortController();
     manualSync.current = controller;
     const { signal } = controller;
-    syncPoll.current?.abort();
+    cancelPoll();
     setSyncingZabbix(true);
     try {
       const res = await fetch('/api/sync/zabbix', { method: 'POST', signal });
@@ -55,7 +61,7 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
   };
 
   function cancelSync() {
-    syncPoll.current?.abort();
+    cancelPoll();
     manualSync.current?.abort();
     manualSync.current = null;
     setSyncingZabbix(false);
@@ -65,28 +71,30 @@ export function useMonitoringSync(isFallback: boolean, admin: boolean, fetchDash
   useEffect(() => {
     if (isFallback) return;
     const pollSync = async () => {
-      if (document.hidden || manualSync.current) return;
-      syncPoll.current?.abort();
+      if (document.hidden || manualSync.current || syncPoll.current) return;
       const controller = new AbortController();
       syncPoll.current = controller;
       const { signal } = controller;
       try {
-        const res = await fetch('/api/sync/zabbix/status', { signal });
+        const { res, data } = await withDeadline(async signal => {
+          const res = await fetch('/api/sync/zabbix/status', { signal });
+          return { res, data: res.ok ? await res.json() : null };
+        }, controller);
         if (signal.aborted) return;
         if (res.status === 401) return expireSession();
         if (!res.ok) throw new Error('Status unavailable');
-        const data = await res.json();
-        if (signal.aborted) return;
         setZabbixSyncStatus({
           sites:data.sites, web: data.web, configured: data.configured, intervalSec: data.intervalSec, clockOffset: data.serverTime - Date.now(),
           lastError: data.lastError ?? null,
           lastSuccessAt: data.lastSuccessAt ?? null,
         });
       } catch {
-        if (!signal.aborted) setZabbixSyncStatus(prev => ({
+        if (syncPoll.current === controller) setZabbixSyncStatus(prev => ({
           ...prev, lastError: 'unavailable',
           lastSuccessAt: prev?.lastSuccessAt ?? null,
         }));
+      } finally {
+        if (syncPoll.current === controller) syncPoll.current = null;
       }
     };
     void pollSync();

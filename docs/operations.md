@@ -80,7 +80,31 @@ Switching scales keeps the selected sample and its original value.
 - **Bulk import** previews up to 100 selected live hosts. Review matches against existing unbound devices and placement of new hosts in a new room. Generic 1U, 2U or 4U models are placed in 42U racks. Verify the actual U positions and links after import.
 - Disabled hosts, conflicting matches, existing bindings and outlets are excluded. The demo directory supports selection only. Inventory changes do not write to Zabbix.
 
+## Incremental frontend release
+
+Use this procedure for a frontend-only release on a native Linux host with Python 3.9+, a local filesystem and a web server that serves new static files immediately. It assumes the frontend proxies `/health` and `/api/auth/me` to the running API. The script writes only a private rollback copy under `.run`, new hashed assets and `frontend/dist/index.html`. It never restarts services, changes configuration or migrates data.
+
+1. Build the current and candidate revisions in separate private directories using the host's build settings. Keep both directories outside the web root. Review the source diff and preserve local customizations. Exclude changes to the API, schema, external models, public files and dependencies from this workflow.
+2. Set `ROOT` to the installation directory, `BEFORE` and `AFTER` to the two built dist directories, and `PORT` to the loopback HTTP port. Run as the user serving the frontend. Keep other deployment tools idle.
+3. From the trusted release checkout, run the preflight and apply the change.
+
+```sh
+set -eu
+switch_ui() {
+  python3 -B scripts/deploy_ui.py "$1" --root "$ROOT" \
+    --baseline "$BEFORE" --candidate "$AFTER" --port "$PORT"
+}
+switch_ui check
+switch_ui apply
+```
+
+The preflight compares the current entry and previous assets byte for byte. It refuses unexpected changes and asset name conflicts. Apply verifies each candidate asset over HTTP before switching the entry atomically. A failed health check after the switch restores the previous entry and checks it again. Keep the previous assets for open tabs. Budget up to two minutes of readiness retries per check.
+
+Keep both build directories and the rollback copy. After an interruption rerun `switch_ui apply`, or run `switch_ui rollback` with the same arguments to return to the previous entry. The script only publishes built files. Keep the matching source revision for future builds. Run `python3 -B scripts/deploy_ui_test.py` to rehearse failures on a temporary server.
+
 ## Backup and restore
+
+See [SQLite snapshots and recovery drills](recovery.md) for scheduled backup instructions and a restore test in a new directory.
 
 Export the destination before importing. Use the administrator export to get a v3.0 snapshot. The file contains operational data and must stay private.
 

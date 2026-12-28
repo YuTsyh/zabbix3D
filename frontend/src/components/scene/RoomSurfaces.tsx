@@ -227,17 +227,18 @@ function fascia(type: string, finish: Hardware) {
   return map;
 }
 
+const unitPanel = new THREE.PlaneGeometry();
+
 export function DeviceFace({ type, width, height, depth, color }: {
   type: string; width: number; height: number; depth: number; color: string;
 }) {
   const finish = useHardware();
   return <group position={[0, 0, depth / 2 + .001]}>
-    <mesh raycast={() => null}>
-      <planeGeometry args={[width, height]} />
+    <mesh geometry={unitPanel} scale={[width, height, 1]} raycast={() => null}>
       <meshBasicMaterial map={fascia(type, finish)} toneMapped={false} />
     </mesh>
-    <mesh position={[width * .47, 0, .001]} raycast={() => null}>
-      <planeGeometry args={[width * .024, Math.min(.16, height * .72)]} />
+    <mesh geometry={unitPanel} scale={[width * .024, Math.min(.16, height * .72), 1]}
+      position={[width * .47, 0, .001]} raycast={() => null}>
       <meshBasicMaterial color={color} toneMapped={false} />
     </mesh>
   </group>;

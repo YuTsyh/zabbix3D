@@ -6,7 +6,9 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.1.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.2.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+
+This release shares 3D geometry across devices and adds tools for [incremental frontend releases](docs/operations.md#incremental-frontend-release) and [SQLite backup and recovery drills](docs/recovery.md). Both tools run on demand. Upgrades leave existing schedules alone.
 
 ## Quick start
 

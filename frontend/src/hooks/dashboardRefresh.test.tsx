@@ -60,3 +60,31 @@ test('overlapping manual syncs send one request and cannot replace an offline de
   expect(result.current.syncingZabbix).toBe(false);
   expect(result.current.syncComplete).toBe(false);
 });
+
+test('a stalled status body becomes unavailable until the next successful poll', async () => {
+  vi.useFakeTimers();
+  const stalled = (_url: string, { signal }: RequestInit) => Promise.resolve({
+    ok: true, status: 200,
+    json: () => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))),
+  });
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ lastSuccessAt: 'first' }))
+    .mockImplementationOnce(stalled).mockResolvedValueOnce(Response.json({ lastSuccessAt: 'latest' }));
+  vi.stubGlobal('fetch', request);
+  const { result } = renderHook(() => useMonitoringSync(false, false, vi.fn()));
+  await act(() => vi.advanceTimersByTimeAsync(45000));
+  expect(result.current.zabbixSyncStatus).toMatchObject({ lastSuccessAt: 'first', lastError: 'unavailable' });
+  await act(() => vi.advanceTimersByTimeAsync(15000));
+  expect(result.current.zabbixSyncStatus).toMatchObject({ lastSuccessAt: 'latest', lastError: null });
+});
+
+test('72 virtual hours of status polling keep a single schedule and stop on unmount', async () => {
+  vi.useFakeTimers();
+  let polls = 0;
+  vi.stubGlobal('fetch', async () => Response.json({ serverTime: Date.now(), lastSuccessAt: String(++polls) }));
+  const { result, unmount } = renderHook(() => useMonitoringSync(false, false, vi.fn()));
+  await act(() => vi.advanceTimersByTimeAsync(72 * 3600_000));
+  expect(polls).toBe(8641);
+  expect(result.current.zabbixSyncStatus?.lastSuccessAt).toBe('8641');
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+}, 30000);

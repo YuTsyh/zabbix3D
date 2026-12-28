@@ -8,6 +8,11 @@ type Release = { date: string; zh: Summary; en: Summary; guide?: GuideFeatureId 
 // user-visible changes here. Activity records belong in the admin log.
 export const releaseNotes: Release[] = [
   {
+    date: '2026-12-28',
+    zh: { title: guideText('zh', 'release.v020'), changes: [guideText('zh', 'release.sharedGeometry')] },
+    en: { title: guideText('en', 'release.v020'), changes: [guideText('en', 'release.sharedGeometry')] },
+  },
+  {
     date: '2026-12-16',
     zh: { title: guideText('zh', 'release.beta'), changes: [] },
     en: { title: guideText('en', 'release.beta'), changes: [] },

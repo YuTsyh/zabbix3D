@@ -16,6 +16,8 @@ Use fictional data. Keep live inventory, hostnames, addresses, logs, credentials
 
 ```sh
 node scripts/check-public.mjs
+python3 -B scripts/recovery_test.py
+python3 -B scripts/deploy_ui_test.py
 npm run build --prefix backend
 npm run build --prefix frontend
 npm test --prefix backend
@@ -24,19 +26,28 @@ npm test --prefix frontend
 
 ## Browser acceptance
 
-After the builds above, run the production UI against a **temporary, disconnected** Demo Lab.
-Use the default frontend environment (Traditional Chinese, no custom title). Install the
-Playwright browser once with `cd frontend && npx playwright install chromium`, then run
-this from the repository root:
+The Check workflow runs all three browser tests on pushes and pull requests.
+It uses the built UI, a temporary SQLite database per test, and Chromium with
+software rendering. The tests block browser requests outside their loopback servers.
+CI runs the dense room once with `TWIN_STRESS_REPEATS=1`.
+
+To reproduce the checks locally, build with the default frontend environment
+(Traditional Chinese, no custom title). Install the browser once from
+`frontend` with `npx --no-install playwright install --only-shell chromium`.
+On Linux, add `--with-deps` to install the system libraries. Run the checks
+from the repository root.
 
 ```sh
 node frontend/e2e/demo-smoke.mjs
+node frontend/e2e/operator-clarity.mjs
+node frontend/e2e/topology-large-room.mjs
 ```
 
 To use an already installed compatible browser, set `TWIN_CHROMIUM_EXECUTABLE` to its
-executable path instead. The test starts loopback-only servers with a new SQLite database,
-random test credentials and no Zabbix connection. It checks the pre-login JavaScript
-and CSS budgets (350 KiB and 32 KiB decoded), desktop and mobile layouts, WebGL interactions, alert
+executable path instead. The Demo Lab smoke test uses random test credentials
+and no Zabbix connection. It checks the pre-login JavaScript
+and CSS budgets (350 KiB and 32 KiB decoded), desktop and mobile layouts, WebGL interactions,
+rapid selection with reduced motion, keyboard controls, alert
 navigation, metric history, pins, cables, language, theme and sign-out. Browser failures
 or unexpected external requests fail the run. Software rendering tests behavior, not GPU speed. Set
 `TWIN_EVIDENCE_DIR=.run/browser-evidence` to save original PNGs in a new subfolder.

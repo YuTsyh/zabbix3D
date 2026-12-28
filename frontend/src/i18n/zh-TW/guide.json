@@ -1,4 +1,6 @@
 {
+  "release.v020": "v0.2.0 · 大型機房效能",
+  "release.sharedGeometry": "多台設備共用 3D 幾何資源，減少大型機房的繪圖資源用量。",
   "release.beta": "v0.1.0 測試版上線",
   "save.denied": "需要 ADMIN 角色",
   "save.failed": "儲存失敗",

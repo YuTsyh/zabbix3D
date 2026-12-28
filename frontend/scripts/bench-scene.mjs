@@ -4,6 +4,17 @@ import { build } from 'vite';
 import { chromium } from '@playwright/test';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+
+const { values: options } = parseArgs({options:{
+  devices:{type:'string', default:'200'}, soak:{type:'string', default:'0'},
+  drag:{type:'boolean'}, light:{type:'boolean'},
+}});
+const devices = Number(options.devices);
+const seconds = Number(options.soak);
+assert.ok([200,1000,5000].includes(devices), 'Use --devices=200, 1000 or 5000');
+assert.ok(Number.isSafeInteger(seconds) && seconds >= 0, '--soak requires seconds');
+assert.ok(!options.drag || (devices === 200 && !seconds), 'Drag requires the standard room without soak');
 
 const entry = resolve('scripts/scene-fixture.jsx');
 const result = await build({
@@ -17,18 +28,19 @@ try {
   const page = await browser.newPage({viewport:{width:960,height:540}, reducedMotion:'reduce'});
   const errors = [];
   page.on('pageerror', e => {errors.push(e.message); console.error(e.message);});
-  const url = 'http://scene.test/' + (process.argv.includes('--drag') ? '?drag' : '');
+  const url = 'http://scene.test/?devices=' + devices + (options.drag ? '&drag' : '');
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({contentType:'text/html',body:'<body style="margin:0"><main style="height:100vh"></main><script type=module src="/scene.js"></script>'})
     : route.request().url() === 'http://scene.test/scene.js'
       ? route.fulfill({contentType:'text/javascript',body:code}) : route.abort());
-  if (process.argv.includes('--light')) await page.addInitScript(() => localStorage.setItem('ui_theme','light'));
+  if (options.light) await page.addInitScript(() => localStorage.setItem('ui_theme','light'));
   await page.goto(url);
-  await page.waitForFunction(() => window.stats?.draws > 50, null, {timeout:20000});
+  const expectedChassis = options.drag ? devices + 1 : devices;
+  await page.waitForFunction(n => window.stats?.devices === n && stats.draws > 50, expectedChassis, {timeout:120000});
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
   if(process.env.SCENE_CAPTURE) await page.screenshot({path:process.env.SCENE_CAPTURE});
-  if (process.argv.includes('--drag')) {
+  if (options.drag) {
     for (const [id, x, y, z, dx, dy] of [['floor',5,.6,6,40,0],['90',5.5,1.05,4.45,0,-10]]) {
       const [px,py] = await page.evaluate(coords => project(...coords), [x,y,z]);
       await page.mouse.move(px,py);
@@ -52,27 +64,45 @@ try {
     }
     assert.deepEqual(errors,[]);
   } else {
-    const data = await page.evaluate(async () => {
+    const cycle = () => page.evaluate(async () => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       const dispatch = [], render = [], submitted = [], frames = [], picked = [];
+      const startFrames = stats.frames, startMs = performance.now();
       for(let i = 0; i < 18; i++){
         const rack = 3+i%4, before = stats.frames, start = performance.now();
         const elapsed = move(rack);
         if (stats.hover !== String(20*rack+10)) throw Error('Unexpected hover '+stats.hover+' at rack '+rack);
-        while((stats.frames === before || stats.visible !== stats.hover) && performance.now()-start < 3000) await frame();
+        while((stats.frames === before || stats.visible !== stats.hover) && performance.now()-start < 15000) await frame();
         if (stats.frames === before || stats.visible !== stats.hover) throw Error('No hover frame for '+stats.hover+', saw '+stats.visible);
         if (i >= 3) { dispatch.push(elapsed); render.push(stats.render); submitted.push(stats.submitted-start); frames.push(performance.now()-start); }
         await frame();
       }
+      const hoverFramesPerSecond = (stats.frames-startFrames)*1000/(performance.now()-startMs);
       for (const rack of [3,4,5,6]) {
         move(rack, 'pointerdown'); move(rack, 'pointerup'); picked.push(stats.pick);
       }
       const median = a => a.sort((a,b) => a-b)[Math.floor(a.length/2)];
-      return {draws:stats.draws, triangles:stats.triangles, pointerMs:median(dispatch), renderMs:median(render), submitMs:median(submitted), nextFrameMs:median(frames), picked};
+      const {devices, losses, geometries, textures, draws, triangles} = stats;
+      return {devices, losses, geometries, textures, draws, triangles, hoverFramesPerSecond,
+        pointerMs:median(dispatch), renderMs:median(render), submitMs:median(submitted), nextFrameMs:median(frames), picked};
     });
-    assert.equal(data.triangles, 102248, 'missing geometry or connectors');
-    assert.deepEqual(data.picked,['70','90','110','130']);
-    assert.deepEqual(errors,[]);
-    console.log(data);
+    const cdp = await page.context().newCDPSession(page);
+    let baseline;
+    const start = performance.now();
+    do {
+      const data = await cycle();
+      assert.equal(data.devices, devices);
+      assert.equal(data.losses, 0);
+      assert.ok(data.geometries > 0 && data.geometries < devices*2, 'device faces should reuse geometry');
+      if (devices === 200) assert.equal(data.triangles, 102248, 'missing geometry or connectors');
+      assert.ok(data.triangles >= devices * 500, 'missing equipment or connectors');
+      assert.deepEqual(data.picked,['70','90','110','130']);
+      assert.deepEqual(errors,[]);
+      const resources = [data.geometries, data.textures];
+      baseline ??= resources;
+      assert.deepEqual(resources, baseline, 'WebGL resource count changed');
+      const {usedSize} = await cdp.send('Runtime.getHeapUsage');
+      console.log({...data, heapMiB:Math.round(usedSize/2**20), elapsedSeconds:Math.round((performance.now()-start)/1000)});
+    } while (performance.now()-start < seconds*1000);
   }
 } finally { await browser.close(); }
