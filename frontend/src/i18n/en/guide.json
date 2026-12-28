@@ -1,4 +1,6 @@
 {
+  "release.v091": "v0.9.1 · One operations list",
+  "release.queue": "Select a count to filter the device list. Priority combines current alerts and due contracts in one row per device. Locate, diagnose or pin a device from that row.",
   "release.v090": "v0.9.0 · Backups and offline recovery drills",
   "release.drill": "Server backups now include inspection and replay archives. Verify the files and rehearse recovery in a separate directory. The contents of inventory JSON exports in Admin are unchanged.",
   "release.resume": "Returning to the tab requests fresh room data immediately. The last view stays visible while you wait. Server monitoring continues in the background.",

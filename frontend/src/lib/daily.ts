@@ -1,7 +1,9 @@
 import type { CapacityRow } from '../hooks/useCapacity';
-import type { OperationRow, Operations } from './operations';
+import type { OperationRow, Operations, QueueFilter } from './operations';
 
 export type DailySource = 'live' | 'stale' | 'offline' | 'pending' | 'demo';
+export type DailySummary = ReturnType<typeof dailySummary>;
+export type PanelFilter = QueueFilter | keyof DailySummary['lists'];
 type Host = NonNullable<NonNullable<OperationRow['device']['metrics']>['linkedHosts']>[number];
 type Issue = 'stale' | 'offline' | 'pending' | 'missing';
 type Projection = CapacityRow['forecasts'][number];
@@ -76,12 +78,17 @@ export function dailySummary(data: Operations, source: DailySource, now: number,
       }
     }
   }
+  const priority = (row: OperationRow) => alerts.get(row.id)?.status === 'CRITICAL' ? 0 : 1;
+  const attention = data.lists.all.filter(row => alerts.has(row.id))
+    .sort((a, b) => priority(a) - priority(b) || (b.alarm?.severity ?? 0) - (a.alarm?.severity ?? 0));
+  const alertsKnown = available && (attention.length > 0 || issues.size < data.lists.all.length);
   const lists = {
-    attention: data.lists.priority.filter(row => alerts.has(row.id)),
+    priority: [...attention, ...data.lists.contracts.filter(row => !alerts.has(row.id))],
+    attention,
     issues: data.lists.all.filter(row => issues.has(row.id)),
     capacity: pinned.filter(row => crossings.has(row.id))
       .sort((a,b) => crossings.get(a.id)!.hours - crossings.get(b.id)!.hours),
     pins: pinned,
   };
-  return { lists, issues, alerts, crossings, available, loading, incomplete };
+  return { lists, issues, alerts, crossings, available, alertsKnown, loading, incomplete };
 }

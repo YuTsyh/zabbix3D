@@ -6,11 +6,11 @@
 
 ![Demo Lab with three racks and an operations queue showing a disk alert, a VM warning and an expiring contract](docs/images/overview.png)
 
-Self-hosted · **v0.9.0 beta** · English and Traditional Chinese · Works without a Zabbix server
+Self-hosted · **v0.9.1 beta** · English and Traditional Chinese · Works without a Zabbix server
 
 Open **Room capacity** to find a rack with enough consecutive units and free network ports. Select a result to locate it in 3D and return to the filtered list. Counts include free endpoints on both hosts and switches in that rack. Enter zero ports to check space alone. Monitoring updates reuse the current wiring diagram, and edits in other tabs refresh it automatically.
 
-The **Daily overview** separates current alerts from stale or missing readings. Select a device to locate it in 3D or open its diagnosis from the same row. Star up to 12 devices to check whether CPU, memory or disk on the primary host has reached 95% or may do so within seven days. No AI model is required.
+Choose a count in the operations overview to filter one device list. **Priority** shows current alerts and due contracts together, once per device. Check **Data gaps** for stale or missing readings. Select a row to locate the device in 3D or use its diagnosis button. Star up to 12 devices to check whether CPU, memory or disk on the primary host has reached 95% or may do so within seven days.
 
 This browser remembers pins and views separately for each account and monitoring site. Shared links open at the specified location. Clear the list under **Pinned** or clear a room's views from the view menu. Earlier views without a site remain in browser storage. Save them again on the appropriate site after upgrading.
 

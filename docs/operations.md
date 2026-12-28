@@ -94,6 +94,8 @@ To reproduce the 1,000-device, 2,000-cable checks, build the backend and run `no
 
 ## Daily overview
 
+The daily counts and inspection queue share one list. Priority includes each device with a current alert or a contract in the reminder window once. A device can count toward both Alerts and Contracts. Data gaps includes expired and missing readings. Select a filter, open a device and use Previous or Next to inspect just that selection. Returning to the list restores its filter and keyboard focus.
+
 The dashboard inventory response identifies the account and monitoring site with an opaque workspace ID. The browser uses it to separate device pins and room views. Changing sites or accounts selects a different set. A shared device, host or room link takes priority over the last camera view.
 
 The overview separates alerts from missing or expired readings. A host reading expires after three synchronization intervals or 90 seconds, whichever is longer. Unavailable, pending and offline states indicate incomplete coverage. Open a device to check individual hosts and virtual machines.

@@ -6,8 +6,8 @@
   "demo": "示範",
   "pending": "等候同步",
   "missing": "缺少讀值",
-  "attention": "需要處理",
-  "issues": "過期或缺漏",
+  "attention": "告警",
+  "issues": "資料缺口",
   "capacity": "容量風險",
   "pins": "已釘選",
   "pin": "釘選設備",
@@ -24,7 +24,7 @@
   "noDevices": "尚未連結監控設備。",
   "noAlerts": "目前讀值中沒有告警。",
   "noIssues": "目前沒有過期或缺少的讀值。",
-  "noPins": "釘選設備後，可在這裡查看常用設備與容量趨勢。",
+  "noPins": "尚未釘選設備。",
   "unknown": "尚未取得最新資料，無法確認目前告警。",
   "threshold": "釘選設備主機 · 7 天內達 95%",
   "due": "約 {{n}} 小時後達 95%",
@@ -33,6 +33,5 @@
   "limited": "趨勢資料不足",
   "noRisk": "未預測到 7 天內達 95% 的項目。",
   "coverage": "{{n}} 台趨勢資料不完整",
-  "waiting": "{{n}} 台讀取中",
-  "pinHint": "釘選 {{n}} / {{limit}} 台"
+  "waiting": "{{n}} 台讀取中"
 }

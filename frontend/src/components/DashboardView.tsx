@@ -24,7 +24,8 @@ import OperationsPanel, { DeviceNavigation } from './dashboard/OperationsPanel';
 import SceneAnalysis from './dashboard/SceneAnalysis';
 import type { Layer } from '../lib/sceneAnalysis';
 import type { CameraRequest } from './scene/cameraTypes';
-import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow, type QueueFilter } from '../lib/operations';
+import { buildOperations, deviceView, locationLabel, searchOperations, syncClock, taipeiTime, type OperationRow } from '../lib/operations';
+import type { PanelFilter } from '../lib/daily';
 import { useContractReminder } from '../utils/contractReminder';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -418,7 +419,7 @@ function Dashboard({ user }: DashboardViewProps) {
     }
     if(view || !row)setCameraRequest({roomId:room.id,view:view??null});
   },()=>setInvalidLink(true));
-  const showQueue = (filter: QueueFilter, restore = false) => {
+  const showQueue = (filter: PanelFilter, restore = false) => {
     setAnalysisRoom(undefined);
     setRoute(undefined);
     reveal();
@@ -701,7 +702,7 @@ function Dashboard({ user }: DashboardViewProps) {
         onOpenTopology={setSearchMapId}
         getStatusColor={getStatusColor}
         overview={operations.counts}
-        activeStatus={viewDevice || activeRack ? undefined : filter}
+        activeStatus={!viewDevice && !activeRack && (filter === 'OK' || filter === 'WARNING' || filter === 'CRITICAL') ? filter : undefined}
         onFilterStatus={adminMode ? undefined : showQueue}
         hideLiveCounts={analyzing}
       />
@@ -753,14 +754,14 @@ function Dashboard({ user }: DashboardViewProps) {
                   if (compact) mobile.setSheet('half');
                 } : undefined}
                 onReorder={isAdmin ? fetchDashboardData : undefined}
-                onOpen={row => {
+                onOpen={(row, rows) => {
                   if (practice?.full) {
                     setPractice({ ...practice, deviceId: row.id });
                     setCameraRequest({ roomId: row.room.id, view: deviceView(row) });
                     return;
                   }
                   if (!tour) queueFocusRequest.current = 'device';
-                  openRow(row, { ids: operations.lists[queueFilter].map(r => r.id),
+                  openRow(row, { ids: rows.map(r => r.id),
                     contracts: queueFilter === 'contracts' || queueFilter === 'priority' });
                 }} onFilter={practice?.full ? () => setPractice({ ...practice, inspect: true }) : setQueueFilter} snapshot={snapshot} clock={clock} stale={stale} demo={isFallback} />
             )}

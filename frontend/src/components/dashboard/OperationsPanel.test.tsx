@@ -22,7 +22,7 @@ test('a large inspection queue expands in order and restores the page of the las
   expect(ids()).toEqual(order.slice(0,100));
   expect(document.activeElement).toHaveAttribute('data-device',order[50]);
   fireEvent.click(document.activeElement!);
-  expect(onOpen).toHaveBeenCalledWith(data.lists.all[50]);
+  expect(onOpen).toHaveBeenCalledWith(data.lists.all[50], data.lists.all);
   view.unmount();
   render(<OperationsPanel {...props} filter="all" restoreId={order[50]}/>);
   expect(document.querySelector('[data-device="'+order[50]+'"]')).toBeInTheDocument();

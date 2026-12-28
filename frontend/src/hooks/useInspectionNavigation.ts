@@ -1,12 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Operations, QueueFilter } from '../lib/operations';
+import type { Operations } from '../lib/operations';
+import type { PanelFilter } from '../lib/daily';
 
 type InspectionRoute = { ids: string[]; contracts: boolean; rackId?: string };
 type FocusTarget = 'device' | 'locate' | 'queue' | 'capacity';
 type CapacitySearch = { roomId: string; rackId: string; units: string; network: string };
 
 export function useInspectionNavigation(operations: Operations) {
-  const [queueFilter, setQueueFilter] = useState<QueueFilter>('priority');
+  const [queueFilter, setQueueFilter] = useState<PanelFilter>('priority');
   const [route, setRoute] = useState<InspectionRoute>();
   const lastOpened = useRef<string | null>(null);
   const queueFocusRequest = useRef<FocusTarget | null>(null);
@@ -39,7 +40,7 @@ export function useInspectionNavigation(operations: Operations) {
           ?? root.querySelector<HTMLButtonElement>('[data-capacity-toggle]')
       : Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-device]'))
           .find(el => el.dataset.device === lastOpened.current);
-    const target = row ?? root.querySelector<HTMLButtonElement>('[data-tour="ops-filters"] button[aria-pressed="true"]')
+    const target = row ?? root.querySelector<HTMLButtonElement>('[data-daily-filter][aria-pressed="true"], [data-tour="ops-filters"] button[aria-pressed="true"]')
       ?? root.querySelector<HTMLButtonElement>('[data-tour="clear-status"]')
       ?? root.querySelector<HTMLButtonElement>('[data-tour="ops-filters"] button');
     target?.focus({ preventScroll: true });

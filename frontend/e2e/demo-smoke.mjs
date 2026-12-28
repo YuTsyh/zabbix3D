@@ -101,13 +101,40 @@ const expect = playwrightExpect.configure({ timeout });
 
 async function checkDaily(page, touch = false) {
   const daily = page.locator('[data-daily]');
-  const device = daily.locator('[data-daily-row]').filter({ hasText:'Demo Storage-B' });
+  const device = page.locator('[data-queue-row]').filter({ hasText:'Demo Storage-B' });
   const activate = control => touch ? control.tap() : control.press('Enter');
   await expect(daily.locator('[data-source="demo"]')).toBeVisible();
   await expect(device).toBeVisible();
-  const id = await device.getAttribute('data-daily-row');
+  const queue = page.locator('[data-queue]');
+  const entries = queue.locator('[data-device]');
+  const tab = key => daily.locator('[data-filter="' + key + '"]');
+  await expect(queue).toHaveCount(1);
+  await expect(tab('priority')).toHaveAttribute('aria-pressed','true');
+  for (const key of ['priority','contracts','issues','all','attention']) {
+    await activate(tab(key));
+    await expect(daily.locator('[aria-pressed=true]')).toHaveCount(1);
+    await expect(tab(key)).toHaveAttribute('aria-pressed','true');
+    const total = Number(await tab(key).locator('strong').innerText());
+    await expect(entries).toHaveCount(total);
+    const ids = await entries.evaluateAll(nodes => nodes.map(node => node.dataset.device));
+    assert.equal(new Set(ids).size,total);
+    if (key === 'attention') assert.equal(total,2);
+  }
+  await expect(device).toHaveCount(1);
+  if (!touch) {
+    await device.locator('[data-device]').press('Enter');
+    const next = page.getByRole('button',{ name:'下一台', exact:true });
+    await next.press('Enter');
+    await expect(page.locator('[data-tour=info-header] h4')).toHaveText('Demo Compute-A');
+    await next.press('Enter');
+    await expect(page.locator('[data-tour=info-header] h4')).toHaveText('Demo Storage-B');
+    await page.locator('[data-tour=ops-back]').press('Enter');
+    await expect(tab('attention')).toHaveAttribute('aria-pressed','true');
+    await expect(device.locator('[data-device]')).toBeFocused();
+  }
+  const id = await device.getAttribute('data-queue-row');
   const report = page.waitForResponse(r => r.url().includes('/api/operations/capacity?'));
-  await activate(device.locator('[data-daily-pin]'));
+  await activate(device.locator('[data-pin-device]'));
   const response = await report;
   assert.equal(response.status(), 200);
   assert.deepEqual(JSON.parse(new URL(response.url()).searchParams.get('ids')), [id]);
@@ -115,25 +142,27 @@ async function checkDaily(page, touch = false) {
   await expect(device).toBeVisible();
   await expect(device).toContainText('95%');
   if (!touch) {
-    await activate(device.locator('[data-daily-diagnose]'));
+    await activate(device.locator('[data-queue-diagnose]'));
     const dialog = page.locator('dialog[data-tour=ops-dialog]');
     await expect(dialog.locator('[data-forecast=disk]')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(device.locator('[data-daily-diagnose]')).toBeFocused();
+    await expect(device.locator('[data-queue-diagnose]')).toBeFocused();
     await page.reload();
     await expect(daily.locator('[data-daily-filter=pins]')).toContainText('1');
   }
   await activate(daily.locator('[data-daily-filter=pins]'));
-  await expect(device.locator('[data-daily-pin]')).toHaveAttribute('aria-pressed','true');
-  await activate(device.locator('[data-daily-locate]'));
+  await expect(device.locator('[data-pin-device]')).toHaveAttribute('aria-pressed','true');
+  await activate(device.locator('[data-device]'));
   await expect(page.getByRole('heading', { name:'Demo Storage-B', exact:true })).toBeVisible();
   await expect(page.locator('[data-pin-device]')).toHaveAttribute('aria-pressed','true');
   await activate(page.locator('[data-tour=ops-back]'));
-  await activate(daily.locator('[data-daily-filter=pins]'));
+  await expect(daily.locator('[data-daily-filter=pins]')).toHaveAttribute('aria-pressed','true');
   await activate(daily.locator('[data-daily-clear]'));
   await expect(daily.locator('[data-daily-filter=pins]')).toContainText('0');
-  await activate(daily.locator('[data-daily-filter=attention]'));
-  okay((touch ? 'touch' : 'keyboard') + ' daily overview, scoped pins, primary capacity, locate and clear');
+  await expect(entries).toHaveCount(0);
+  await activate(tab('priority'));
+  await expect(device).toHaveCount(1);
+  okay((touch ? 'touch' : 'keyboard') + ' unified queue, unique rows, pins, capacity, locate and clear');
 }
 
 async function checkRoomCapacity(page, touch = false) {
@@ -224,7 +253,7 @@ async function checkRoomRestore(page) {
   await page.goto('/?restore=last');
   await expect(room.locator('option').first()).toHaveAttribute('value', alternate);
   await expect(room).toHaveValue(saved);
-  const open = page.locator('[data-daily-row]').filter({hasText:'Demo Storage-B'}).locator('[data-daily-locate]');
+  const open = page.locator('[data-queue-row]').filter({hasText:'Demo Storage-B'}).locator('[data-device]');
   await open.press('Enter');
   await expect(page.locator('[data-tour=ops-back]')).toBeVisible();
   await room.selectOption(alternate);

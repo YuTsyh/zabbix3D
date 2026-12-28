@@ -1,7 +1,8 @@
 import { commonText } from '../../i18n/common';
 import { dailyText } from '../../i18n/daily';
 import { pinLimit } from '../../hooks/useWorkspace';
-import DailyOverview, { Star } from './DailyOverview';
+import DailyOverview, { Star, type DailyContext } from './DailyOverview';
+import { dailySummary, type PanelFilter, type DailySummary } from '../../lib/daily';
 import RoomCapacity from './RoomCapacity';
 import type { ComponentProps } from 'react';
 import { insightsText } from '../../lib/insights';
@@ -13,7 +14,7 @@ import { InspectionOrder } from '../OrderDialog';
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import {
   contractLabel, gapLabel, handoverText, locationLabel, taipeiTime,
-  type Health, type OperationRow, type Operations, type QueueFilter,
+  type Health, type OperationRow, type Operations,
 } from '../../lib/operations';
 import styles from './OperationsPanel.module.css';
 
@@ -22,12 +23,12 @@ const OperationsCenter = lazy(() => import('./OperationsCenter'));
 type Props = {
   lang: string;
   data: Operations;
-  filter: QueueFilter;
+  filter: PanelFilter;
   restoreId?: string | null;
-  onFilter: (filter: QueueFilter) => void;
-  onOpen: (row: OperationRow) => void;
+  onFilter: (filter: PanelFilter) => void;
+  onOpen: (row: OperationRow, rows: OperationRow[]) => void;
   onLocate?: (row: OperationRow) => void;
-  daily?: Omit<ComponentProps<typeof DailyOverview>, 'lang' | 'data' | 'onDiagnose' | 'onOpen'>;
+  daily?: DailyContext;
   planner?: Omit<ComponentProps<typeof RoomCapacity>, 'lang'>;
   days: number;
   snapshot: string;
@@ -75,7 +76,7 @@ function Handover({ text, lang, close }: { text: string; lang: string; close: ()
   </dialog>;
 }
 
-function CenterButton({lang,data,onOpen,device}:Pick<Props,'lang'|'data'|'onOpen'> & {device?:string}) {
+function CenterButton({lang,data,onOpen,device}:Pick<Props,'lang'|'data'> & {device?:string; onOpen:(row:OperationRow)=>void}) {
   const [center, setCenter] = useState(false);
   const centerTrigger = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
@@ -100,39 +101,51 @@ function CenterButton({lang,data,onOpen,device}:Pick<Props,'lang'|'data'|'onOpen
   </>;
 }
 
-function PinDevice({ lang, daily, row }: Pick<Props, 'lang' | 'daily'> & { row: OperationRow }) {
+function PinDevice({ lang, daily, row, beforeUnpin }: Pick<Props, 'lang' | 'daily'> & { row: OperationRow; beforeUnpin?: () => void }) {
   if (!daily?.workspace || !row.monitored) return null;
   const pinned = daily.pins.includes(row.id);
   const full = !pinned && daily.pins.length >= pinLimit;
   const label = dailyText(lang, full ? 'limit' : pinned ? 'unpin' : 'pin');
   return <button type="button" className={styles.pin} data-pin-device={row.id} title={label}
     aria-label={label + ' · ' + row.name} aria-pressed={pinned} disabled={full}
-    onClick={() => daily.togglePin(row.id)}><Star filled={pinned}/></button>;
+    onClick={() => { if (pinned) beforeUnpin?.(); daily.togglePin(row.id); }}><Star filled={pinned}/></button>;
 }
 
-function DailySection({ daily, lang, data, onOpen }: Required<Pick<Props, 'daily' | 'lang' | 'data' | 'onOpen'>>) {
-  const [target, setTarget] = useState<string>();
-  const trigger = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (!target) trigger.current?.focus({ preventScroll: true });
-  }, [target]);
-  return <>
-    <DailyOverview {...daily} lang={lang} data={data} onOpen={onOpen} onDiagnose={id => {
-      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setTarget(id);
-    }}/>
-    {target && <Suspense fallback={<span role="status">{insightsText(lang, 'diagnosis')}…</span>}>
-      <OperationsCenter lang={lang} data={data} initialDevice={target} close={() => setTarget(undefined)}
-        locate={row => { setTarget(undefined); onOpen(row); }} />
-    </Suspense>}
-  </>;
+function emptyMessage(lang: string, filter: PanelFilter, summary?: DailySummary) {
+  switch (filter) {
+    case 'priority':
+      if (summary && !summary.alertsKnown) return dailyText(lang, 'unknown');
+      return dashboardText(lang, 'operationsPanel.noWarningsCriticalAlertsOrDueContracts');
+    case 'contracts': return dashboardText(lang, 'operationsPanel.noRecordedContractsWithinTheReminderWindow');
+    case 'attention': return dailyText(lang, summary?.alertsKnown ? 'noAlerts' : 'unknown');
+    case 'issues': return dailyText(lang, 'noIssues');
+    case 'pins': return dailyText(lang, 'noPins');
+    case 'capacity':
+      if (!summary?.lists.pins.length) return dailyText(lang, 'noPins');
+      if (summary.loading || summary.incomplete.size) return null;
+      return dailyText(lang, 'noRisk');
+    default: return dashboardText(lang, 'operationsPanel.noDevicesInThisCategory');
+  }
 }
 
 export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, onLocate, daily, planner, days, snapshot, clock, stale, demo, onReorder, onAnalyze, restoreId }: Props) {
   const [editing, setEditing] = useState(false);
   const [report, setReport] = useState('');
   const { lists } = data;
-  const rows = lists[filter];
+  const summary = daily && dailySummary(data, daily.source, daily.now, daily.maxAge, daily.pins, daily.capacity);
+  const active = !summary && !(filter in lists) ? 'priority' : filter;
+  const rows = { ...lists, ...summary?.lists }[active] ?? [];
+  const [diagnose, setDiagnose] = useState<string>();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (diagnose || !trigger.current) return;
+    if (trigger.current.isConnected) trigger.current.focus({ preventScroll: true });
+    else panel.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    trigger.current = null;
+  }, [diagnose]);
+  const open = (row: OperationRow) => onOpen(row, rows);
+  const locate = onLocate ?? open;
   const labels = {
     priority: dashboardText(lang, 'operationsPanel.priority'),
     contracts: dashboardText(lang, 'operationsPanel.due'),
@@ -140,13 +153,14 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
     all: dashboardText(lang, 'operationsPanel.inspect'),
   };
   const status = statusNames[filter as Health]?.(lang);
-  const hints = {
-    priority: dashboardText(lang, 'operationsPanel.highestSeverityFirstThenContractsDue'),
-    contracts: dashboardText(lang, 'operationsPanel.dueWindow', { count: days }),
-    gaps: dashboardText(lang, 'operationsPanel.linkedDevicesWithMissingData'),
-    all: dashboardText(lang, 'operationsPanel.monitoredDevicesInInspectionOrder'),
-  };
-  return <div className={styles.panel} data-tour="operations">
+  const scope = <div className={styles.scope}>
+    <span>{dashboardText(lang, 'operationsPanel.allRooms')}</span>
+    <span data-source={daily?.source} title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
+    {!demo && clock?.warning && <small className={styles.clockWarning} title={clock.title}>
+      {clock.warning}{dashboardText(lang, 'operationsPanel.adjusted')}
+    </small>}
+  </div>;
+  return <div ref={panel} className={styles.panel} data-tour="operations">
     <div className={styles.heading}>
       <h3>{dashboardText(lang, 'mobileRoom.operations')}</h3>
       {onReorder && lists.all.length > 1 && <button type="button" onClick={() => setEditing(true)}>
@@ -157,7 +171,7 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
         {dashboardText(lang, 'operationsPanel.handover')}
       </button>}
     </div>
-    {!demo && <CenterButton lang={lang} data={data} onOpen={onOpen}/>}
+    {!demo && <CenterButton lang={lang} data={data} onOpen={locate}/>}
     {onAnalyze && <button type="button" className={styles.center} data-tour="analysis-open" onClick={onAnalyze}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
         <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5" strokeLinejoin="round" strokeLinecap="round" />
@@ -165,41 +179,35 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
       {analysisText(lang,'open')}
       <span aria-hidden="true">›</span>
     </button>}
-    <div className={styles.scope}>
-      <span>{dashboardText(lang, 'operationsPanel.allRooms')}</span>
-      <span title={clock?.title} className={stale ? styles.stale : undefined}>{snapshot}</span>
-      {!demo && clock?.warning && <small className={styles.clockWarning} title={clock.title}>
-        {clock.warning}{dashboardText(lang, 'operationsPanel.adjusted')}
-      </small>}
-    </div>
-    {daily && <DailySection key={daily.workspace} daily={daily} data={data} lang={lang} onOpen={onLocate ?? onOpen}/>}
     {planner && <RoomCapacity lang={lang} {...planner}/>}
-    <div className={styles.tabs} role="group" aria-label={dashboardText(lang, 'operationsPanel.queueFilters')} data-tour="ops-filters">
-      {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={filter === key}
-        onClick={() => onFilter(key)}>
-        <span>{labels[key]}</span><strong>{lists[key].length}</strong>
-      </button>)}
-    </div>
-    <div className={styles.hint} data-active={!!status} role="status">
-      {status ? <><strong>{status} · {rows.length}</strong>
-        <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(lang, 'operationsPanel.clearFilter')}</button></>
-        : <>{hints[filter as keyof typeof hints]}
-          {lists.UNKNOWN.length > 0 && <button type="button" onClick={() => onFilter('UNKNOWN')}>
-            {commonText(lang,'unkn')} · {lists.UNKNOWN.length}
-          </button>}
-        </>}
-    </div>
-    {!rows.length && <div className={styles.empty}>
-      {filter === 'priority'
-        ? (dashboardText(lang, 'operationsPanel.noWarningsCriticalAlertsOrDueContracts'))
-        : filter === 'contracts'
-          ? (dashboardText(lang, 'operationsPanel.noRecordedContractsWithinTheReminderWindow'))
-          : (dashboardText(lang, 'operationsPanel.noDevicesInThisCategory'))}
-      {filter !== 'gaps' && lists.gaps.length > 0 && <button type="button" onClick={() => onFilter('gaps')}>
-        {dashboardText(lang, 'operationsPanel.reviewGaps', { count: lists.gaps.length })}
-      </button>}
+    {!daily && scope}
+    {daily && summary
+      ? <DailyOverview lang={lang} daily={daily} data={data} summary={summary} filter={active} onFilter={onFilter} scope={scope}/>
+      : <div className={styles.tabs} role="group" aria-label={dashboardText(lang, 'operationsPanel.queueFilters')} data-tour="ops-filters">
+        {categories.map(key => <button key={key} data-filter={key} type="button" aria-pressed={active === key}
+          onClick={() => onFilter(key)}>
+          <span>{labels[key]}</span><strong>{lists[key].length}</strong>
+        </button>)}
+      </div>}
+    {status && <div className={styles.hint} role="status">
+      <strong>{status} · {rows.length}</strong>
+      <button type="button" data-tour="clear-status" onClick={() => onFilter('priority')}>{dashboardText(lang, 'operationsPanel.clearFilter')}</button>
     </div>}
-    <Queue key={filter} rows={rows} lang={lang} filter={filter} onOpen={onOpen} restoreId={restoreId} daily={daily}/>
+    {!status && !!lists.UNKNOWN.length && (active === 'issues' || !daily) && <div className={styles.hint}>
+      <button type="button" onClick={() => onFilter('UNKNOWN')}>{commonText(lang,'unkn')} · {lists.UNKNOWN.length}</button>
+    </div>}
+    {!rows.length && <div className={styles.empty} role="status">
+      {!lists.all.length && active !== 'contracts' ? dailyText(lang, 'noDevices') : emptyMessage(lang, active, summary)}
+    </div>}
+    <Queue key={active} rows={rows} lang={lang} filter={active} onOpen={open} restoreId={restoreId}
+      daily={daily} summary={summary} onDiagnose={(row, button) => {
+        trigger.current = button;
+        setDiagnose(row.id);
+      }}/>
+    {diagnose && <Suspense fallback={<span role="status">{insightsText(lang, 'diagnosis')}…</span>}>
+      <OperationsCenter lang={lang} data={data} initialDevice={diagnose} close={() => setDiagnose(undefined)}
+        locate={row => { setDiagnose(undefined); locate(row); }} />
+    </Suspense>}
     {editing && onReorder && <InspectionOrder devices={lists.all} lang={lang} close={() => setEditing(false)} refresh={onReorder} />}
     {report && <Handover text={report} lang={lang} close={() => setReport('')} />}
   </div>;
@@ -207,7 +215,12 @@ export default function OperationsPanel({ lang, data, filter, onFilter, onOpen, 
 
 const pageSize = 50;
 
-function Queue({rows,lang,filter,onOpen,restoreId,daily}:Pick<Props,'lang'|'filter'|'onOpen'|'restoreId'|'daily'> & {rows:OperationRow[]}) {
+function Queue({rows,lang,filter,onOpen,restoreId,daily,summary,onDiagnose}: Pick<Props,'lang'|'filter'|'restoreId'|'daily'> & {
+  rows: OperationRow[];
+  summary?: DailySummary;
+  onOpen: (row: OperationRow) => void;
+  onDiagnose: (row: OperationRow, button: HTMLButtonElement) => void;
+}) {
   const [limit,setLimit] = useState(() => {
     const index = restoreId ? rows.findIndex(row=>row.id===restoreId) : -1;
     return pageSize * (1 + Math.floor(Math.max(0,index) / pageSize));
@@ -216,44 +229,67 @@ function Queue({rows,lang,filter,onOpen,restoreId,daily}:Pick<Props,'lang'|'filt
   const focusFrom = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (focusFrom.current === null) return;
-    list.current?.children[focusFrom.current]?.querySelector('button')?.focus();
+    const el = list.current;
+    const item = el?.children[Math.min(focusFrom.current, el.children.length - 1)];
+    const target = item?.querySelector<HTMLButtonElement>('[data-device]') ??
+      el?.closest('[data-tour="operations"]')?.querySelector<HTMLButtonElement>('[data-daily-filter][aria-pressed="true"]');
+    target?.focus();
     focusFrom.current = null;
-  }, [limit]);
+  }, [limit, rows.length]);
   return <>
-    <ul ref={list} className={styles.list}>
-      {rows.slice(0,limit).map(row => {
+    <ul ref={list} className={styles.list} data-queue="">
+      {rows.slice(0,limit).map((row,index) => {
         const due = row.remaining !== null;
         const gap = row.gaps[0];
-        const contractFirst = filter === 'contracts' || (filter === 'priority' && !row.alarm && due);
-        return <li key={row.id} className={styles.item}>
-          <button type="button" className={styles.row} data-status={row.status} data-device={row.id}
+        const issue = summary?.issues.get(row.id);
+        const alert = summary?.alerts.get(row.id);
+        const status = alert?.status ?? (issue ? 'UNKNOWN' : row.status);
+        const alarm = !summary || (alert?.name && alert.name === row.alarm?.name) ? row.alarm : undefined;
+        const risk = summary?.crossings.get(row.id);
+        const issueText = issue === 'missing' && gap ? gapLabel(gap, lang) : issue ? dailyText(lang, issue) : undefined;
+        const trend = risk ? insightsText(lang, risk.metric) + ' · ' + (risk.hours === 0
+          ? dailyText(lang, 'reached') : dailyText(lang, 'due', {n: risk.hours}))
+          : filter === 'pins' && !issue && summary?.incomplete.has(row.id) ? dailyText(lang, 'limited')
+          : filter === 'pins' && !issue && !daily?.capacity.has(row.id) ? dailyText(lang, 'loading') : undefined;
+        return <li key={row.id} className={styles.item} data-queue-row={row.id}>
+          <button type="button" className={styles.row} data-status={status} data-device={row.id}
             onContextMenu={event => quickMenu(event, row.name, [
               { label: dashboardText(lang, 'operationsPanel.openDevice'), run: () => onOpen(row) },
               copyAction(lang, dashboardText(lang, 'operationsPanel.copyDeviceName'), row.name),
               copyAction(lang, dashboardText(lang, 'operationsPanel.copyDeviceAndLocation'), row.name + ' · ' + locationLabel(row, lang)),
-              ...(row.alarm ? [copyAction(lang, dashboardText(lang, 'operationsPanel.copyAlert'), row.name + ' · ' + row.alarm.name)] : []),
+              ...(alarm ? [copyAction(lang, dashboardText(lang, 'operationsPanel.copyAlert'), row.name + ' · ' + alarm.name)] : []),
             ])}
             onClick={() => onOpen(row)}>
             <span className={styles.rowHeading}>
-              <strong>{row.name}</strong>{row.monitored && <span className={styles.badge}>{statusNames[row.status](lang)}</span>}
+              <strong>{row.name}</strong>{row.monitored && <span className={styles.badge}>{statusNames[status](lang)}</span>}
             </span>
             <span data-tour="ops-location" className={styles.location}>{locationLabel(row, lang)}</span>
-            {row.alarm && !contractFirst && filter !== 'gaps' && <>
-              <span className={styles.alarm} title={row.alarm.name}>{row.alarm.name}</span>
-              <span className={styles.context}>
-                {row.alarm._hostName && <span>{row.alarm._hostName}</span>}
-                {row.alarm.clock > 0 && <time title={taipeiTime(row.alarm.clock * 1000, true)}>
-                  {taipeiTime(row.alarm.clock * 1000, true).slice(5)}
-                </time>}
-                {row.alarmCount > 1 && <b>+{row.alarmCount - 1}</b>}
-              </span>
-            </>}
+            {alarm && <span className={styles.alarm} title={alarm.name}>{alarm.name}</span>}
+            {alarm && (alarm._hostName || alarm.clock > 0 || row.alarmCount > 1) && <span className={styles.context}>
+              {alarm._hostName && <span>{alarm._hostName}</span>}
+              {alarm.clock > 0 && <time title={taipeiTime(alarm.clock * 1000, true)}>
+                {taipeiTime(alarm.clock * 1000, true).slice(5)}
+              </time>}
+              {row.alarmCount > 1 && <b>+{row.alarmCount - 1}</b>}
+            </span>}
             {due && <span className={styles.due}>{row.device.contractEndDate} · {contractLabel(row.remaining!, lang)}</span>}
-            {gap && (filter === 'gaps' || row.status === 'UNKNOWN') && <span className={styles.gap}>
+            {issueText && <span className={styles.gap}>{issueText}
+              {!alert && row.alarm && <> · {dailyText(lang, 'cached')} · {row.alarm.name}</>}
+            </span>}
+            {!summary && gap && (filter === 'gaps' || row.status === 'UNKNOWN') && <span className={styles.gap}>
               {gapLabel(gap, lang)}{row.gaps.length > 1 ? ` +${row.gaps.length - 1}` : ''}
             </span>}
+            {trend && <span className={styles.trend}>{trend}</span>}
           </button>
-          <PinDevice row={row} daily={daily} lang={lang}/>
+          {daily && row.monitored && <div className={styles.tools}>
+            <PinDevice row={row} daily={daily} lang={lang} beforeUnpin={() => {
+              if (filter === 'pins' || filter === 'capacity') focusFrom.current = index;
+            }}/>
+            <button type="button" data-queue-diagnose="" aria-label={dailyText(lang, 'inspect') + ' · ' + row.name}
+              aria-haspopup="dialog" onClick={event => onDiagnose(row, event.currentTarget)}>
+              {dailyText(lang, 'inspect')}
+            </button>
+          </div>}
         </li>;
       })}
     </ul>
@@ -266,7 +302,7 @@ function Queue({rows,lang,filter,onOpen,restoreId,daily}:Pick<Props,'lang'|'filt
 
 export function DeviceNavigation({ row, lang, backToRack, onBack, onLocate, onHome, cycle, diagnosis, daily }: {
   daily?: Props['daily'];
-  diagnosis?: Pick<Props,'data'|'onOpen'>;
+  diagnosis?: {data:Operations; onOpen:(row:OperationRow)=>void};
   row: OperationRow; lang: string; backToRack?: boolean; onBack: () => void; onLocate: () => void; onHome: () => void;
   cycle?: { index: number; total: number; move: (step: number) => void };
 }) {

@@ -24,7 +24,7 @@
   "noDevices": "No devices linked to monitoring.",
   "noAlerts": "No alerts in available readings.",
   "noIssues": "No stale or missing readings.",
-  "noPins": "Pin devices to see them here and track capacity.",
+  "noPins": "No pinned devices.",
   "unknown": "Current alerts cannot be verified until data refreshes.",
   "threshold": "Pinned primary hosts · 95% within 7 days",
   "due": "95% in ~{{n}} h",
@@ -33,6 +33,5 @@
   "limited": "Insufficient history",
   "noRisk": "No 95% crossings projected within 7 days.",
   "coverage": "Incomplete trends · {{n}}",
-  "waiting": "Loading · {{n}}",
-  "pinHint": "{{n}} / {{limit}} pinned"
+  "waiting": "Loading · {{n}}"
 }

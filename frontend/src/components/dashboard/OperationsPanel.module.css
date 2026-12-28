@@ -15,11 +15,16 @@
   cursor: pointer; padding: 6px 10px; border-radius: 6px; font-size: .78rem; min-height: 32px;
 }
 .scope, .hint, .location, .context, .dialog p { font-size: .74rem; color: var(--text-muted); line-height: 1.55; }
-.scope { margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
+.scope { margin: 8px 0; font-variant-numeric: tabular-nums; }
 .scope span:last-of-type { color: var(--accent); }
+.scope [data-source]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; margin-inline-end: 5px; vertical-align: middle;
+}
+.panel > [data-room-capacity] { margin-block: 6px 3px; }
 .scope .clockWarning { flex-basis: 100%; font-size: inherit; color: var(--tone-warn); text-align: right; }
 .scope .stale:last-of-type { color: var(--tone-warn); }
-.tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; margin-bottom: 10px; }
 .tabs button {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; cursor: pointer;
   background: var(--surface-card); color: var(--text-secondary); font: inherit; font-size: .75rem; overflow-wrap: anywhere;
@@ -33,8 +38,24 @@
 .hint { min-height: 42px; padding: 8px 0; }
 .hint button { font-size: .7rem; min-height: 26px; padding: 2px 8px; }
 .list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.item { display: flex; align-items: center; gap: 4px; }
+.item {
+  display: flex; align-items: stretch; min-width: 0; border-radius: 7px;
+  background: var(--surface-card); border: 1px solid var(--stroke);
+}
 .item .row { min-width: 0; flex: 1; }
+.tools {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-inline-start: 1px solid var(--stroke); padding: 3px;
+}
+.tools button {
+  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  padding: 3px 6px; min-height: 34px; min-width: 40px;
+  color: var(--accent); font: 500 .75rem var(--font-sans); cursor: pointer;
+}
+.tools .pin { color: var(--text-muted); }
+.tools button:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.trend { font-size: .76rem; color: var(--accent); }
+.empty:empty { display: none; }
 .pin {
   flex: none; display: inline-grid; place-items: center; cursor: pointer;
   width: 36px; height: 36px; background: transparent; border: 1px solid var(--stroke);
@@ -46,10 +67,10 @@
 @media (pointer: coarse) { .pin { width: 44px; height: 44px; } }
 .row {
   --tone: var(--tone-info);
-  display: flex; flex-direction: column; align-items: stretch; gap: 5px;
-  width: 100%; text-align: left; color: var(--text-primary); background: var(--surface-card);
-  overflow-wrap: anywhere; border: 1px solid var(--stroke); border-inline-start: 3px solid var(--tone);
-  border-radius: 6px; padding: 12px; cursor: pointer; font: inherit;
+  display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px;
+  width: 100%; text-align: left; color: var(--text-primary); background: transparent;
+  overflow-wrap: anywhere; border: 0; border-inline-start: 3px solid var(--tone);
+  border-radius: 6px; padding: 9px 10px; cursor: pointer; font: inherit;
 }
 .row[data-status="CRITICAL"] { --tone: var(--tone-error); }
 .row[data-status="WARNING"] { --tone: var(--tone-warn); }
@@ -85,7 +106,9 @@
   resize: vertical; background: var(--surface-inset); color: var(--text-primary); padding: 14px; border: 1px solid var(--stroke-control);
   border-radius: 6px; margin-bottom: 12px; }
 .dialog [role="status"] { color: var(--accent); }
-.panel button:hover, .actions button:hover, .diagnose:hover { background-color: var(--surface-hover); border-color: var(--accent-border); }
+@media (hover: hover) and (pointer: fine) {
+  .panel button:not(:disabled, [aria-pressed="true"]):hover, .actions button:hover, .diagnose:hover { background-color: var(--surface-hover); }
+}
 @media (max-width: 760px) {
   .tabs button { padding: 6px; align-items: center; }
   .tabs strong { font-size: 1rem; }
@@ -104,7 +127,6 @@
   .tabs { gap: 4px; }
   .tabs button { padding: 5px 2px; align-items: center; font-size: min(.75rem, 12px); }
   .tabs strong { font-size: min(1rem, 16px); }
-  .hint[data-active="false"] { display: none; }
   .list { margin-top: 8px; }
   .scope { font-size: min(.74rem, 13px); }
   .heading h3 { font-size: min(1rem, 19px); }
@@ -112,6 +134,7 @@
 
 /* Coarse pointers need deliberate target sizes even when the viewport is tall. */
 @media (pointer: coarse) {
+  .tools button { min-height: 44px; min-width: 44px; }
   .heading button, .actions button, .hint button, .tabs button, .empty button, .diagnose, .center {
     min-block-size: 44px;
   }
