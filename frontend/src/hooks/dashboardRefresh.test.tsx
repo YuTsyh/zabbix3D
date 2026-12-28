@@ -61,6 +61,31 @@ test('overlapping manual syncs send one request and cannot replace an offline de
   expect(result.current.syncComplete).toBe(false);
 });
 
+test('returning to a tab checks current status even if the previous read is still pending', async () => {
+  vi.useFakeTimers();
+  let hidden = false;
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const switchTab = (value: boolean) => act(() => {
+    hidden = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const request = vi.fn().mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(Response.json({ lastSuccessAt: 'current', serverTime: Date.now() }));
+  vi.stubGlobal('fetch', request);
+  const { result } = renderHook(() => useMonitoringSync(false, true, vi.fn()));
+  switchTab(true);
+  await act(() => vi.advanceTimersByTimeAsync(120000));
+  expect(request).toHaveBeenCalledTimes(1);
+  switchTab(false);
+  switchTab(false);
+  await act(async () => { finish(Response.json({ lastSuccessAt:'obsolete', lastError:'failed' })); });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.every(([url]) => url === '/api/sync/zabbix/status')).toBe(true);
+  expect(result.current.zabbixSyncStatus).toMatchObject({ lastSuccessAt:'current', lastError:null });
+});
+
 test('a stalled status body becomes unavailable until the next successful poll', async () => {
   vi.useFakeTimers();
   const stalled = (_url: string, { signal }: RequestInit) => Promise.resolve({

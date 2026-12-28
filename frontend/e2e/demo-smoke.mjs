@@ -98,6 +98,56 @@ const failed = [];
 const okay = (name) => console.log('PASS ' + name);
 const timeout = 15_000;
 const expect = playwrightExpect.configure({ timeout });
+
+async function checkTabReturn(page) {
+  await page.clock.install();
+  let hold;
+  let age = 0;
+  let reads = 0;
+  await page.route('**/api/sync/zabbix/status', async route => {
+    reads++;
+    if (hold) await hold;
+    const serverTime = await page.evaluate(() => Date.now());
+    await route.fulfill({ json: { configured:true, intervalSec:30, serverTime,
+      lastSuccessAt:new Date(serverTime-age).toISOString(), lastError:null } });
+  });
+  await page.goto('/');
+  const snapshot = page.locator('[data-tour=operations]');
+  const warning = page.getByRole('alert').filter({hasText:/Zabbix data is over 90 seconds old/});
+  const visible = value => page.evaluate(shown => {
+    Object.defineProperty(document,'hidden',{configurable:true,value:!shown});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },value);
+  await expect(snapshot).toContainText('Zabbix sync');
+  const before = reads;
+  const timestamp = await snapshot.getByText(/^Zabbix sync/).textContent();
+  await visible(false);
+  await page.clock.fastForward(120000);
+  assert.equal(reads,before);
+  let resume;
+  hold = new Promise(resolve => { resume=resolve; });
+  try {
+    await visible(true);
+    await expect.poll(() => reads).toBe(before+1);
+    assert.equal(await warning.count(),0,'A pending foreground check must not turn a fresh snapshot stale');
+    await expect(snapshot).toContainText('Zabbix sync');
+  } finally {
+    const response = page.waitForResponse('**/api/sync/zabbix/status');
+    resume();
+    hold = undefined;
+    await response;
+  }
+  await expect(snapshot).not.toContainText(timestamp);
+  await expect(snapshot).toContainText('Zabbix sync');
+  age = 120000;
+  await page.clock.fastForward(30000);
+  await expect(warning).toBeVisible();
+  await visible(false);
+  age = 0;
+  await visible(true);
+  await expect(warning).toHaveCount(0);
+  okay('tab return keeps the last snapshot until checked and still warns on confirmed stale data');
+}
 try {
   execFileSync(process.execPath, ['--import', 'tsx', 'scripts/setup.ts'], { cwd: backend, env, timeout: 60_000 });
   model.listen(0,'127.0.0.1');
@@ -665,6 +715,7 @@ try {
   await expect(heading('Demo Storage-B')).toBeVisible();
   await expect(canvas).toBeVisible();
   okay('admin log, keyboard theme and admin toggles, reduced-motion 3D selection');
+  await checkTabReturn(page);
   await context.close();
 
   const { page: mobile, canvas: smallCanvas } = await start(390, 844, true);
